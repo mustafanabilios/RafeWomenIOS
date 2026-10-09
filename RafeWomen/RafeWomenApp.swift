@@ -2,16 +2,36 @@
 //  RafeWomenApp.swift
 //  RafeWomen
 //
-//  Created by Neel Makhecha on 9/5/25.
+//  App entry point. The SwiftData container is created once here and
+//  injected into the environment; RootView decides between onboarding
+//  and the main shell.
 //
 
 import SwiftUI
+import SwiftData
 
 @main
 struct RafeWomenApp: App {
+
+    private let container: ModelContainer
+
+    init() {
+        // The in-memory fallback keeps the app launchable even if disk
+        // storage cannot be opened.
+        self.container = (try? ModelContainerFactory.makeShared())
+            ?? (try! ModelContainerFactory.makeInMemory())
+        #if DEBUG
+        // No standalone test bundle in this environment, so the
+        // calculator suite asserts on every debug launch.
+        _ = NutritionCalculatorTests.runAll()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .modelContainer(container)
+                .tint(RafeColor.coral)
         }
     }
 }

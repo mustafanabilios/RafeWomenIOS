@@ -1,0 +1,142 @@
+//
+//  Meal.swift
+//  RafeWomen
+//
+//  A logged meal. Every analysis result stays editable — AI output is
+//  never treated as authoritative, which is why `userEditedAfterAnalysis`
+//  and `analysisStatus` are first-class fields.
+//
+
+import Foundation
+import SwiftData
+
+/// The slot a meal belongs to.
+enum MealType: String, Codable, CaseIterable, Identifiable {
+    case breakfast
+    case lunch
+    case dinner
+    case snack
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .breakfast: return "Breakfast"
+        case .lunch: return "Lunch"
+        case .dinner: return "Dinner"
+        case .snack: return "Snack"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .breakfast: return "sunrise"
+        case .lunch: return "sun.max"
+        case .dinner: return "moon.stars"
+        case .snack: return "applelogo"
+        }
+    }
+}
+
+/// How the meal entered the app. Input methods converge into one
+/// review screen, but the origin is kept for insight and trust.
+enum MealSource: String, Codable {
+    case manual
+    case text
+    case camera
+    case barcode
+    case saved
+}
+
+/// Lifecycle of an AI meal analysis. Analysis is optional and always
+/// followed by human review before saving.
+enum AnalysisStatus: String, Codable {
+    case notAnalyzed
+    case analyzing
+    case analyzed
+    case failed
+
+    var title: String {
+        switch self {
+        case .notAnalyzed: return "Not analyzed"
+        case .analyzing: return "Analyzing"
+        case .analyzed: return "Analyzed"
+        case .failed: return "Analysis failed"
+        }
+    }
+}
+
+@Model
+final class Meal {
+
+    var id: UUID
+    var createdAt: Date
+
+    private var mealTypeRaw: String = MealType.breakfast.rawValue
+    var title: String
+    var calories: Double
+    var proteinGrams: Double
+    var carbohydrateGrams: Double
+    var fatGrams: Double
+    var fiberGrams: Double?
+
+    // Internal (not private) so SwiftData predicates in repositories can
+    // filter on the stored raw value directly.
+    var sourceRaw: String = MealSource.manual.rawValue
+    /// Local photo reference only. Photos stay on-device; nothing is
+    /// uploaded in this version.
+    var imageLocalIdentifier: String?
+
+    private var analysisStatusRaw: String = AnalysisStatus.notAnalyzed.rawValue
+    var userEditedAfterAnalysis: Bool
+    var notes: String?
+
+    init(
+        id: UUID = UUID(),
+        createdAt: Date = .now,
+        mealType: MealType = .breakfast,
+        title: String,
+        calories: Double,
+        proteinGrams: Double,
+        carbohydrateGrams: Double,
+        fatGrams: Double,
+        fiberGrams: Double? = nil,
+        source: MealSource = .manual,
+        imageLocalIdentifier: String? = nil,
+        analysisStatus: AnalysisStatus = .notAnalyzed,
+        userEditedAfterAnalysis: Bool = false,
+        notes: String? = nil
+    ) {
+        self.id = id
+        self.createdAt = createdAt
+        self.mealTypeRaw = mealType.rawValue
+        self.title = title
+        self.calories = calories
+        self.proteinGrams = proteinGrams
+        self.carbohydrateGrams = carbohydrateGrams
+        self.fatGrams = fatGrams
+        self.fiberGrams = fiberGrams
+        self.sourceRaw = source.rawValue
+        self.imageLocalIdentifier = imageLocalIdentifier
+        self.analysisStatusRaw = analysisStatus.rawValue
+        self.userEditedAfterAnalysis = userEditedAfterAnalysis
+        self.notes = notes
+    }
+
+    // MARK: - Typed accessors
+
+    var mealType: MealType {
+        get { MealType(rawValue: mealTypeRaw) ?? .breakfast }
+        set { mealTypeRaw = newValue.rawValue }
+    }
+
+    var source: MealSource {
+        get { MealSource(rawValue: sourceRaw) ?? .manual }
+        set { sourceRaw = newValue.rawValue }
+    }
+
+    var analysisStatus: AnalysisStatus {
+        get { AnalysisStatus(rawValue: analysisStatusRaw) ?? .notAnalyzed }
+        set { analysisStatusRaw = newValue.rawValue }
+    }
+}
