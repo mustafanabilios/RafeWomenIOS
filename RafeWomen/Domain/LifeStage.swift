@@ -58,6 +58,16 @@ enum LifeStage: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// Soft wash paired with `accentColor` for tinted icon chips.
+    var accentSoftColor: Color {
+        switch self {
+        case .normal: return RafeColor.sageSoft
+        case .cycle: return RafeColor.plumSoft
+        case .pregnant: return RafeColor.coralSoft
+        case .breastfeeding: return RafeColor.sageSoft
+        }
+    }
+
     var accessibilityDescription: String {
         switch self {
         case .normal:

@@ -21,15 +21,12 @@ struct MainShellView: View {
 
     @State private var selection: Destination = .home
     @State private var isAddMealPresented = false
-    @State private var isOnboardingPresented = false
 
     @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         TabView(selection: $selection) {
-            HomePlaceholderView(
-                onGetStarted: { isOnboardingPresented = true },
-                onOpenInsights: { selection = .insights },
+            HomeDashboardView(
                 onOpenProfile: { selection = .profile },
                 onAddMeal: { isAddMealPresented = true }
             )
@@ -59,11 +56,6 @@ struct MainShellView: View {
         }
         .sheet(isPresented: $isAddMealPresented) {
             AddMealPlaceholderSheet()
-        }
-        .fullScreenCover(isPresented: $isOnboardingPresented) {
-            OnboardingFlow {
-                isOnboardingPresented = false
-            }
         }
     }
 }
