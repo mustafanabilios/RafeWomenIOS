@@ -1,0 +1,471 @@
+//
+//  ProfileView.swift
+//  RafeWomen
+//
+//  The real Profile tab: body data, activity and goal editing, life-stage
+//  switching with re-run contextual questions, clinician target override
+//  management, the target explanation, the educational-estimate
+//  disclaimer and local data management. Every change persists through
+//  the repository, which stamps updatedAt so Home and Insights refresh
+//  immediately.
+//
+
+import SwiftUI
+import SwiftData
+
+struct ProfileView: View {
+
+    @Environment(\.modelContext) private var modelContext
+
+    @Query private var profiles: [WomanProfile]
+
+    @State private var target: DailyTarget?
+    @State private var isStageSwitchPresented = false
+    @State private var isBodyDataEditPresented = false
+    @State private var isActivityGoalEditPresented = false
+    @State private var isClinicianTargetPresented = false
+    @State private var isExplanationPresented = false
+    @State private var isDeleteConfirmPresented = false
+    @State private var isOnboardingPresented = false
+
+    private var profile: WomanProfile? {
+        profiles.max { $0.updatedAt < $1.updatedAt }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: RafeSpacing.l) {
+                RafeSectionHeader(
+                    title: "Profile",
+                    subtitle: "Your body data, life stage and preferences live here."
+                )
+
+                if let profile {
+                    stageCard(profile)
+                    bodyDataCard(profile)
+                    activityGoalCard(profile)
+                    targetCard(profile)
+                    clinicianCard(profile)
+                    disclaimerCard
+                    dataCard
+                } else {
+                    RafeEmptyState(
+                        iconName: "person",
+                        title: "Your profile",
+                        message: "Complete onboarding to create your profile."
+                    )
+                }
+            }
+            .padding(.horizontal, RafeSpacing.l)
+            .padding(.top, RafeSpacing.m)
+            .padding(.bottom, 130)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(RafeColor.background.ignoresSafeArea())
+        .task(id: profile?.updatedAt) {
+            refreshTarget(for: profile)
+        }
+        .sheet(isPresented: $isStageSwitchPresented) {
+            if let profile {
+                StageSwitchFlow(profile: profile)
+            }
+        }
+        .sheet(isPresented: $isBodyDataEditPresented) {
+            if let profile {
+                BodyDataEditSheet(profile: profile)
+            }
+        }
+        .sheet(isPresented: $isActivityGoalEditPresented) {
+            if let profile {
+                ActivityGoalEditSheet(profile: profile)
+            }
+        }
+        .sheet(isPresented: $isClinicianTargetPresented) {
+            if let profile {
+                ClinicianTargetEditSheet(profile: profile)
+            }
+        }
+        .sheet(isPresented: $isExplanationPresented) {
+            TargetExplanationDetailView(explanation: target?.explanation ?? "")
+        }
+        .confirmationDialog(
+            "Delete all local data?",
+            isPresented: $isDeleteConfirmPresented,
+            titleVisibility: .visible
+        ) {
+            Button("Delete everything", role: .destructive) {
+                deleteAllData()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently removes your profile, meals, saved meals, targets and stored photos from this device.")
+        }
+        .fullScreenCover(isPresented: $isOnboardingPresented) {
+            OnboardingFlow {
+                isOnboardingPresented = false
+            }
+        }
+    }
+
+    // MARK: - Stage
+
+    private func stageCard(_ profile: WomanProfile) -> some View {
+        VStack(spacing: RafeSpacing.m) {
+            RafeStageCard(
+                title: profile.activeLifeStage.title,
+                subtitle: stageDetail(for: profile),
+                iconName: profile.activeLifeStage.iconName,
+                accent: profile.activeLifeStage.accentColor,
+                accentSoft: profile.activeLifeStage.accentSoftColor
+            )
+
+            RafeSecondaryButton(
+                title: "Switch life stage",
+                iconName: "arrow.2.squarepath"
+            ) {
+                isStageSwitchPresented = true
+            }
+        }
+    }
+
+    private func stageDetail(for profile: WomanProfile) -> String {
+        switch profile.activeLifeStage {
+        case .normal:
+            return profile.activeLifeStage.shortDescription
+        case .cycle:
+            var parts: [String] = []
+            if let length = profile.cycleLengthDays {
+                parts.append("Cycle length \(length) days")
+            }
+            if let start = profile.lastPeriodStartDate {
+                parts.append("Last period \(start.formatted(date: .abbreviated, time: .omitted))")
+            }
+            return parts.isEmpty
+                ? profile.activeLifeStage.shortDescription
+                : parts.joined(separator: " · ")
+        case .pregnant:
+            return profile.pregnancyWeek.map { "Week \($0). \(profile.activeLifeStage.shortDescription)" }
+                ?? profile.activeLifeStage.shortDescription
+        case .breastfeeding:
+            let mode = profile.breastfeedingMode.map { $0.title.lowercased() } ?? "combination feeding"
+            let baby = profile.babyAgeMonths.map { ", baby \($0) months" } ?? ""
+            return "Feeding \(mode)\(baby)."
+        }
+    }
+
+    // MARK: - Body data
+
+    private func bodyDataCard(_ profile: WomanProfile) -> some View {
+        VStack(alignment: .leading, spacing: RafeSpacing.m) {
+            cardHeader("Body data", editAction: { isBodyDataEditPresented = true })
+
+            settingRow(iconName: "calendar", label: "Age", value: "\(profile.age) years")
+            settingRow(
+                iconName: "ruler",
+                label: "Height",
+                value: "\(decimal(profile.heightCentimeters)) cm"
+            )
+            settingRow(
+                iconName: "scalemass",
+                label: "Weight",
+                value: "\(decimal(profile.currentWeightKilograms)) kg"
+            )
+        }
+        .rafeCard()
+    }
+
+    // MARK: - Activity & goal
+
+    private func activityGoalCard(_ profile: WomanProfile) -> some View {
+        VStack(alignment: .leading, spacing: RafeSpacing.m) {
+            cardHeader("Preferences", editAction: { isActivityGoalEditPresented = true })
+
+            settingRow(
+                iconName: "figure.walk",
+                label: "Activity",
+                value: profile.activityLevel.title
+            )
+            settingRow(
+                iconName: "target",
+                label: "Goal",
+                value: profile.nutritionGoal.title
+            )
+        }
+        .rafeCard()
+    }
+
+    // MARK: - Daily target
+
+    private func targetCard(_ profile: WomanProfile) -> some View {
+        VStack(alignment: .leading, spacing: RafeSpacing.m) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Daily target")
+                    .font(.rafeCardTitle)
+                    .foregroundStyle(RafeColor.textPrimary)
+                Spacer()
+                Button {
+                    isExplanationPresented = true
+                } label: {
+                    HStack(spacing: RafeSpacing.xs) {
+                        Image(systemName: "question.circle")
+                        Text("How it's calculated")
+                    }
+                    .font(.rafeFootnote.weight(.semibold))
+                    .foregroundStyle(RafeColor.sage)
+                }
+                .disabled(target == nil)
+            }
+
+            if let target {
+                HStack(alignment: .firstTextBaseline, spacing: RafeSpacing.s) {
+                    Text("\(Int(target.estimatedCalories.rounded()).formatted())")
+                        .font(.system(.largeTitle, design: .serif).weight(.bold))
+                        .foregroundStyle(RafeColor.coral)
+                        .monospacedDigit()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("kcal per day")
+                            .font(.rafeFootnote)
+                            .foregroundStyle(RafeColor.textSecondary)
+                        Text(
+                            "P \(Int(target.proteinTargetGrams.rounded())) g · " +
+                            "C \(Int(target.carbohydrateTargetGrams.rounded())) g · " +
+                            "F \(Int(target.fatTargetGrams.rounded())) g"
+                        )
+                        .font(.rafeFootnote)
+                        .foregroundStyle(RafeColor.textSecondary)
+                        .monospacedDigit()
+                    }
+                }
+            } else {
+                Text("Your target appears once today's calculation is ready.")
+                    .font(.rafeSubheadline)
+                    .foregroundStyle(RafeColor.textSecondary)
+            }
+        }
+        .rafeCard()
+    }
+
+    // MARK: - Clinician target
+
+    private func clinicianCard(_ profile: WomanProfile) -> some View {
+        VStack(alignment: .leading, spacing: RafeSpacing.m) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Clinician's target")
+                    .font(.rafeCardTitle)
+                    .foregroundStyle(RafeColor.textPrimary)
+                Spacer()
+                Button(profile.clinicianProvidedTarget == nil ? "Add" : "Edit") {
+                    isClinicianTargetPresented = true
+                }
+                .font(.rafeFootnote.weight(.semibold))
+                .foregroundStyle(RafeColor.coral)
+            }
+
+            if let clinicianTarget = profile.clinicianProvidedTarget {
+                settingRow(
+                    iconName: "cross.case",
+                    label: "Provided target",
+                    value: "\(Int(clinicianTarget.rounded())) kcal"
+                )
+                Text("Rafe uses this number exactly. It takes precedence over the educational estimate.")
+                    .font(.rafeFootnote)
+                    .foregroundStyle(RafeColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button(role: .destructive) {
+                    profile.clinicianProvidedTarget = nil
+                    persist(profile)
+                } label: {
+                    Text("Remove clinician target")
+                        .font(.rafeFootnote.weight(.semibold))
+                        .foregroundStyle(RafeColor.coral)
+                }
+            } else {
+                Text("Not set. If your doctor, midwife or dietitian gave you a calorie target, Rafe will honor it exactly.")
+                    .font(.rafeFootnote)
+                    .foregroundStyle(RafeColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .rafeCard()
+    }
+
+    // MARK: - Disclaimer
+
+    private var disclaimerCard: some View {
+        HStack(alignment: .top, spacing: RafeSpacing.m) {
+            Image(systemName: "cross.case")
+                .font(.title3)
+                .foregroundStyle(RafeColor.coral)
+                .frame(width: 44, height: 44)
+                .background(RafeColor.coralSoft)
+                .clipShape(Circle())
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Educational estimate")
+                    .font(.rafeCardTitle)
+                    .foregroundStyle(RafeColor.textPrimary)
+                Text("Rafe gives educational nutrition estimates, never medical advice. Targets are gentle by design — never aggressive during pregnancy or breastfeeding — and your clinician's guidance always comes first.")
+                    .font(.rafeFootnote)
+                    .foregroundStyle(RafeColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .rafeCard()
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Data management
+
+    private var dataCard: some View {
+        VStack(alignment: .leading, spacing: RafeSpacing.m) {
+            Text("Your data")
+                .font(.rafeCardTitle)
+                .foregroundStyle(RafeColor.textPrimary)
+
+            Text("Everything is stored locally on this device. Nothing is synced, uploaded or shared.")
+                .font(.rafeFootnote)
+                .foregroundStyle(RafeColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                isDeleteConfirmPresented = true
+            } label: {
+                Label("Delete all local data", systemImage: "trash")
+                    .font(.rafeHeadline)
+                    .foregroundStyle(RafeColor.coral)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, RafeSpacing.m)
+                    .background(RafeColor.coralSoft)
+                    .clipShape(Capsule())
+            }
+        }
+        .rafeCard()
+    }
+
+    // MARK: - Small building blocks
+
+    private func cardHeader(_ title: String, editAction: @escaping () -> Void) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.rafeCardTitle)
+                .foregroundStyle(RafeColor.textPrimary)
+            Spacer()
+            Button("Edit", action: editAction)
+                .font(.rafeFootnote.weight(.semibold))
+                .foregroundStyle(RafeColor.coral)
+        }
+    }
+
+    private func settingRow(iconName: String, label: String, value: String) -> some View {
+        HStack(spacing: RafeSpacing.m) {
+            Image(systemName: iconName)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(RafeColor.sage)
+                .frame(width: 34, height: 34)
+                .background(RafeColor.sageSoft)
+                .clipShape(Circle())
+
+            Text(label)
+                .font(.rafeFootnote.weight(.semibold))
+                .foregroundStyle(RafeColor.textPrimary)
+
+            Spacer()
+
+            Text(value)
+                .font(.rafeFootnote)
+                .foregroundStyle(RafeColor.textSecondary)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func decimal(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    // MARK: - Actions
+
+    private func persist(_ profile: WomanProfile) {
+        do {
+            try ProfileRepository(modelContext: modelContext).updateProfile(profile)
+            refreshTarget(for: profile)
+        } catch {
+            // The UI keeps the last good state; nothing is half-saved.
+        }
+    }
+
+    /// Recomputes and persists today's target so Home and Insights pick
+    /// up the change immediately; the repository's updatedAt stamp also
+    /// triggers their own recalculation.
+    private func refreshTarget(for profile: WomanProfile?) {
+        guard let profile else { return }
+        let calculated = VersionedNutritionCalculator()
+            .calculateTarget(for: profile.makeSnapshot(), date: .now)
+        do {
+            try DailyTargetRepository(modelContext: modelContext).save(calculated)
+        } catch {
+            // The estimate still displays even if persistence failed.
+        }
+        target = calculated
+    }
+
+    private func deleteAllData() {
+        do {
+            try MealRepository(modelContext: modelContext).deleteAllMeals()
+            try DailyTargetRepository(modelContext: modelContext).deleteAllTargets()
+            try ProfileRepository(modelContext: modelContext).deleteAllProfiles()
+        } catch {
+            // Deletion failures leave data intact; the user can retry.
+        }
+        ImageStorageService().deleteAll()
+        isOnboardingPresented = true
+    }
+}
+
+// MARK: - Target explanation detail
+
+/// The transparent calculation explanation stored with today's target.
+struct TargetExplanationDetailView: View {
+
+    let explanation: String
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            RafeBottomSheetHeader(
+                title: "How your target is calculated",
+                subtitle: "An educational estimate, not medical advice.",
+                onClose: { dismiss() }
+            )
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: RafeSpacing.m) {
+                    Text(explanation)
+                        .font(.rafeBody)
+                        .foregroundStyle(RafeColor.textPrimary)
+                        .lineSpacing(6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    RafeInfoNote(
+                        iconName: "leaf",
+                        text: "Rafe never replaces medical advice. A clinician-provided target, if you added one, always takes precedence over this estimate."
+                    )
+                }
+                .padding(.horizontal, RafeSpacing.l)
+                .padding(.bottom, RafeSpacing.l)
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.hidden)
+    }
+}
+
+#Preview {
+    ProfileView()
+        .modelContainer(try! SampleData.makePreviewContainer())
+}

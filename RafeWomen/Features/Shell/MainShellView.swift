@@ -41,7 +41,7 @@ struct MainShellView: View {
                 }
                 .tag(Destination.insights)
 
-            ProfilePlaceholderView()
+            ProfileView()
                 .tabItem {
                     Label("Profile", systemImage: "person")
                 }
