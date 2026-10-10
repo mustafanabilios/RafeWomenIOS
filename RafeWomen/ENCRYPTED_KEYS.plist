@@ -2,5 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>GEMINI_API_KEY</key>
+	<string>AQ.Ab8RN6JIiUa3qCMfHqk0BW87yI4M_PAOZaNF97F8X1p9--qdFg</string>
 </dict>
 </plist>

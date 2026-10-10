@@ -140,11 +140,22 @@ class ApiKeyManager {
             
             print("ApiKeyManager: Encrypted string length: \(encryptedString.count)")
             print("ApiKeyManager: Decrypting key '\(key)'...")
-            
-            guard let decryptedValue = decryptValue(encryptedString, projectName: projectName) else {
+
+            let decryptedValue: String?
+            if let decrypted = decryptValue(encryptedString, projectName: projectName) {
+                decryptedValue = decrypted
+            } else if Self.looksLikePlaintextKey(encryptedString) {
+                // Keys pasted directly into ENCRYPTED_KEYS.plist (not
+                // encrypted) are accepted as-is so the app still boots
+                // with a working key.
+                print("ApiKeyManager: Value for '\(key)' is not encrypted; using it as-is.")
+                decryptedValue = encryptedString.trimmingCharacters(in: .whitespacesAndNewlines)
+            } else {
                 print("ApiKeyManager: Failed to decrypt key '\(key)'")
-                continue
+                decryptedValue = nil
             }
+
+            guard let decryptedValue else { continue }
             
             print("ApiKeyManager: Successfully decrypted key '\(key)', length: \(decryptedValue.count)")
             
@@ -237,6 +248,13 @@ class ApiKeyManager {
         }
     }
     
+    /// Heuristic for values pasted in plaintext instead of encrypted:
+    /// a single token of reasonable length with no whitespace.
+    private static func looksLikePlaintextKey(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.count >= 20 && !trimmed.contains(where: { $0.isWhitespace })
+    }
+
     /// Derives a symmetric key from project name using SHA256
     /// - Parameter projectName: Project name
     /// - Returns: Symmetric key for encryption/decryption

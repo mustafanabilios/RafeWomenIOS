@@ -72,15 +72,17 @@ struct GeminiAIService: AIService {
             ]
         ]
 
-        var urlComponents = URLComponents(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")
-        urlComponents?.queryItems = [URLQueryItem(name: "key", value: apiKey)]
-        guard let url = urlComponents?.url else {
+        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")
+        guard let url else {
             throw AnalysisError.requestFailed("Could not build the request.")
         }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // The header form is accepted by every key format, including the
+        // newer Google key styles that the query-parameter form rejects.
+        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await session.data(for: request)
