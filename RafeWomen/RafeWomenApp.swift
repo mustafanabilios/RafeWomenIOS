@@ -14,6 +14,7 @@ import SwiftData
 struct RafeWomenApp: App {
 
     private let container: ModelContainer
+    private let authService = AuthService()
 
     init() {
         // The in-memory fallback keeps the app launchable even if disk
@@ -31,6 +32,7 @@ struct RafeWomenApp: App {
         WindowGroup {
             RootView()
                 .modelContainer(container)
+                .environment(authService)
                 .tint(RafeColor.coral)
         }
     }

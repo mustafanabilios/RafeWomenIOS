@@ -12,9 +12,11 @@ import SwiftData
 @Model
 final class WaterLog {
 
-    var id: UUID
-    var amountMilliliters: Double
-    var loggedAt: Date
+    // Defaults keep every attribute CloudKit-syncable (SwiftData iCloud
+    // sync requires optional or defaulted attributes).
+    var id: UUID = UUID()
+    var amountMilliliters: Double = 0
+    var loggedAt: Date = Date.now
 
     init(amountMilliliters: Double, loggedAt: Date = .now) {
         self.id = UUID()

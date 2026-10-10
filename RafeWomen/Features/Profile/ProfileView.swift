@@ -12,10 +12,12 @@
 
 import SwiftUI
 import SwiftData
+import AuthenticationServices
 
 struct ProfileView: View {
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(AuthService.self) private var authService
 
     @Query private var profiles: [WomanProfile]
 
@@ -46,6 +48,7 @@ struct ProfileView: View {
                     bodyDataCard(profile)
                     activityGoalCard(profile)
                     remindersCard
+                    accountCard
                     targetCard(profile)
                     clinicianCard(profile)
                     PremiumStatusCard()
@@ -236,6 +239,97 @@ struct ProfileView: View {
         .accessibilityHint(Text("Opens the reminders screen"))
     }
 
+    // MARK: - Account & iCloud sync
+
+    private var accountCard: some View {
+        VStack(alignment: .leading, spacing: RafeSpacing.m) {
+            Text("Account")
+                .font(.rafeCardTitle)
+                .foregroundStyle(RafeColor.textPrimary)
+
+            if let session = authService.session {
+                HStack(spacing: RafeSpacing.m) {
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.system(size: 40))
+                        .foregroundStyle(RafeColor.sage)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(session.displayName)
+                            .font(.rafeHeadline)
+                            .foregroundStyle(RafeColor.textPrimary)
+                        Text(session.email ?? "Apple ID")
+                            .font(.rafeFootnote)
+                            .foregroundStyle(RafeColor.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+
+                syncRow
+
+                RafeSecondaryButton(
+                    title: "Sign out",
+                    iconName: "rectangle.portrait.and.arrow.right"
+                ) {
+                    authService.signOut()
+                }
+            } else {
+                Text("Sign in with Apple to keep your settings, meals and preferences in sync across your devices through iCloud.")
+                    .font(.rafeFootnote)
+                    .foregroundStyle(RafeColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                SignInWithAppleButton(.signIn) { request in
+                    request.requestedScopes = [.fullName, .email]
+                } onCompletion: { result in
+                    authService.handleAuthorization(result)
+                }
+                .frame(height: 52)
+            }
+        }
+        .rafeCard()
+    }
+
+    private var syncRow: some View {
+        HStack(spacing: RafeSpacing.m) {
+            Image(systemName: "icloud")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isSyncOn ? .green : RafeColor.textSecondary)
+                .frame(width: 34, height: 34)
+                .background(RafeColor.sageSoft)
+                .clipShape(Circle())
+
+            Text("iCloud sync")
+                .font(.rafeFootnote.weight(.semibold))
+                .foregroundStyle(RafeColor.textPrimary)
+
+            Spacer()
+
+            Text(syncStatusText)
+                .font(.rafeFootnote)
+                .foregroundStyle(RafeColor.textSecondary)
+                .multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var isSyncOn: Bool {
+        ModelContainerFactory.isCloudSyncActive && authService.isICloudAvailable == true
+    }
+
+    private var syncStatusText: String {
+        guard ModelContainerFactory.isCloudSyncActive else {
+            return "Unavailable on this device"
+        }
+        switch authService.isICloudAvailable {
+        case .some(true): return "On"
+        case .some(false): return "Sign in to iCloud in Settings"
+        case .none: return "Checking…"
+        }
+    }
+
     // MARK: - Daily target
 
     private func targetCard(_ profile: WomanProfile) -> some View {
@@ -367,7 +461,7 @@ struct ProfileView: View {
                 .font(.rafeCardTitle)
                 .foregroundStyle(RafeColor.textPrimary)
 
-            Text("Everything is stored locally on this device. Nothing is synced, uploaded or shared.")
+            Text(dataCopy)
                 .font(.rafeFootnote)
                 .foregroundStyle(RafeColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -427,6 +521,14 @@ struct ProfileView: View {
 
     private func decimal(_ value: Double) -> String {
         value.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    /// Copy for the data card, reflecting the actual sync state.
+    private var dataCopy: String {
+        if authService.isSignedIn, ModelContainerFactory.isCloudSyncActive {
+            return "Your profile, meals, reminders and preferences sync privately through your personal iCloud account. Your data is never shared with anyone else."
+        }
+        return "Everything is stored locally on this device. Sign in with Apple above to sync your data privately through iCloud."
     }
 
     // MARK: - Actions
@@ -511,4 +613,5 @@ struct TargetExplanationDetailView: View {
 #Preview {
     ProfileView()
         .modelContainer(try! SampleData.makePreviewContainer())
+        .environment(AuthService())
 }

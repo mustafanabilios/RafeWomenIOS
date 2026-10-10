@@ -13,18 +13,20 @@ import SwiftData
 @Model
 final class DailyTargetRecord {
 
-    var id: UUID
-    var date: Date
-    var estimatedCalories: Double
+    // Defaults keep every attribute CloudKit-syncable (SwiftData iCloud
+    // sync requires optional or defaulted attributes).
+    var id: UUID = UUID()
+    var date: Date = Date.now
+    var estimatedCalories: Double = 0
     var minimumCalories: Double?
-    var proteinTargetGrams: Double
-    var carbohydrateTargetGrams: Double
-    var fatTargetGrams: Double
+    var proteinTargetGrams: Double = 0
+    var carbohydrateTargetGrams: Double = 0
+    var fatTargetGrams: Double = 0
 
-    private var activeLifeStageRaw: String
-    var explanation: String
-    var isEducationalEstimate: Bool
-    var calculationVersion: String
+    private var activeLifeStageRaw: String = LifeStage.normal.rawValue
+    var explanation: String = ""
+    var isEducationalEstimate: Bool = true
+    var calculationVersion: String = "1"
 
     init(target: DailyTarget) {
         self.id = UUID()

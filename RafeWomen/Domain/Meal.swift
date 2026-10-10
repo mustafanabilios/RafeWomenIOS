@@ -69,15 +69,17 @@ enum AnalysisStatus: String, Codable {
 @Model
 final class Meal {
 
-    var id: UUID
-    var createdAt: Date
+    // Defaults keep every attribute CloudKit-syncable (SwiftData iCloud
+    // sync requires optional or defaulted attributes).
+    var id: UUID = UUID()
+    var createdAt: Date = Date.now
 
     private var mealTypeRaw: String = MealType.breakfast.rawValue
-    var title: String
-    var calories: Double
-    var proteinGrams: Double
-    var carbohydrateGrams: Double
-    var fatGrams: Double
+    var title: String = ""
+    var calories: Double = 0
+    var proteinGrams: Double = 0
+    var carbohydrateGrams: Double = 0
+    var fatGrams: Double = 0
     var fiberGrams: Double?
 
     // Internal (not private) so SwiftData predicates in repositories can
@@ -88,7 +90,7 @@ final class Meal {
     var imageLocalIdentifier: String?
 
     private var analysisStatusRaw: String = AnalysisStatus.notAnalyzed.rawValue
-    var userEditedAfterAnalysis: Bool
+    var userEditedAfterAnalysis: Bool = false
     var notes: String?
 
     init(

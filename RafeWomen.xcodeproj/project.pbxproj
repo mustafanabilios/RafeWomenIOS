@@ -27,6 +27,7 @@
 		184F590C2E6ACF1E00FBE038 /* RafeWomen.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RafeWomen.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		184F59192E6ACF2000FBE038 /* RafeWomenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RafeWomenTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		184F59232E6ACF2000FBE038 /* RafeWomenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RafeWomenUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		511351BF5E82F896628D436E /* RafeWomen.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = RafeWomen.entitlements; path = RafeWomen/RafeWomen.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -92,6 +93,7 @@
 				184F591C2E6ACF2000FBE038 /* RafeWomenTests */,
 				184F59262E6ACF2000FBE038 /* RafeWomenUITests */,
 				184F590D2E6ACF1E00FBE038 /* Products */,
+				511351BF5E82F896628D436E /* RafeWomen.entitlements */,
 			);
 			sourceTree = "<group>";
 		};
@@ -412,6 +414,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = RafeWomen/RafeWomen.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -446,6 +449,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = RafeWomen/RafeWomen.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";

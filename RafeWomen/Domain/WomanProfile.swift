@@ -14,14 +14,16 @@ import SwiftData
 @Model
 final class WomanProfile {
 
-    var id: UUID
-    var createdAt: Date
-    var updatedAt: Date
+    // Defaults keep every attribute CloudKit-syncable (SwiftData iCloud
+    // sync requires optional or defaulted attributes).
+    var id: UUID = UUID()
+    var createdAt: Date = Date.now
+    var updatedAt: Date = Date.now
 
     private var activeLifeStageRaw: String = LifeStage.normal.rawValue
-    var age: Int
-    var heightCentimeters: Double
-    var currentWeightKilograms: Double
+    var age: Int = 30
+    var heightCentimeters: Double = 165
+    var currentWeightKilograms: Double = 65
     private var activityLevelRaw: String = ActivityLevel.lightlyActive.rawValue
     private var nutritionGoalRaw: String = NutritionGoal.maintainHealth.rawValue
 
@@ -33,8 +35,8 @@ final class WomanProfile {
 
     var clinicianProvidedTarget: Double?
 
-    var isOnboardingComplete: Bool
-    var hasSeenTargetExplanation: Bool
+    var isOnboardingComplete: Bool = false
+    var hasSeenTargetExplanation: Bool = false
 
     init(
         id: UUID = UUID(),

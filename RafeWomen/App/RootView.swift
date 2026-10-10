@@ -20,6 +20,7 @@ struct RootView: View {
     @State private var phase: Phase = .loading
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(AuthService.self) private var authService
 
     var body: some View {
         ZStack {
@@ -41,6 +42,10 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.25), value: phase)
         .task {
             await loadPhase()
+            // Re-validate any stored Apple session and refresh the
+            // iCloud account status shown on Profile.
+            await authService.refreshCredentialState()
+            await authService.refreshICloudStatus()
         }
     }
 
