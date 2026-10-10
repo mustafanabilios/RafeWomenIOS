@@ -23,7 +23,7 @@ struct DescribeMealView: View {
         VStack(alignment: .leading, spacing: RafeSpacing.l) {
             RafeSectionHeader(
                 title: "Describe your meal",
-                subtitle: "Write it your way — \"oats with banana and peanut butter\" is plenty."
+                subtitle: "Any language, any slang — \"a plate of chicken with pita and a soda\" is plenty."
             )
 
             TextEditor(text: $description)
@@ -50,7 +50,8 @@ struct DescribeMealView: View {
                 .disabled(isAnalyzing)
 
             if isAnalyzing {
-                analyzingRow("Reading your description…")
+                MealAnalyzingView(headline: "Reading your description…")
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if let errorText {
                 RafeInfoNote(iconName: "exclamationmark.triangle", text: errorText)
             }
@@ -81,17 +82,6 @@ struct DescribeMealView: View {
         description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private func analyzingRow(_ text: String) -> some View {
-        HStack(spacing: RafeSpacing.s) {
-            ProgressView()
-                .tint(RafeColor.coral)
-            Text(text)
-                .font(.rafeSubheadline)
-                .foregroundStyle(RafeColor.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private func analyze() {
         isAnalyzing = true
         errorText = nil
@@ -100,7 +90,9 @@ struct DescribeMealView: View {
                 let result = try await service.analyzeMealText(description)
                 onAnalyzed(MealDraft(analysis: result, source: .text))
             } catch {
-                errorText = "That didn't work. Check your description and try again — you can always add the numbers yourself."
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    errorText = error.localizedDescription
+                }
                 isAnalyzing = false
             }
         }

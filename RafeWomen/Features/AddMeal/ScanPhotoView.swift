@@ -29,14 +29,8 @@ struct ScanPhotoView: View {
             )
 
             if isAnalyzing {
-                HStack(spacing: RafeSpacing.s) {
-                    ProgressView()
-                        .tint(RafeColor.coral)
-                    Text("Estimating your meal…")
-                        .font(.rafeSubheadline)
-                        .foregroundStyle(RafeColor.textSecondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                MealAnalyzingView(headline: "Estimating your meal…")
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if let errorText {
                 RafeInfoNote(iconName: "exclamationmark.triangle", text: errorText)
             }
@@ -67,7 +61,7 @@ struct ScanPhotoView: View {
 
             RafeInfoNote(
                 iconName: "lock.shield",
-                text: "The photo stays on this device. It is used only to estimate this meal."
+                text: "The photo is sent to the AI analyzer only to estimate this meal, and stays on this device. Nothing is stored about you."
             )
 
             Spacer(minLength: 0)
@@ -104,7 +98,9 @@ struct ScanPhotoView: View {
                 let result = try await service.analyzeMealImage(data)
                 onAnalyzed(MealDraft(analysis: result, source: .barcode))
             } catch {
-                errorText = "That didn't work. Try another photo or add the numbers yourself."
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    errorText = error.localizedDescription
+                }
                 isAnalyzing = false
             }
         }

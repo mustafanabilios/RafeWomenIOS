@@ -37,6 +37,10 @@ struct MealReviewView: View {
                         RafeInfoNote(iconName: "sparkles", text: summary)
                     }
 
+                    if !draft.items.isEmpty {
+                        MealBreakdownView(items: draft.items, totalCalories: draft.calories)
+                    }
+
                     fields
 
                     RafeInfoNote(
@@ -271,7 +275,12 @@ struct RafeMealNumberField: View {
                 proteinGrams: 42,
                 carbohydrateGrams: 52,
                 fatGrams: 18,
-                summary: "Estimated from your description. Review the values and edit anything that looks off."
+                summary: "Estimated from your description. Review the values and edit anything that looks off.",
+                items: [
+                    FoodItem(name: "Grilled chicken breast", portionDescription: "180 g", calories: 300, proteinGrams: 56, carbohydrateGrams: 0, fatGrams: 7),
+                    FoodItem(name: "Steamed rice", portionDescription: "1 cup cooked", calories: 170, proteinGrams: 4, carbohydrateGrams: 37, fatGrams: 1),
+                    FoodItem(name: "Olive oil drizzle", portionDescription: "1 tbsp", calories: 70, proteinGrams: 0, carbohydrateGrams: 0, fatGrams: 8)
+                ]
             ),
             source: .text
         ),

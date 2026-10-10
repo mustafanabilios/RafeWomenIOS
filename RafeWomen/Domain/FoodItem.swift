@@ -9,7 +9,7 @@
 
 import Foundation
 
-struct FoodItem: Equatable, Codable, Identifiable, Sendable {
+struct FoodItem: Equatable, Hashable, Codable, Identifiable, Sendable {
     var id: UUID = UUID()
     var name: String
     /// Optional human-readable portion, e.g. "1 cup, cooked".

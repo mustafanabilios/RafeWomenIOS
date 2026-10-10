@@ -19,6 +19,8 @@ struct MealDraft: Hashable {
     var fatGrams: Double = 0
     var fiberGrams: Double?
     var notes: String = ""
+    /// Per-item breakdown from an analysis, shown animated on review.
+    var items: [FoodItem] = []
     var source: MealSource = .manual
     var analysisStatus: AnalysisStatus = .notAnalyzed
     var analysisSummary: String?
@@ -62,6 +64,7 @@ struct MealDraft: Hashable {
         carbohydrateGrams = analysis.carbohydrateGrams
         fatGrams = analysis.fatGrams
         fiberGrams = analysis.fiberGrams
+        items = analysis.items
         self.source = source
         analysisStatus = analysis.status
         analysisSummary = analysis.summary

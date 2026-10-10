@@ -26,7 +26,7 @@ struct AddMealSheet: View {
     @State private var path: [Route] = []
     @State private var deniedPermission: DeniedPermission?
 
-    private let analysisService: AIService = MockAIService()
+    private let analysisService: AIService = AIServiceFactory.makeDefault()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -120,7 +120,7 @@ struct AddMealSheet: View {
 
             RafeInfoNote(
                 iconName: "lock.shield",
-                text: "Photos you take stay on this device and are never sent anywhere."
+                text: "To estimate your meal, your words or photo are sent to the AI analyzer and used only for that estimate. Your photo stays on this device and nothing is stored about you."
             )
 
             Spacer(minLength: 0)

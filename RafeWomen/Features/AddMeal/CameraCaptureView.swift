@@ -67,17 +67,10 @@ struct CameraCaptureView: View {
     }
 
     private var analyzingOverlay: some View {
-        VStack(spacing: RafeSpacing.m) {
-            ProgressView()
-                .tint(.white)
-                .scaleEffect(1.2)
-            Text("Estimating your meal…")
-                .font(.rafeHeadline)
-                .foregroundStyle(Color.white)
-        }
-        .padding(RafeSpacing.xl)
-        .background(Color.black.opacity(0.55))
-        .clipShape(RoundedRectangle(cornerRadius: 24))
+        MealAnalyzingView(headline: "Estimating your meal…", dark: true)
+            .padding(.horizontal, RafeSpacing.m)
+            .background(Color.black.opacity(0.55))
+            .clipShape(RoundedRectangle(cornerRadius: 24))
     }
 
     private func analyze(data: Data) {
@@ -95,7 +88,7 @@ struct CameraCaptureView: View {
                 onAnalyzed(draft)
             } catch {
                 isAnalyzing = false
-                errorText = "That didn't work. You can retake the photo or add the numbers yourself."
+                errorText = error.localizedDescription
             }
         }
     }

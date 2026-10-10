@@ -152,6 +152,18 @@
       "status" : "done",
       "title" : "Sign in apple",
       "updatedAt" : "2026-10-10T10:22:38Z"
+    },
+    {
+      "createdAt" : "2026-10-10T15:50:50Z",
+      "description" : "Now we need to make things working for analyzing text in meals using text or by image to be analyze by ai and to be measured correctly in the fastest way possible, you can use any free model you want from you. The user can describe text in his own language even if it was natural and slang and you have to figure it out in the fastest way possible with the most accurate results.\nYou can use some animation to not make the user just waiting with boring. \nIf the user give you for example a whole meal “ one plate of chicken breast with 1 pita bread and 1 soda drink “ you have to break it down for user like this : chicken breasts 300 cal + pita bread 170 cal + soda drink 120 cal and a total of 590 cal ( use a beautiful ui for this breakdown with animation )",
+      "glyph" : "Analysis",
+      "id" : "9a5e291d",
+      "mockups" : [
+
+      ],
+      "status" : "done",
+      "title" : "Analyze",
+      "updatedAt" : "2026-10-10T16:37:49Z"
     }
   ],
   "version" : 1
