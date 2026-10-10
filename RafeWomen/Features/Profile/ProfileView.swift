@@ -46,6 +46,7 @@ struct ProfileView: View {
                     activityGoalCard(profile)
                     targetCard(profile)
                     clinicianCard(profile)
+                    PremiumStatusCard()
                     disclaimerCard
                     dataCard
                 } else {

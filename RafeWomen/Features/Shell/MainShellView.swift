@@ -57,5 +57,8 @@ struct MainShellView: View {
         .sheet(isPresented: $isAddMealPresented) {
             AddMealSheet()
         }
+        .task {
+            await SubscriptionCenter.shared.configure()
+        }
     }
 }
