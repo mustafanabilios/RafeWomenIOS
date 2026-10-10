@@ -21,9 +21,13 @@ struct ProfileView: View {
 
     @Query private var profiles: [WomanProfile]
 
+    @Query(sort: [SortDescriptor(\WeightEntry.loggedAt)])
+    private var weightEntries: [WeightEntry]
+
     @State private var target: DailyTarget?
     @State private var isStageSwitchPresented = false
     @State private var isBodyDataEditPresented = false
+    @State private var isWeightLogPresented = false
     @State private var isActivityGoalEditPresented = false
     @State private var isClinicianTargetPresented = false
     @State private var isExplanationPresented = false
@@ -46,6 +50,7 @@ struct ProfileView: View {
                 if let profile {
                     stageCard(profile)
                     bodyDataCard(profile)
+                    weightTrendCard
                     activityGoalCard(profile)
                     remindersCard
                     accountCard
@@ -79,6 +84,11 @@ struct ProfileView: View {
         .sheet(isPresented: $isBodyDataEditPresented) {
             if let profile {
                 BodyDataEditSheet(profile: profile)
+            }
+        }
+        .sheet(isPresented: $isWeightLogPresented) {
+            if let profile {
+                WeightLogSheet(profile: profile)
             }
         }
         .sheet(isPresented: $isActivityGoalEditPresented) {
@@ -179,8 +189,71 @@ struct ProfileView: View {
                 label: "Weight",
                 value: "\(decimal(profile.currentWeightKilograms)) kg"
             )
+
+            Button {
+                isWeightLogPresented = true
+            } label: {
+                Label("Log weight", systemImage: "plus")
+                    .font(.rafeFootnote.weight(.semibold))
+                    .foregroundStyle(RafeColor.coral)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, RafeSpacing.s)
+                    .background(RafeColor.coralSoft)
+                    .clipShape(Capsule())
+            }
         }
         .rafeCard()
+        .accessibilityHint(Text("Opens a quick weight check-in"))
+    }
+
+    // MARK: - Weight trend
+
+    private var weightTrendCard: some View {
+        VStack(alignment: .leading, spacing: RafeSpacing.m) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Weight trend")
+                    .font(.rafeCardTitle)
+                    .foregroundStyle(RafeColor.textPrimary)
+                Spacer()
+                if let delta = trendDeltaText {
+                    Text(delta)
+                        .font(.rafeFootnote.weight(.semibold))
+                        .foregroundStyle(RafeColor.sage)
+                        .monospacedDigit()
+                }
+            }
+
+            if let latest = weightEntries.last {
+                settingRow(
+                    iconName: "scalemass",
+                    label: "Latest",
+                    value: "\(decimal(latest.weightKilograms)) kg · " +
+                        latest.loggedAt.formatted(date: .abbreviated, time: .omitted)
+                )
+                WeightSparkline(values: weightEntries.suffix(12).map(\.weightKilograms))
+            } else {
+                Text("Log your first weight to start your trend.")
+                    .font(.rafeFootnote)
+                    .foregroundStyle(RafeColor.textSecondary)
+            }
+
+            Text("Rafe quietly uses your latest weight to refresh your daily target. Small fluctuations are normal — trends matter more than single readings, and this stays an educational estimate, never medical advice.")
+                .font(.rafeFootnote)
+                .foregroundStyle(RafeColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .rafeCard()
+    }
+
+    /// Change between the two most recent entries, framed gently.
+    private var trendDeltaText: String? {
+        guard weightEntries.count >= 2,
+              let latest = weightEntries.last,
+              let previous = weightEntries.dropLast().last else { return nil }
+        let change = latest.weightKilograms - previous.weightKilograms
+        if abs(change) < 0.15 { return "Steady" }
+        let arrow = change > 0 ? "↑" : "↓"
+        return "\(arrow) \(abs(change).formatted(.number.precision(.fractionLength(1)))) kg"
     }
 
     // MARK: - Activity & goal
@@ -563,11 +636,77 @@ struct ProfileView: View {
             try WaterRepository(modelContext: modelContext).deleteAllWaterLogs()
             try DailyTargetRepository(modelContext: modelContext).deleteAllTargets()
             try ProfileRepository(modelContext: modelContext).deleteAllProfiles()
+            try modelContext.delete(model: WeightEntry.self)
         } catch {
             // Deletion failures leave data intact; the user can retry.
         }
         ImageStorageService().deleteAll()
         isOnboardingPresented = true
+    }
+}
+
+// MARK: - Weight sparkline
+
+/// A simple line trend of recent weight entries — deliberately quiet:
+/// one sage line, a coral dot on the latest reading, no axes or numbers.
+private struct WeightSparkline: View {
+
+    let values: [Double]
+
+    var body: some View {
+        GeometryReader { proxy in
+            let points = Self.points(values: values, size: proxy.size)
+
+            ZStack(alignment: .topLeading) {
+                Self.linePath(points: points)
+                    .stroke(
+                        RafeColor.sage,
+                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)
+                    )
+
+                if let first = points.first, points.count > 1 {
+                    Circle()
+                        .stroke(RafeColor.sage, lineWidth: 1.5)
+                        .frame(width: 8, height: 8)
+                        .position(first)
+                }
+
+                if let last = points.last {
+                    Circle()
+                        .fill(RafeColor.coral)
+                        .frame(width: 8, height: 8)
+                        .position(last)
+                }
+            }
+        }
+        .frame(height: 64)
+        .accessibilityLabel(Text("Weight trend across your recent entries"))
+    }
+
+    private static func linePath(points: [CGPoint]) -> Path {
+        var path = Path()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        for point in points.dropFirst() {
+            path.addLine(to: point)
+        }
+        return path
+    }
+
+    private static func points(values: [Double], size: CGSize) -> [CGPoint] {
+        guard !values.isEmpty else { return [] }
+        let minValue = values.min() ?? 0
+        let maxValue = values.max() ?? 0
+        let range = max(maxValue - minValue, 0.5)
+        let usableHeight = size.height - 12
+
+        return values.enumerated().map { index, value in
+            let x: CGFloat = values.count == 1
+                ? size.width / 2
+                : size.width * CGFloat(Double(index) / Double(values.count - 1))
+            let y = 6 + usableHeight * (1 - CGFloat((value - minValue) / range))
+            return CGPoint(x: x, y: y)
+        }
     }
 }
 

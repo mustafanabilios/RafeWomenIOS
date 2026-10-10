@@ -288,3 +288,81 @@ struct ClinicianTargetEditSheet: View {
         dismiss()
     }
 }
+
+// MARK: - Quick weight log
+
+/// A quick weight check-in opened from Profile's body-data card. Saving
+/// keeps a timestamped entry for the trend sparkline and updates the
+/// profile's current weight, which the target calculation already uses.
+struct WeightLogSheet: View {
+
+    let profile: WomanProfile
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+
+    @State private var weightText: String
+
+    init(profile: WomanProfile) {
+        self.profile = profile
+        _weightText = State(initialValue: Self.decimal(profile.currentWeightKilograms))
+    }
+
+    private var parsedWeight: Double? {
+        guard let value = Double(weightText.replacingOccurrences(of: ",", with: ".")),
+              (30...300).contains(value) else { return nil }
+        return value
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            RafeBottomSheetHeader(
+                title: "Log weight",
+                subtitle: "A quick check-in. Your daily target updates automatically.",
+                onClose: { dismiss() }
+            )
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: RafeSpacing.m) {
+                    RafeNumberField(
+                        label: "Today's weight",
+                        unit: "kg",
+                        placeholder: "e.g. 64.5",
+                        text: $weightText,
+                        isValid: parsedWeight != nil
+                    )
+
+                    RafeInfoNote(
+                        iconName: "leaf",
+                        text: "Small day-to-day changes are normal. Trends matter more than single readings — this is an educational record, never medical advice."
+                    )
+                }
+                .padding(.horizontal, RafeSpacing.l)
+                .padding(.bottom, RafeSpacing.l)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+
+            RafePrimaryButton(title: "Log weight", action: save)
+                .disabled(parsedWeight == nil)
+                .padding(.horizontal, RafeSpacing.l)
+                .padding(.bottom, RafeSpacing.l)
+        }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func save() {
+        guard let weight = parsedWeight else { return }
+        modelContext.insert(WeightEntry(weightKilograms: weight, loggedAt: .now))
+        profile.currentWeightKilograms = weight
+        try? ProfileRepository(modelContext: modelContext).updateProfile(profile)
+        dismiss()
+    }
+
+    private static func decimal(_ value: Double) -> String {
+        value.truncatingRemainder(dividingBy: 1) == 0
+            ? "\(Int(value))"
+            : "\(value)"
+    }
+}
