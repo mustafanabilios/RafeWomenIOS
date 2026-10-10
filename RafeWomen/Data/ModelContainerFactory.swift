@@ -13,7 +13,10 @@ enum ModelContainerFactory {
 
     /// Every persisted model in the schema.
     static var schema: Schema {
-        Schema([WomanProfile.self, Meal.self, DailyTargetRecord.self, WaterLog.self])
+        Schema([
+            WomanProfile.self, Meal.self, DailyTargetRecord.self,
+            WaterLog.self, MealReminder.self
+        ])
     }
 
     /// On-disk container for the running app.

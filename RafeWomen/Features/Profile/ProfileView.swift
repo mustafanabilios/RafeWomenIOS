@@ -27,6 +27,7 @@ struct ProfileView: View {
     @State private var isExplanationPresented = false
     @State private var isDeleteConfirmPresented = false
     @State private var isOnboardingPresented = false
+    @State private var isRemindersPresented = false
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
@@ -44,6 +45,7 @@ struct ProfileView: View {
                     stageCard(profile)
                     bodyDataCard(profile)
                     activityGoalCard(profile)
+                    remindersCard
                     targetCard(profile)
                     clinicianCard(profile)
                     PremiumStatusCard()
@@ -85,6 +87,9 @@ struct ProfileView: View {
             if let profile {
                 ClinicianTargetEditSheet(profile: profile)
             }
+        }
+        .sheet(isPresented: $isRemindersPresented) {
+            RemindersView()
         }
         .sheet(isPresented: $isExplanationPresented) {
             TargetExplanationDetailView(explanation: target?.explanation ?? "")
@@ -193,6 +198,42 @@ struct ProfileView: View {
             )
         }
         .rafeCard()
+    }
+
+    // MARK: - Reminders
+
+    private var remindersCard: some View {
+        Button {
+            isRemindersPresented = true
+        } label: {
+            HStack(spacing: RafeSpacing.m) {
+                Image(systemName: "bell")
+                    .font(.title3)
+                    .foregroundStyle(RafeColor.coral)
+                    .frame(width: 44, height: 44)
+                    .background(RafeColor.coralSoft)
+                    .clipShape(Circle())
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Meal reminders")
+                        .font(.rafeCardTitle)
+                        .foregroundStyle(RafeColor.textPrimary)
+                    Text("Gentle nudges to log your meals, on your schedule.")
+                        .font(.rafeFootnote)
+                        .foregroundStyle(RafeColor.textSecondary)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: RafeSpacing.s)
+
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(RafeColor.textSecondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .rafeCard()
+        .accessibilityHint(Text("Opens the reminders screen"))
     }
 
     // MARK: - Daily target
