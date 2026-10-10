@@ -35,7 +35,7 @@ struct MainShellView: View {
             }
             .tag(Destination.home)
 
-            InsightsPlaceholderView()
+            InsightsView()
                 .tabItem {
                     Label("Insights", systemImage: "chart.bar.fill")
                 }
