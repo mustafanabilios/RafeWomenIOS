@@ -4,8 +4,8 @@
 //
 //  The permanent navigation shell: exactly three destinations (Home,
 //  Insights, Profile) plus one prominent Add Meal action presented as a
-//  sheet — an action, never a fourth tab. Navigation state lives here,
-//  separate from domain state.
+//  sheet — an action, never a fourth tab. On iOS 26 the Add Meal button
+//  rides in the bottom bar, floating beside the Liquid Glass tab bar.
 //
 
 import SwiftUI
@@ -34,31 +34,50 @@ struct MainShellView: View {
                 Label("Home", systemImage: "house.fill")
             }
             .tag(Destination.home)
+            .addMealToolbarItem { isAddMealPresented = true }
 
             InsightsView()
                 .tabItem {
                     Label("Insights", systemImage: "chart.bar.fill")
                 }
                 .tag(Destination.insights)
+                .addMealToolbarItem { isAddMealPresented = true }
 
             ProfileView()
                 .tabItem {
                     Label("Profile", systemImage: "person")
                 }
                 .tag(Destination.profile)
-        }
-        .toolbarBackground(RafeColor.background, for: .tabBar)
-        .overlay(alignment: .bottom) {
-            RafeFloatingAddMealButton {
-                isAddMealPresented = true
-            }
-            .padding(.bottom, 64)
+                .addMealToolbarItem { isAddMealPresented = true }
         }
         .sheet(isPresented: $isAddMealPresented) {
             AddMealSheet()
         }
         .task {
             await SubscriptionCenter.shared.configure()
+        }
+    }
+}
+
+// MARK: - Add Meal action
+
+private extension View {
+
+    /// The prominent coral Add Meal action, placed in the bottom bar so
+    /// it floats beside the standard iOS 26 tab bar on every tab.
+    func addMealToolbarItem(_ action: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItem(placement: .bottomBar) {
+                Button(action: action) {
+                    Image(systemName: "plus")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 52, height: 52)
+                        .background(Circle().fill(RafeColor.coral))
+                        .shadow(color: RafeColor.coral.opacity(0.35), radius: 12, y: 5)
+                }
+                .accessibilityLabel(Text("Add meal"))
+            }
         }
     }
 }
