@@ -16,8 +16,14 @@ struct GeminiAIService: AIService {
 
     static let keyName = "GEMINI_API_KEY"
 
-    /// Fast, free-tier-friendly model that understands text and images.
-    private let model = "gemini-2.0-flash"
+    /// Fast models that understand text and images, tried in order.
+    /// Google retires models over time, so the service walks this list
+    /// and skips any model the API reports as unavailable.
+    private static let models = [
+        "gemini-3.8-flash",   // current recommendation from the API
+        "gemini-2.5-flash",   // previous fast generation
+        "gemini-flash-latest" // rolling alias that always maps to the newest flash model
+    ]
     private let session: URLSession
 
     init(timeout: TimeInterval = 45) {
@@ -72,6 +78,27 @@ struct GeminiAIService: AIService {
             ]
         ]
 
+        var lastError: Error?
+        for model in Self.models {
+            do {
+                return try await attempt(model: model, apiKey: apiKey, body: body)
+            } catch {
+                lastError = error
+                if case AnalysisError.requestFailed(let message) = error,
+                   Self.isModelUnavailable(message) {
+                    continue // retired or unknown model — try the next one
+                }
+                throw error
+            }
+        }
+        throw lastError ?? AnalysisError.requestFailed("The analyzer is unavailable right now.")
+    }
+
+    private func attempt(
+        model: String,
+        apiKey: String,
+        body: [String: Any]
+    ) async throws -> MealAnalysisResult {
         let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")
         guard let url else {
             throw AnalysisError.requestFailed("Could not build the request.")
@@ -91,6 +118,18 @@ struct GeminiAIService: AIService {
         }
 
         return try Self.result(from: data)
+    }
+
+    /// True when the API's error indicates the requested model itself is
+    /// gone or unknown — worth retrying with a different model — rather
+    /// than a problem with the user's input.
+    private static func isModelUnavailable(_ message: String) -> Bool {
+        let lowered = message.lowercased()
+        return lowered.contains("no longer available")
+            || lowered.contains("not found")
+            || lowered.contains("does not exist")
+            || lowered.contains("is not supported")
+            || lowered.contains("unsupported")
     }
 
     // MARK: - Prompt
