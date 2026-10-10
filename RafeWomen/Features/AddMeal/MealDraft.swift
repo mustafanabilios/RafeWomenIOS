@@ -1,0 +1,87 @@
+//
+//  MealDraft.swift
+//  RafeWomen
+//
+//  The in-review meal. Every input method (describe, camera, scan,
+//  saved meal) produces one of these, and only the review screen turns
+//  it into a stored Meal. Values shown from an analysis are always
+//  editable suggestions, never authoritative numbers.
+//
+
+import Foundation
+
+struct MealDraft: Hashable {
+    var title: String = ""
+    var mealType: MealType = MealDraft.guessedMealType()
+    var calories: Double = 0
+    var proteinGrams: Double = 0
+    var carbohydrateGrams: Double = 0
+    var fatGrams: Double = 0
+    var fiberGrams: Double?
+    var notes: String = ""
+    var source: MealSource = .manual
+    var analysisStatus: AnalysisStatus = .notAnalyzed
+    var analysisSummary: String?
+    var userEditedAfterAnalysis = false
+    var imageLocalIdentifier: String?
+
+    /// Sensible slot guess so the picker rarely needs adjusting.
+    static func guessedMealType(for date: Date = .now) -> MealType {
+        switch Calendar.current.component(.hour, from: date) {
+        case 0..<11: return .breakfast
+        case 11..<15: return .lunch
+        case 15..<21: return .dinner
+        default: return .snack
+        }
+    }
+
+    /// Builds the stored meal once the user confirms the review.
+    func makeMeal() -> Meal {
+        Meal(
+            mealType: mealType,
+            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+            calories: calories,
+            proteinGrams: proteinGrams,
+            carbohydrateGrams: carbohydrateGrams,
+            fatGrams: fatGrams,
+            fiberGrams: fiberGrams,
+            source: source,
+            imageLocalIdentifier: imageLocalIdentifier,
+            analysisStatus: analysisStatus,
+            userEditedAfterAnalysis: userEditedAfterAnalysis,
+            notes: notes.isEmpty ? nil : notes
+        )
+    }
+
+    /// Pre-fills the review from an analysis result.
+    init(analysis: MealAnalysisResult, source: MealSource, imageLocalIdentifier: String? = nil) {
+        self.init()
+        title = analysis.title
+        calories = analysis.calories
+        proteinGrams = analysis.proteinGrams
+        carbohydrateGrams = analysis.carbohydrateGrams
+        fatGrams = analysis.fatGrams
+        fiberGrams = analysis.fiberGrams
+        self.source = source
+        analysisStatus = analysis.status
+        analysisSummary = analysis.summary
+        self.imageLocalIdentifier = imageLocalIdentifier
+    }
+
+    /// Pre-fills the review from a saved meal template.
+    init(from meal: Meal) {
+        self.init()
+        title = meal.title
+        mealType = meal.mealType
+        calories = meal.calories
+        proteinGrams = meal.proteinGrams
+        carbohydrateGrams = meal.carbohydrateGrams
+        fatGrams = meal.fatGrams
+        fiberGrams = meal.fiberGrams
+        notes = meal.notes ?? ""
+        source = .saved
+        analysisStatus = .notAnalyzed
+    }
+
+    private init() {}
+}

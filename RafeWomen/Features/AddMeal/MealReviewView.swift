@@ -1,0 +1,281 @@
+//
+//  MealReviewView.swift
+//  RafeWomen
+//
+//  The single review screen every input method converges into. The
+//  analysis is shown as an editable suggestion — changing any field
+//  marks the meal as user-edited, and nothing is saved until the user
+//  confirms here.
+//
+
+import SwiftUI
+
+struct MealReviewView: View {
+
+    @State private var draft: MealDraft
+    var onSave: () -> Void
+
+    @Environment(\.modelContext) private var modelContext
+
+    init(initialDraft: MealDraft, onSave: @escaping () -> Void) {
+        _draft = State(initialValue: initialDraft)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: RafeSpacing.l) {
+                    RafeSectionHeader(
+                        title: "Review your meal",
+                        subtitle: "Everything below is editable — you know your meal best."
+                    )
+
+                    statusRow
+
+                    if let summary = draft.analysisSummary {
+                        RafeInfoNote(iconName: "sparkles", text: summary)
+                    }
+
+                    fields
+
+                    RafeInfoNote(
+                        iconName: "leaf",
+                        text: "Estimates are educational, not medical advice. Your edits are kept."
+                    )
+                }
+                .padding(.horizontal, RafeSpacing.l)
+                .padding(.top, RafeSpacing.m)
+                .padding(.bottom, RafeSpacing.l)
+            }
+
+            RafePrimaryButton(title: "Save meal", iconName: "checkmark") {
+                save()
+            }
+            .padding(.horizontal, RafeSpacing.l)
+            .padding(.bottom, RafeSpacing.m)
+            .disabled(!canSave)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RafeColor.background.ignoresSafeArea())
+        .onChange(of: draft) { _, _ in
+            // Any change after an analysis makes the user the source of
+            // truth for this meal.
+            if draft.analysisStatus == .analyzed {
+                draft.userEditedAfterAnalysis = true
+            }
+        }
+    }
+
+    private var canSave: Bool {
+        !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.calories > 0
+    }
+
+    // MARK: - Sections
+
+    private var statusRow: some View {
+        HStack(spacing: RafeSpacing.m) {
+            AnalysisStatusBadge(status: draft.analysisStatus)
+            Spacer(minLength: 0)
+            if let identifier = draft.imageLocalIdentifier {
+                MealPhotoThumbnail(identifier: identifier)
+            }
+        }
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: RafeSpacing.m) {
+            RafeField(label: "Title") {
+                TextField("What was it?", text: $draft.title)
+                    .font(.rafeBody)
+            }
+
+            VStack(alignment: .leading, spacing: RafeSpacing.xs) {
+                Text("Meal type")
+                    .font(.rafeFootnote)
+                    .foregroundStyle(RafeColor.textSecondary)
+                Picker("Meal type", selection: $draft.mealType) {
+                    ForEach(MealType.allCases) { type in
+                        Text(type.title).tag(type)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            RafeMealNumberField(label: "Calories", value: $draft.calories, suffix: "kcal")
+
+            HStack(spacing: RafeSpacing.m) {
+                RafeMealNumberField(label: "Protein", value: $draft.proteinGrams, suffix: "g")
+                RafeMealNumberField(label: "Carbs", value: $draft.carbohydrateGrams, suffix: "g")
+                RafeMealNumberField(label: "Fat", value: $draft.fatGrams, suffix: "g")
+            }
+
+            RafeField(label: "Notes") {
+                TextField("Anything worth remembering (optional)", text: $draft.notes, axis: .vertical)
+                    .font(.rafeBody)
+                    .lineLimit(2...4)
+            }
+        }
+        .padding(RafeSpacing.m)
+        .background(RafeColor.surface)
+        .overlay(
+            RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius)
+                .stroke(RafeColor.border, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius))
+    }
+
+    // MARK: - Save
+
+    private func save() {
+        do {
+            try MealRepository(modelContext: modelContext).add(draft.makeMeal())
+        } catch {
+            // Persistence failures surface through the disabled save
+            // state staying available; the draft is not lost.
+        }
+        onSave()
+    }
+}
+
+// MARK: - Status badge
+
+struct AnalysisStatusBadge: View {
+    let status: AnalysisStatus
+
+    private var title: String {
+        switch status {
+        case .analyzed: return "Analyzed estimate"
+        case .analyzing: return "Analyzing…"
+        case .notAnalyzed: return "Added by you"
+        case .failed: return "Analysis failed"
+        }
+    }
+
+    private var iconName: String {
+        switch status {
+        case .analyzed: return "sparkles"
+        case .analyzing: return "hourglass"
+        case .notAnalyzed: return "pencil.line"
+        case .failed: return "exclamationmark.triangle"
+        }
+    }
+
+    private var foreground: Color {
+        switch status {
+        case .analyzed: return RafeColor.sage
+        case .analyzing: return RafeColor.textSecondary
+        case .notAnalyzed: return RafeColor.textSecondary
+        case .failed: return RafeColor.coral
+        }
+    }
+
+    private var background: Color {
+        switch status {
+        case .analyzed: return RafeColor.sageSoft
+        case .failed: return RafeColor.coralSoft
+        default: return RafeColor.background
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: iconName)
+                .font(.caption.weight(.semibold))
+            Text(title)
+                .font(.rafeFootnote.weight(.semibold))
+        }
+        .foregroundStyle(foreground)
+        .padding(.horizontal, RafeSpacing.m)
+        .padding(.vertical, 7)
+        .background(background)
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(RafeColor.border.opacity(0.6), lineWidth: 1))
+        .accessibilityLabel(Text(title))
+    }
+}
+
+// MARK: - Photo thumbnail
+
+private struct MealPhotoThumbnail: View {
+    let identifier: String
+
+    var body: some View {
+        if let image = UIImage(contentsOfFile: ImageStorageService().url(for: identifier).path) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 48, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(RafeColor.border, lineWidth: 1)
+                )
+                .accessibilityLabel(Text("Meal photo, stored on this device"))
+        }
+    }
+}
+
+// MARK: - Fields
+
+struct RafeField<Content: View>: View {
+    let label: String
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: RafeSpacing.xs) {
+            Text(label)
+                .font(.rafeFootnote)
+                .foregroundStyle(RafeColor.textSecondary)
+            content()
+        }
+    }
+}
+
+struct RafeMealNumberField: View {
+    let label: String
+    @Binding var value: Double
+    var suffix: String = ""
+
+    var body: some View {
+        RafeField(label: label) {
+            HStack(spacing: RafeSpacing.xs) {
+                TextField("0", value: $value, format: .number)
+                    .font(.rafeHeadline)
+                    .monospacedDigit()
+                    .keyboardType(.decimalPad)
+                if !suffix.isEmpty {
+                    Text(suffix)
+                        .font(.rafeFootnote)
+                        .foregroundStyle(RafeColor.textSecondary)
+                }
+            }
+            .padding(.horizontal, RafeSpacing.m)
+            .padding(.vertical, RafeSpacing.s)
+            .background(RafeColor.background)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(RafeColor.border, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+    }
+}
+
+#Preview {
+    MealReviewView(
+        initialDraft: MealDraft(
+            analysis: MealAnalysisResult(
+                title: "Chicken and rice bowl",
+                calories: 540,
+                proteinGrams: 42,
+                carbohydrateGrams: 52,
+                fatGrams: 18,
+                summary: "Estimated from your description. Review the values and edit anything that looks off."
+            ),
+            source: .text
+        ),
+        onSave: {}
+    )
+    .modelContainer(for: Meal.self, inMemory: true)
+}

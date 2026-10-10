@@ -28,5 +28,9 @@
 		<string>UIInterfaceOrientationPortrait</string>
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Rafe uses the camera only when you choose to snap your plate, so the meal can be estimated for your review. Photos stay on this device.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Rafe reads a photo only when you choose one from your library, so the meal can be estimated for your review. Photos stay on this device.</string>
 </dict>
 </plist>

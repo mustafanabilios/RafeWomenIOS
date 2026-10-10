@@ -55,7 +55,7 @@ struct MainShellView: View {
             .padding(.bottom, 64)
         }
         .sheet(isPresented: $isAddMealPresented) {
-            AddMealPlaceholderSheet()
+            AddMealSheet()
         }
     }
 }

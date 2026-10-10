@@ -71,7 +71,7 @@ enum SampleData {
             carbohydrateGrams: 58,
             fatGrams: 11,
             fiberGrams: 9,
-            source: .saved,
+            source: .manual,
             analysisStatus: .notAnalyzed,
             userEditedAfterAnalysis: false
         ))
@@ -89,6 +89,29 @@ enum SampleData {
             userEditedAfterAnalysis: true,
             notes: "Reduced the portion after review."
         ))
+
+        // Saved templates for the "Saved Meals" input. These are dated
+        // in the past so they never appear in today's log.
+        let savedTemplates: [(MealType, String, Double, Double, Double, Double, Double?)] = [
+            (.breakfast, "Overnight oats with berries", 380, 14, 58, 11, 9),
+            (.lunch, "Grilled chicken bowl", 540, 42, 52, 18, 7),
+            (.snack, "Greek yogurt and almonds", 210, 15, 12, 11, nil)
+        ]
+        for (mealType, title, calories, protein, carbs, fat, fiber) in savedTemplates {
+            try meals.add(Meal(
+                createdAt: calendar.date(byAdding: .day, value: -7, to: .now) ?? .now,
+                mealType: mealType,
+                title: title,
+                calories: calories,
+                proteinGrams: protein,
+                carbohydrateGrams: carbs,
+                fatGrams: fat,
+                fiberGrams: fiber,
+                source: .saved,
+                analysisStatus: .notAnalyzed,
+                userEditedAfterAnalysis: false
+            ))
+        }
 
         try modelContext.save()
         return profile
