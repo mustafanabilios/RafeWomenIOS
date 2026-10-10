@@ -63,19 +63,21 @@ struct MainShellView: View {
 
 private extension View {
 
-    /// The prominent coral Add Meal action, placed in the bottom bar so
-    /// it floats beside the standard iOS 26 tab bar on every tab.
+    /// The prominent coral Add Meal action: a lone circular Liquid Glass
+    /// button floating beside the tab pill on every tab, matching the
+    /// iOS 26 design language.
     func addMealToolbarItem(_ action: @escaping () -> Void) -> some View {
         toolbar {
             ToolbarItem(placement: .bottomBar) {
                 Button(action: action) {
                     Image(systemName: "plus")
-                        .font(.title3.weight(.semibold))
+                        .font(.title2.weight(.semibold))
                         .foregroundStyle(Color.white)
-                        .frame(width: 52, height: 52)
-                        .background(Circle().fill(RafeColor.coral))
-                        .shadow(color: RafeColor.coral.opacity(0.35), radius: 12, y: 5)
+                        .frame(width: 30, height: 30)
                 }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glassProminent)
+                .tint(RafeColor.coral)
                 .accessibilityLabel(Text("Add meal"))
             }
         }

@@ -99,7 +99,7 @@ struct ProfileView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This permanently removes your profile, meals, saved meals, targets and stored photos from this device.")
+            Text("This permanently removes your profile, meals, saved meals, water entries, targets and stored photos from this device.")
         }
         .fullScreenCover(isPresented: $isOnboardingPresented) {
             OnboardingFlow {
@@ -417,6 +417,7 @@ struct ProfileView: View {
     private func deleteAllData() {
         do {
             try MealRepository(modelContext: modelContext).deleteAllMeals()
+            try WaterRepository(modelContext: modelContext).deleteAllWaterLogs()
             try DailyTargetRepository(modelContext: modelContext).deleteAllTargets()
             try ProfileRepository(modelContext: modelContext).deleteAllProfiles()
         } catch {

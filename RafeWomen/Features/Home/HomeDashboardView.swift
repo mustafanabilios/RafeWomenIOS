@@ -21,6 +21,9 @@ struct HomeDashboardView: View {
     @Query(sort: [SortDescriptor(\Meal.createdAt, order: .reverse)])
     private var allMeals: [Meal]
 
+    @Query(sort: [SortDescriptor(\WaterLog.loggedAt, order: .reverse)])
+    private var allWaterLogs: [WaterLog]
+
     @State private var target: DailyTarget?
     @State private var isExplanationPresented = false
     @State private var editingMeal: Meal?
@@ -70,6 +73,7 @@ struct HomeDashboardView: View {
                 ringCard
                 macroCards
                 stageContextCard
+                hydrationCard
                 mealsSection
             }
             .padding(.horizontal, RafeSpacing.l)
@@ -283,6 +287,113 @@ struct HomeDashboardView: View {
         }
     }
 
+    // MARK: - Hydration
+
+    private var todaysWaterLogs: [WaterLog] {
+        allWaterLogs.filter { Calendar.current.isDate($0.loggedAt, inSameDayAs: .now) }
+    }
+
+    private var waterTotalMilliliters: Double {
+        todaysWaterLogs.reduce(0) { $0 + $1.amountMilliliters }
+    }
+
+    private var waterGoalMilliliters: Double {
+        HydrationGoal.milliliters(for: profile?.activeLifeStage ?? .normal)
+    }
+
+    private var hydrationCard: some View {
+        VStack(alignment: .leading, spacing: RafeSpacing.m) {
+            HStack(alignment: .firstTextBaseline) {
+                HStack(spacing: RafeSpacing.s) {
+                    Image(systemName: "drop.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(RafeColor.sage)
+                        .frame(width: 34, height: 34)
+                        .background(RafeColor.sageSoft)
+                        .clipShape(Circle())
+
+                    Text("Water")
+                        .font(.rafeCardTitle)
+                        .foregroundStyle(RafeColor.textPrimary)
+                }
+
+                Spacer()
+
+                Text("\(liters(waterTotalMilliliters)) of \(liters(waterGoalMilliliters)) L")
+                    .font(.rafeFootnote.weight(.semibold))
+                    .foregroundStyle(RafeColor.textSecondary)
+                    .monospacedDigit()
+            }
+
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(RafeColor.border.opacity(0.6))
+                    Capsule()
+                        .fill(RafeColor.sage)
+                        .frame(width: max(8, geometry.size.width * waterFraction))
+                        .animation(.easeInOut(duration: 0.3), value: waterFraction)
+                }
+            }
+            .frame(height: 8)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Water intake"))
+            .accessibilityValue(Text("\(Int(waterTotalMilliliters.rounded())) of \(Int(waterGoalMilliliters.rounded())) milliliters"))
+
+            Text(HydrationGoal.note(for: profile?.activeLifeStage ?? .normal))
+                .font(.rafeFootnote)
+                .foregroundStyle(RafeColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: RafeSpacing.s) {
+                waterQuickButton(title: "Glass", amount: 250)
+                waterQuickButton(title: "Bottle", amount: 500)
+
+                Spacer()
+
+                if !todaysWaterLogs.isEmpty {
+                    Button {
+                        undoLastWater()
+                    } label: {
+                        Label("Undo last", systemImage: "arrow.uturn.backward")
+                            .font(.rafeFootnote.weight(.semibold))
+                            .foregroundStyle(RafeColor.textSecondary)
+                    }
+                    .accessibilityLabel(Text("Undo last water entry"))
+                }
+            }
+        }
+        .rafeCard()
+    }
+
+    private var waterFraction: Double {
+        guard waterGoalMilliliters > 0 else { return 0 }
+        return min(max(waterTotalMilliliters / waterGoalMilliliters, 0), 1)
+    }
+
+    private func waterQuickButton(title: String, amount: Double) -> some View {
+        Button {
+            addWater(amount)
+        } label: {
+            HStack(spacing: RafeSpacing.xs) {
+                Image(systemName: "plus")
+                    .font(.caption2.weight(.bold))
+                Text("\(title) · \(Int(amount)) ml")
+                    .font(.rafeFootnote.weight(.semibold))
+            }
+            .foregroundStyle(RafeColor.textPrimary)
+            .padding(.horizontal, RafeSpacing.m)
+            .padding(.vertical, RafeSpacing.s)
+            .background(RafeColor.sageSoft)
+            .clipShape(Capsule())
+        }
+        .accessibilityLabel(Text("Add \(Int(amount)) milliliters of water"))
+    }
+
+    private func liters(_ milliliters: Double) -> String {
+        (milliliters / 1000).formatted(.number.precision(.fractionLength(1)))
+    }
+
     // MARK: - Meals
 
     private var mealsSection: some View {
@@ -413,6 +524,14 @@ struct HomeDashboardView: View {
 
     private func delete(_ meal: Meal) {
         try? MealRepository(modelContext: modelContext).delete(meal)
+    }
+
+    private func addWater(_ milliliters: Double) {
+        try? WaterRepository(modelContext: modelContext).add(milliliters)
+    }
+
+    private func undoLastWater() {
+        try? WaterRepository(modelContext: modelContext).deleteLatest()
     }
 
     // MARK: - Target computation
