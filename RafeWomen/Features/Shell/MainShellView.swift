@@ -3,9 +3,11 @@
 //  RafeWomen
 //
 //  The permanent navigation shell: exactly three destinations (Home,
-//  Insights, Profile) plus one prominent Add Meal action presented as a
-//  sheet — an action, never a fourth tab. On iOS 26 the Add Meal button
-//  rides in the bottom bar, floating beside the Liquid Glass tab bar.
+//  Insights, You) plus one prominent Add Meal action presented as a
+//  sheet — an action, never a fourth tab. The tab bar is the system
+//  Liquid Glass capsule; the Add Meal button is a separate circular
+//  Liquid Glass control floating at the trailing edge, blended through
+//  a GlassEffectContainer.
 //
 
 import SwiftUI
@@ -31,24 +33,24 @@ struct MainShellView: View {
                 onAddMeal: { isAddMealPresented = true }
             )
             .tabItem {
-                Label("Home", systemImage: "house.fill")
+                Label("Home", systemImage: "house")
             }
             .tag(Destination.home)
-            .addMealToolbarItem { isAddMealPresented = true }
 
             InsightsView()
                 .tabItem {
-                    Label("Insights", systemImage: "chart.bar.fill")
+                    Label("Insights", systemImage: "chart.bar")
                 }
                 .tag(Destination.insights)
-                .addMealToolbarItem { isAddMealPresented = true }
 
             ProfileView()
                 .tabItem {
-                    Label("Profile", systemImage: "person")
+                    Label("You", systemImage: "person")
                 }
                 .tag(Destination.profile)
-                .addMealToolbarItem { isAddMealPresented = true }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            addMealButton
         }
         .sheet(isPresented: $isAddMealPresented) {
             AddMealSheet()
@@ -57,29 +59,24 @@ struct MainShellView: View {
             await SubscriptionCenter.shared.configure()
         }
     }
-}
-
-// MARK: - Add Meal action
-
-private extension View {
 
     /// The prominent coral Add Meal action: a lone circular Liquid Glass
     /// button floating beside the tab pill on every tab, matching the
     /// iOS 26 design language.
-    func addMealToolbarItem(_ action: @escaping () -> Void) -> some View {
-        toolbar {
-            ToolbarItem(placement: .bottomBar) {
-                Button(action: action) {
-                    Image(systemName: "plus")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 30, height: 30)
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.glassProminent)
-                .tint(RafeColor.coral)
-                .accessibilityLabel(Text("Add meal"))
+    private var addMealButton: some View {
+        GlassEffectContainer(spacing: 0) {
+            Button {
+                isAddMealPresented = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 28, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 68, height: 68)
             }
+            .glassEffect(.regular.tint(HomeTheme.accent).interactive(), in: .circle)
+            .accessibilityLabel(Text("Add a meal"))
         }
+        .padding(.trailing, HomeTheme.screenPadding)
+        .padding(.bottom, 6)
     }
 }
