@@ -18,6 +18,7 @@ struct AddMealSheet: View {
         case camera
         case scan
         case savedMeals
+        case manualEntry
         case review(MealDraft)
     }
 
@@ -91,6 +92,10 @@ struct AddMealSheet: View {
                         }
                     case .savedMeals:
                         SavedMealsView { draft in
+                            path.append(.review(draft))
+                        }
+                    case .manualEntry:
+                        ManualEntryView(mealType: $selectedMealType) { draft in
                             path.append(.review(draft))
                         }
                     case .review(let draft):
@@ -180,11 +185,10 @@ struct AddMealSheet: View {
                 reduceMotion: reduceMotion,
                 onAnalyze: { analyze() },
                 onManual: {
-                    // TODO(manual-entry): no manual-entry flow exists in
-                    // the codebase yet — the review screen requires a
-                    // draft produced by analysis or a saved meal, and
-                    // MealDraft's empty initializer is private. Wire this
-                    // button to that flow once it is built.
+                    // The "+" circle opens the manual-entry page; its
+                    // draft flows into the shared review screen like
+                    // every other input method.
+                    path.append(.manualEntry)
                 }
             )
         }
