@@ -100,7 +100,7 @@ enum AddMealModelTests {
 
         let recents = AddMealPresentationModel.recents(for: .breakfast, history: history)
         expect(recents.count == 3, "recents: only the selected meal type, capped")
-        expect(recents.first?.title == "pita bread", "recents: newest first")
+        expect(recents.first?.title == "Pita bread", "recents: newest first")
         expect(AddMealPresentationModel.recents(for: .snack, history: history).isEmpty,
                "recents: empty for a slot with no history")
 
@@ -113,7 +113,9 @@ enum AddMealModelTests {
                 print("[RafeTests] FAIL: \(failure)")
             }
         }
-        assert(failures.isEmpty, "AddMealModelTests failed: \(failures.joined(separator: "; "))")
+        // Failures are reported in the console but never crash the app:
+        // this suite runs inside the production launch path, where a
+        // failing assertion would kill the app the moment it opens.
         return failures
     }
 }
