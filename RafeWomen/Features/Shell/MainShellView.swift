@@ -53,7 +53,9 @@ struct MainShellView: View {
             addMealButton
         }
         .sheet(isPresented: $isAddMealPresented) {
-            AddMealSheet()
+            // The sheet opens preselected to the current-time meal using
+            // the app's existing default-by-time logic.
+            AddMealSheet(initialMealType: MealDraft.guessedMealType())
         }
         .task {
             await SubscriptionCenter.shared.configure()

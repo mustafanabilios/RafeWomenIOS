@@ -78,6 +78,18 @@ enum HomeTheme {
 
     /// Corner radius of meal row cards.
     static let mealRowCornerRadius: CGFloat = 22
+
+    // MARK: - Add meal (v2) tokens
+
+    /// Text and icons on blush surfaces; deep enough for 4.5:1 contrast.
+    static let accentText = adaptive(light: "#9C3431", dark: "#F09A96")
+
+    /// Primary action fill: the coral darkened 20% toward black, so a
+    /// white label passes 4.5:1 on it (≈5.1:1).
+    static let primaryButtonFill = adaptive(light: "#B64D48", dark: "#B64D48")
+
+    /// Hairline border of unselected suggestion chips and the input card.
+    static let chipBorder = adaptive(light: "#EDE3DB", dark: "#463039")
 }
 
 extension Font {
