@@ -162,9 +162,9 @@ struct InsightsView: View {
                 .font(.rafeCardTitle)
                 .foregroundStyle(RafeColor.textPrimary)
 
-            ShareBar(label: "Protein", fraction: balance.proteinShare, color: RafeColor.coral)
-            ShareBar(label: "Carbs", fraction: balance.carbohydrateShare, color: RafeColor.sage)
-            ShareBar(label: "Fat", fraction: balance.fatShare, color: RafeColor.textSecondary)
+            ShareBar(label: "Protein", fraction: balance.proteinShare, color: Theme.protein)
+            ShareBar(label: "Carbs", fraction: balance.carbohydrateShare, color: Theme.butter)
+            ShareBar(label: "Fat", fraction: balance.fatShare, color: Theme.periwinkle)
 
             Text(balance.message)
                 .font(.rafeSubheadline)
@@ -194,8 +194,8 @@ struct InsightsView: View {
     }
 
     private func accent(for insight: Insight) -> Color {
-        if insight.category == .stage, let profile {
-            return profile.activeLifeStage.accentColor
+        if insight.category == .stage {
+            return Theme.accent
         }
         switch insight.category {
         case .stage, .pattern, .safety: return RafeColor.sage
@@ -204,8 +204,8 @@ struct InsightsView: View {
     }
 
     private func accentSoft(for insight: Insight) -> Color {
-        if insight.category == .stage, let profile {
-            return profile.activeLifeStage.accentSoftColor
+        if insight.category == .stage {
+            return Theme.surfaceInset
         }
         switch insight.category {
         case .stage, .pattern, .safety: return RafeColor.sageSoft
@@ -309,7 +309,13 @@ private struct WeeklyCaloriesChart: View {
         let fraction = day.calories / maxValue
         let height = day.mealCount > 0 ? max(maxHeight * fraction, 5) : 2
         return UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6)
-            .fill(day.isToday ? RafeColor.coral : RafeColor.sage.opacity(0.9))
+            .fill(day.isToday ? RafeColor.coral : Theme.track)
+            .overlay(
+                // The pale past-day track fill gets a 1pt edge so it
+                // still reads on the Oat card.
+                UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6)
+                    .stroke(Theme.trackEdge, lineWidth: 1)
+            )
             .frame(height: height)
             .frame(maxHeight: .infinity, alignment: .bottom)
             .animation(.easeInOut(duration: 0.3), value: height)
@@ -352,10 +358,11 @@ private struct MacroComparisonRow: View {
 
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(RafeColor.border.opacity(0.6))
+                        Capsule().fill(Theme.track)
                         Capsule()
-                            .fill(RafeColor.sage)
+                            .fill(Self.macroColor(for: comparison.name))
                             .frame(width: max(geometry.size.width * fraction, fraction > 0 ? 6 : 0))
+                            .overlay(Capsule().stroke(Theme.trackEdge, lineWidth: 1))
                             .animation(.easeInOut(duration: 0.3), value: fraction)
                     }
                 }
@@ -372,6 +379,16 @@ private struct MacroComparisonRow: View {
         }
         return "avg \(average) g"
     }
+
+    /// Macro bars use the macro tokens themselves; the row's name
+    /// labels the color, so color is never the only carrier.
+    private static func macroColor(for name: String) -> Color {
+        switch name {
+        case "Protein": return Theme.protein
+        case "Carbs": return Theme.butter
+        default: return Theme.periwinkle
+        }
+    }
 }
 
 // MARK: - Meal-type share row
@@ -384,7 +401,7 @@ private struct MealTypeShareRow: View {
         HStack(spacing: RafeSpacing.m) {
             Image(systemName: share.type.iconName)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(RafeColor.coral)
+                .foregroundStyle(Theme.onPetal)
                 .frame(width: 34, height: 34)
                 .background(RafeColor.coralSoft)
                 .clipShape(Circle())
@@ -403,10 +420,11 @@ private struct MealTypeShareRow: View {
 
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(RafeColor.border.opacity(0.6))
+                        Capsule().fill(Theme.track)
                         Capsule()
                             .fill(RafeColor.coral.opacity(0.85))
                             .frame(width: max(geometry.size.width * share.share, 6))
+                            .overlay(Capsule().stroke(Theme.trackEdge, lineWidth: 1))
                             .animation(.easeInOut(duration: 0.3), value: share.share)
                     }
                 }
@@ -434,10 +452,11 @@ private struct ShareBar: View {
 
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(RafeColor.border.opacity(0.6))
+                    Capsule().fill(Theme.track)
                     Capsule()
                         .fill(color)
                         .frame(width: max(geometry.size.width * fraction, 4))
+                        .overlay(Capsule().stroke(Theme.trackEdge, lineWidth: 1))
                         .animation(.easeInOut(duration: 0.3), value: fraction)
                 }
             }
@@ -499,4 +518,10 @@ private struct InsightCard: View {
 #Preview {
     InsightsView()
         .modelContainer(try! SampleData.makePreviewContainer())
+}
+
+#Preview("Insights, dark") {
+    InsightsView()
+        .modelContainer(try! SampleData.makePreviewContainer())
+        .environment(\.colorScheme, .dark)
 }

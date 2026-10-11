@@ -55,7 +55,7 @@ struct MealBreakdownView: View {
         HStack(spacing: RafeSpacing.s) {
             Image(systemName: "sparkles")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(RafeColor.coral)
+                .foregroundStyle(Theme.onPetal)
                 .frame(width: 32, height: 32)
                 .background(RafeColor.coralSoft)
                 .clipShape(Circle())

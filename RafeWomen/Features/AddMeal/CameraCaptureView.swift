@@ -69,7 +69,7 @@ struct CameraCaptureView: View {
     private var analyzingOverlay: some View {
         MealAnalyzingView(headline: "Estimating your meal…", dark: true)
             .padding(.horizontal, RafeSpacing.m)
-            .background(Color.black.opacity(0.55))
+            .background(Theme.scrim.ignoresSafeArea())
             .clipShape(RoundedRectangle(cornerRadius: 24))
     }
 

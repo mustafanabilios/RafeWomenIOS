@@ -42,7 +42,7 @@ struct ScanPhotoView: View {
                 VStack(spacing: RafeSpacing.s) {
                     Image(systemName: "photo.on.rectangle.angled")
                         .font(.largeTitle.weight(.light))
-                        .foregroundStyle(RafeColor.coral)
+                        .foregroundStyle(Theme.accent)
                     Text("Choose from Photo Library")
                         .font(.rafeHeadline)
                         .foregroundStyle(RafeColor.textPrimary)

@@ -5,7 +5,8 @@
 //  The single review screen every input method converges into. The
 //  analysis is shown as an editable suggestion — changing any field
 //  marks the meal as user-edited, and nothing is saved until the user
-//  confirms here.
+//  confirms here. When the entry was opened for a past day, the target
+//  day is stated explicitly so the save destination is never a surprise.
 //
 
 import SwiftUI
@@ -32,6 +33,13 @@ struct MealReviewView: View {
                     )
 
                     statusRow
+
+                    if let entryDate = draft.entryDate {
+                        RafeInfoNote(
+                            iconName: "calendar",
+                            text: "This meal will be logged for \(entryDate.formatted(date: .long, time: .omitted))."
+                        )
+                    }
 
                     if let summary = draft.analysisSummary {
                         RafeInfoNote(iconName: "sparkles", text: summary)
@@ -167,18 +175,16 @@ struct AnalysisStatusBadge: View {
 
     private var foreground: Color {
         switch status {
-        case .analyzed: return RafeColor.sage
-        case .analyzing: return RafeColor.textSecondary
-        case .notAnalyzed: return RafeColor.textSecondary
-        case .failed: return RafeColor.coral
+        case .analyzed: return Theme.accent
+        case .analyzing, .notAnalyzed: return Theme.textSecondary
+        case .failed: return Theme.onBerry
         }
     }
 
     private var background: Color {
         switch status {
-        case .analyzed: return RafeColor.sageSoft
-        case .failed: return RafeColor.coralSoft
-        default: return RafeColor.background
+        case .failed: return Theme.berryAlert
+        default: return Theme.surfaceInset
         }
     }
 

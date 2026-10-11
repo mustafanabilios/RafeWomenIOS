@@ -3,9 +3,9 @@
 //  RafeWomen
 //
 //  The in-review meal. Every input method (describe, camera, scan,
-//  saved meal) produces one of these, and only the review screen turns
-//  it into a stored Meal. Values shown from an analysis are always
-//  editable suggestions, never authoritative numbers.
+//  saved meal, manual entry) produces one of these, and only the review
+//  screen turns it into a stored Meal. Values shown from an analysis are
+//  always editable suggestions, never authoritative numbers.
 //
 
 import Foundation
@@ -26,6 +26,10 @@ struct MealDraft: Hashable {
     var analysisSummary: String?
     var userEditedAfterAnalysis = false
     var imageLocalIdentifier: String?
+    /// The day this entry belongs to when the review confirms it.
+    /// nil means "now" (today); Home passes its selected day so entries
+    /// opened from a past day land on that day.
+    var entryDate: Date? = nil
 
     /// Sensible slot guess so the picker rarely needs adjusting.
     static func guessedMealType(for date: Date = .now) -> MealType {
@@ -40,6 +44,7 @@ struct MealDraft: Hashable {
     /// Builds the stored meal once the user confirms the review.
     func makeMeal() -> Meal {
         Meal(
+            createdAt: entryDate ?? .now,
             mealType: mealType,
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
             calories: calories,

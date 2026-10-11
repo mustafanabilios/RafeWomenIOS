@@ -19,16 +19,24 @@ struct RootView: View {
 
     @State private var phase: Phase = .loading
 
+    /// User-selectable appearance (System / Light / Dark), persisted
+    /// in UserDefaults and applied at the root.
+    @AppStorage("appearance") private var appearanceRaw = AppearanceOption.system.rawValue
+
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
 
+    private var appearance: AppearanceOption {
+        AppearanceOption(rawValue: appearanceRaw) ?? .system
+    }
+
     var body: some View {
         ZStack {
-            RafeColor.background.ignoresSafeArea()
+            Theme.background.ignoresSafeArea()
             switch phase {
             case .loading:
                 ProgressView()
-                    .tint(RafeColor.coral)
+                    .tint(Theme.accent)
             case .onboarding:
                 OnboardingFlow {
                     phase = .main
@@ -40,6 +48,8 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: phase)
+        .tint(Theme.accent)
+        .preferredColorScheme(appearance.colorScheme)
         .task {
             await loadPhase()
             // Re-validate any stored Apple session and refresh the

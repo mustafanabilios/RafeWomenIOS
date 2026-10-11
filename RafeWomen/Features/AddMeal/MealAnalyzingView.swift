@@ -29,9 +29,9 @@ struct MealAnalyzingView: View {
 
     private let messageTimer = Timer.publish(every: 1.9, on: .main, in: .common).autoconnect()
 
-    private var foreground: Color { dark ? .white : RafeColor.textPrimary }
-    private var softForeground: Color { dark ? .white.opacity(0.75) : RafeColor.textSecondary }
-    private var dotColor: Color { dark ? .white.opacity(0.9) : RafeColor.coral }
+    private var foreground: Color { dark ? Theme.onScrim : RafeColor.textPrimary }
+    private var softForeground: Color { dark ? Theme.onScrim.opacity(0.75) : RafeColor.textSecondary }
+    private var dotColor: Color { dark ? Theme.onScrim.opacity(0.9) : RafeColor.coral }
 
     var body: some View {
         VStack(spacing: RafeSpacing.l) {
@@ -90,7 +90,7 @@ struct MealAnalyzingView: View {
         .background(
             RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius + 6)
                 .fill(dark ? Color.clear : RafeColor.surface)
-                .shadow(color: Color.black.opacity(dark ? 0 : 0.06), radius: 18, y: 8)
+                .shadow(color: Theme.shadow, radius: 18, y: 8)
         )
         .overlay(
             Group {
@@ -118,7 +118,7 @@ struct MealAnalyzingView: View {
     VStack(spacing: 24) {
         MealAnalyzingView(headline: "Reading your description…")
         MealAnalyzingView(headline: "Estimating your meal…", dark: true)
-            .background(Color.black)
+            .background(Theme.scrim)
     }
     .padding()
     .background(RafeColor.background)

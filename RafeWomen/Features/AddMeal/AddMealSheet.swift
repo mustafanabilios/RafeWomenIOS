@@ -6,7 +6,9 @@
 //  naturally, pick the slot, tap quick suggestions or recents, then
 //  analyze. Camera, scan and saved meals ride the same NavigationStack
 //  routes and permission gating as before, and every input still lands
-//  on the shared review screen before anything is saved.
+//  on the shared review screen before anything is saved. Every draft is
+//  stamped with the entry date Home passed in, so a meal opened from a
+//  past day is logged for that day.
 //
 
 import SwiftUI
@@ -25,6 +27,8 @@ struct AddMealSheet: View {
     /// The slot Home suggests (the current-time meal). When nil, the
     /// app's existing default-by-time logic applies.
     var initialMealType: MealType?
+    /// The day this entry belongs to. nil means "now" (today).
+    var entryDate: Date?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -49,8 +53,9 @@ struct AddMealSheet: View {
 
     private let analysisService: AIService = AIServiceFactory.makeDefault()
 
-    init(initialMealType: MealType? = nil) {
+    init(initialMealType: MealType? = nil, entryDate: Date? = nil) {
         self.initialMealType = initialMealType
+        self.entryDate = entryDate
         _allMeals = Query()
     }
 
@@ -74,6 +79,14 @@ struct AddMealSheet: View {
         !mealText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Every input method funnels through here so no path can forget the
+    /// entry date: the draft is stamped before it reaches review.
+    private func pushReview(_ draft: MealDraft) {
+        var stamped = draft
+        stamped.entryDate = entryDate
+        path.append(.review(stamped))
+    }
+
     // MARK: - Body
 
     var body: some View {
@@ -84,19 +97,19 @@ struct AddMealSheet: View {
                     switch route {
                     case .camera:
                         CameraCaptureView(service: analysisService) { draft in
-                            path.append(.review(draft))
+                            pushReview(draft)
                         }
                     case .scan:
                         ScanPhotoView(service: analysisService) { draft in
-                            path.append(.review(draft))
+                            pushReview(draft)
                         }
                     case .savedMeals:
                         SavedMealsView { draft in
-                            path.append(.review(draft))
+                            pushReview(draft)
                         }
                     case .manualEntry:
                         ManualEntryView(mealType: $selectedMealType) { draft in
-                            path.append(.review(draft))
+                            pushReview(draft)
                         }
                     case .review(let draft):
                         MealReviewView(initialDraft: draft) {
@@ -105,7 +118,8 @@ struct AddMealSheet: View {
                     }
                 }
         }
-        .background(HomeTheme.background.ignoresSafeArea())
+        .background(Theme.background.ignoresSafeArea())
+        .presentationBackground(Theme.background)
         .alert(alertTitle, isPresented: Binding(
             get: { deniedPermission != nil },
             set: { isPresented in if !isPresented { deniedPermission = nil } }
@@ -144,8 +158,19 @@ struct AddMealSheet: View {
                 )
 
                 if let errorText {
-                    RafeInfoNote(iconName: "exclamationmark.triangle", text: errorText)
-                        .transition(.opacity)
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.onBerry)
+                        Text(errorText)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.onBerry)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.berryAlert, in: RoundedRectangle(cornerRadius: 16))
+                    .transition(.opacity)
                 }
 
                 if isRecentsOpen {
@@ -172,7 +197,7 @@ struct AddMealSheet: View {
                 // Breathing room so content never sticks to the actions.
                 Color.clear.frame(height: 24)
             }
-            .padding(.horizontal, HomeTheme.screenPadding)
+            .padding(.horizontal, Theme.screenPadding)
             .padding(.top, 4)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -213,7 +238,7 @@ struct AddMealSheet: View {
                 var draft = MealDraft(analysis: result, source: .text)
                 draft.mealType = slot
                 isAnalyzing = false
-                path.append(.review(draft))
+                pushReview(draft)
             } catch {
                 withAnimation(.easeInOut(duration: 0.25)) {
                     errorText = error.localizedDescription
@@ -275,14 +300,14 @@ struct AddMealHeader: View {
         HStack(alignment: .center, spacing: 12) {
             Text("Add meal")
                 .font(.homeSerif(.largeTitle, .bold))
-                .foregroundStyle(HomeTheme.ink)
+                .foregroundStyle(Theme.textPrimary)
 
             Spacer(minLength: 12)
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HomeTheme.ink)
+                    .foregroundStyle(Theme.textPrimary)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -301,7 +326,7 @@ struct MealTypeMenu: View {
         HStack(spacing: 10) {
             Text("What did you eat for")
                 .font(.title3)
-                .foregroundStyle(HomeTheme.muted)
+                .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Menu {
@@ -328,11 +353,12 @@ struct MealTypeMenu: View {
                         .font(.caption2.weight(.bold))
                 }
                 .font(.system(.body, design: .default).weight(.bold))
-                .foregroundStyle(HomeTheme.accentText)
+                .foregroundStyle(Theme.onPetal)
                 .padding(.horizontal, 14)
                 .frame(height: 38)
-                .background(Capsule().fill(HomeTheme.blush))
+                .background(Capsule().fill(Theme.petal))
             }
+            .tint(Theme.accent)
             .accessibilityLabel(Text("Meal type: \(selection.title). Tap to change."))
         }
     }
@@ -354,7 +380,7 @@ struct MealInputCard: View {
             HStack(alignment: .top, spacing: 8) {
                 TextField("Type a meal naturally…", text: $text, axis: .vertical)
                     .font(.title3.weight(.medium))
-                    .foregroundStyle(HomeTheme.ink)
+                    .foregroundStyle(Theme.textPrimary)
                     .lineLimit(3...6)
                     .focused(focus)
                     .padding(.leading, 18)
@@ -371,7 +397,7 @@ struct MealInputCard: View {
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(AddMealPresentationModel.exampleLine(for: mealType))
                     .font(.footnote)
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 18)
@@ -380,26 +406,26 @@ struct MealInputCard: View {
             }
 
             Rectangle()
-                .fill(HomeTheme.barTrack)
+                .fill(Theme.track)
                 .frame(height: 1)
 
             HStack(spacing: 0) {
                 actionButton(title: "Camera", icon: "camera", action: onCamera)
-                Rectangle().fill(HomeTheme.barTrack).frame(width: 1)
+                Rectangle().fill(Theme.track).frame(width: 1)
                 actionButton(title: "Barcode", icon: "barcode.viewfinder", action: onBarcode)
-                Rectangle().fill(HomeTheme.barTrack).frame(width: 1)
+                Rectangle().fill(Theme.track).frame(width: 1)
                 actionButton(title: "Saved meal", icon: "bookmark", action: onSavedMeals)
             }
             .frame(height: 56)
         }
         .background(
-            RoundedRectangle(cornerRadius: HomeTheme.summaryCardCornerRadius)
-                .fill(HomeTheme.card)
-                .shadow(color: Color.black.opacity(0.07), radius: 18, y: 8)
+            RoundedRectangle(cornerRadius: Theme.summaryCardCornerRadius)
+                .fill(Theme.surface)
+                .shadow(color: Theme.shadow, radius: 18, y: 8)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: HomeTheme.summaryCardCornerRadius)
-                .stroke(focus.wrappedValue ? HomeTheme.accent : HomeTheme.chipBorder,
+            RoundedRectangle(cornerRadius: Theme.summaryCardCornerRadius)
+                .stroke(focus.wrappedValue ? Theme.accent : Theme.hairline,
                         lineWidth: focus.wrappedValue ? 1.5 : 1)
         )
         .animation(.easeInOut(duration: 0.2), value: focus.wrappedValue)
@@ -413,9 +439,9 @@ struct MealInputCard: View {
         } label: {
             Image(systemName: "clock")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(isRecentsOpen ? HomeTheme.accentText : HomeTheme.muted)
+                .foregroundStyle(isRecentsOpen ? Theme.onPetal : Theme.textSecondary)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(isRecentsOpen ? HomeTheme.blush : HomeTheme.chip))
+                .background(Circle().fill(isRecentsOpen ? Theme.petal : Theme.surfaceInset))
                 .contentShape(Circle())
         }
         .frame(width: 44, height: 44)
@@ -433,7 +459,7 @@ struct MealInputCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(HomeTheme.accentText)
+            .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
@@ -455,7 +481,7 @@ struct SuggestionChips: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Quick suggestions")
                     .font(.homeSerif(.title3, .bold))
-                    .foregroundStyle(HomeTheme.ink)
+                    .foregroundStyle(Theme.textPrimary)
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.trend.up")
                         .font(.caption.weight(.semibold))
@@ -463,9 +489,9 @@ struct SuggestionChips: View {
                         .font(.footnote)
                     Text(mealType.title)
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(HomeTheme.ink)
+                        .foregroundStyle(Theme.textPrimary)
                 }
-                .foregroundStyle(HomeTheme.muted)
+                .foregroundStyle(Theme.textSecondary)
             }
             .accessibilityElement(children: .combine)
 
@@ -496,17 +522,16 @@ struct SuggestionChip: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(isSelected ? HomeTheme.accentText : HomeTheme.ink)
+            .foregroundStyle(isSelected ? Theme.onPetal : Theme.textPrimary)
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
-            .background(Capsule().fill(isSelected ? HomeTheme.blush : HomeTheme.card))
-            .overlay(
-                Capsule().stroke(
-                    isSelected ? HomeTheme.accent : HomeTheme.chipBorder,
-                    lineWidth: 1.5
-                )
+            .background(
+                Capsule().fill(isSelected ? Theme.petal : Theme.surface)
             )
-            .shadow(color: Color.black.opacity(isSelected ? 0 : 0.04), radius: 8, y: 3)
+            .overlay(
+                Capsule().stroke(isSelected ? Color.clear : Theme.hairline, lineWidth: 1.5)
+            )
+            .shadow(color: Theme.shadow, radius: 8, y: 3)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(name))
@@ -565,17 +590,17 @@ struct RecentsList: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Recent")
                     .font(.homeSerif(.title3, .bold))
-                    .foregroundStyle(HomeTheme.ink)
+                    .foregroundStyle(Theme.textPrimary)
                 Text("Your latest \(mealWord) entries")
                     .font(.footnote)
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
             }
             .accessibilityElement(children: .combine)
 
             if entries.isEmpty {
                 Text("Your recent meals will appear here")
                     .font(.subheadline)
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 20)
             } else {
@@ -605,28 +630,28 @@ private struct RecentRow: View {
             HStack(spacing: 12) {
                 Image(systemName: "clock")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
                     .frame(width: 34, height: 34)
-                    .background(Circle().fill(HomeTheme.chip))
+                    .background(Circle().fill(Theme.surfaceInset))
 
                 Text(entry.title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HomeTheme.ink)
+                    .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text(AddMealPresentationModel.relativeDayLabel(for: entry.date))
                     .font(.footnote)
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 56)
             .background(
                 RoundedRectangle(cornerRadius: 20)
-                    .fill(HomeTheme.card)
-                    .shadow(color: Color.black.opacity(0.05), radius: 10, y: 4)
+                    .fill(Theme.surface)
+                    .shadow(color: Theme.shadow, radius: 10, y: 4)
             )
             .contentShape(Rectangle())
         }
@@ -651,18 +676,18 @@ struct BottomActions: View {
                 analyzeButton
                 manualButton
             }
-            .padding(.horizontal, HomeTheme.screenPadding)
+            .padding(.horizontal, Theme.screenPadding)
             .padding(.top, 12)
             .padding(.bottom, 8)
         }
     }
 
     private var fillColor: Color {
-        isAnalyzing || canAnalyze ? HomeTheme.primaryButtonFill : HomeTheme.barTrack
+        Theme.primaryFill
     }
 
     private var labelColor: Color {
-        isAnalyzing || canAnalyze ? Color.white : HomeTheme.muted
+        canAnalyze || isAnalyzing ? Theme.onPrimary : Theme.textSecondary
     }
 
     @ViewBuilder
@@ -673,7 +698,7 @@ struct BottomActions: View {
                     Image(systemName: "sparkles")
                 } else {
                     ProgressView()
-                        .tint(.white)
+                        .tint(Theme.onPrimary)
                         .frame(width: 18, height: 18)
                 }
                 Text("Analyzing…")
@@ -691,30 +716,40 @@ struct BottomActions: View {
         .contentShape(Capsule())
     }
 
+    /// Main action: a solid, opaque primaryFill capsule when active;
+    /// untinted translucent glass with a textSecondary label when the
+    /// text is empty. Never glass with a tint.
     @ViewBuilder
     private var analyzeButton: some View {
-        if reduceTransparency {
+        if canAnalyze || isAnalyzing {
             Button(action: onAnalyze) {
                 analyzeLabel
             }
             .background(Capsule().fill(fillColor))
-            .disabled(!canAnalyze || isAnalyzing)
+            .disabled(isAnalyzing)
             .accessibilityLabel(Text(isAnalyzing ? "Analyzing" : "Analyze meal"))
         } else {
             Button(action: onAnalyze) {
                 analyzeLabel
             }
-            .glassEffect(.regular.tint(fillColor).interactive(), in: .capsule)
-            .disabled(!canAnalyze || isAnalyzing)
-            .accessibilityLabel(Text(isAnalyzing ? "Analyzing" : "Analyze meal"))
+            .glassEffect(glass)
+            .disabled(true)
+            .accessibilityLabel(Text("Analyze meal"))
         }
+    }
+
+    private var glass: Glass {
+        if let tint = Theme.addButtonGlassTint {
+            return .regular.tint(tint).interactive()
+        }
+        return .regular.interactive()
     }
 
     @ViewBuilder
     private var manualButton: some View {
         let circle = Image(systemName: "plus")
             .font(.title2.weight(.semibold))
-            .foregroundStyle(HomeTheme.accentText)
+            .foregroundStyle(Theme.accent)
             .frame(width: 64, height: 64)
             .contentShape(Circle())
 
@@ -722,8 +757,8 @@ struct BottomActions: View {
             Button(action: onManual) {
                 circle
             }
-            .background(Circle().fill(HomeTheme.card))
-            .overlay(Circle().stroke(HomeTheme.chipBorder, lineWidth: 1))
+            .background(Circle().fill(Theme.surface))
+            .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
             .accessibilityLabel(Text("Add manually instead"))
             .help("Add manually instead")
         } else {
@@ -747,7 +782,14 @@ struct BottomActions: View {
 #Preview("Header") {
     AddMealHeader(onClose: {})
         .padding()
-        .background(HomeTheme.background.ignoresSafeArea())
+        .background(Theme.background.ignoresSafeArea())
+}
+
+#Preview("Header, dark") {
+    AddMealHeader(onClose: {})
+        .padding()
+        .background(Theme.background.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
 }
 
 #Preview("Meal type menu") {
@@ -756,7 +798,7 @@ struct BottomActions: View {
         var body: some View {
             MealTypeMenu(selection: $selection)
                 .padding()
-                .background(HomeTheme.background.ignoresSafeArea())
+                .background(Theme.background.ignoresSafeArea())
         }
     }
     return Wrapper()
@@ -776,7 +818,28 @@ struct BottomActions: View {
                 onCamera: {}, onBarcode: {}, onSavedMeals: {}
             )
             .padding()
-            .background(HomeTheme.background.ignoresSafeArea())
+            .background(Theme.background.ignoresSafeArea())
+        }
+    }
+    return Wrapper()
+}
+
+#Preview("Input card, dark") {
+    struct Wrapper: View {
+        @State private var text = ""
+        @State private var recentsOpen = true
+        @FocusState private var focused: Bool
+        var body: some View {
+            MealInputCard(
+                text: $text,
+                mealType: .lunch,
+                focus: $focused,
+                isRecentsOpen: $recentsOpen,
+                onCamera: {}, onBarcode: {}, onSavedMeals: {}
+            )
+            .padding()
+            .background(Theme.background.ignoresSafeArea())
+            .environment(\.colorScheme, .dark)
         }
     }
     return Wrapper()
@@ -790,7 +853,7 @@ struct BottomActions: View {
         onToggle: { _ in }
     )
     .padding()
-    .background(HomeTheme.background.ignoresSafeArea())
+    .background(Theme.background.ignoresSafeArea())
 }
 
 #Preview("Recents") {
@@ -799,7 +862,7 @@ struct BottomActions: View {
         .init(title: "Boiled eggs and olives", mealType: .breakfast, date: .now.addingTimeInterval(-172_800))
     ], onPick: { _ in })
     .padding()
-    .background(HomeTheme.background.ignoresSafeArea())
+    .background(Theme.background.ignoresSafeArea())
 }
 
 #Preview("Bottom actions, loading") {
@@ -811,7 +874,20 @@ struct BottomActions: View {
         onAnalyze: {},
         onManual: {}
     )
-    .background(HomeTheme.background.ignoresSafeArea())
+    .background(Theme.background.ignoresSafeArea())
+}
+
+#Preview("Bottom actions, disabled") {
+    BottomActions(
+        canAnalyze: false,
+        isAnalyzing: false,
+        reduceTransparency: false,
+        reduceMotion: false,
+        onAnalyze: {},
+        onManual: {}
+    )
+    .background(Theme.background.ignoresSafeArea())
+    .environment(\.colorScheme, .dark)
 }
 
 #Preview("Dynamic Type XXL") {

@@ -41,14 +41,14 @@ struct ManualEntryView: View {
                 nutritionCard
                 Color.clear.frame(height: 24)
             }
-            .padding(.horizontal, HomeTheme.screenPadding)
+            .padding(.horizontal, Theme.screenPadding)
             .padding(.top, 4)
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             continueButton
         }
-        .background(HomeTheme.background.ignoresSafeArea())
+        .background(Theme.background.ignoresSafeArea())
     }
 
     // MARK: - Sections
@@ -60,7 +60,7 @@ struct ManualEntryView: View {
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HomeTheme.ink)
+                    .foregroundStyle(Theme.textPrimary)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -70,10 +70,10 @@ struct ManualEntryView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Add manually")
                     .font(.homeSerif(.largeTitle, .bold))
-                    .foregroundStyle(HomeTheme.ink)
+                    .foregroundStyle(Theme.textPrimary)
                 Text("Enter the name, amount and nutrition yourself")
                     .font(.footnote)
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
             }
 
             Spacer(minLength: 0)
@@ -84,19 +84,19 @@ struct ManualEntryView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Meal name")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(HomeTheme.muted)
+                .foregroundStyle(Theme.textSecondary)
             TextField("e.g. Grilled chicken sandwich", text: $name, axis: .vertical)
                 .font(.title3.weight(.medium))
-                .foregroundStyle(HomeTheme.ink)
+                .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1...3)
                 .accessibilityLabel(Text("Meal name"))
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: HomeTheme.mealRowCornerRadius)
-                .fill(HomeTheme.card)
-                .shadow(color: Color.black.opacity(0.05), radius: 12, y: 5)
+            RoundedRectangle(cornerRadius: Theme.mealRowCornerRadius)
+                .fill(Theme.surface)
+                .shadow(color: Theme.shadow, radius: 12, y: 5)
         )
     }
 
@@ -104,16 +104,16 @@ struct ManualEntryView: View {
         HStack(spacing: 10) {
             Text("Meal slot")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(HomeTheme.muted)
+                .foregroundStyle(Theme.textSecondary)
             Spacer(minLength: 0)
             slotMenu
         }
         .padding(.horizontal, 18)
         .frame(height: 68)
         .background(
-            RoundedRectangle(cornerRadius: HomeTheme.mealRowCornerRadius)
-                .fill(HomeTheme.card)
-                .shadow(color: Color.black.opacity(0.05), radius: 12, y: 5)
+            RoundedRectangle(cornerRadius: Theme.mealRowCornerRadius)
+                .fill(Theme.surface)
+                .shadow(color: Theme.shadow, radius: 12, y: 5)
         )
     }
 
@@ -142,11 +142,12 @@ struct ManualEntryView: View {
                     .font(.caption2.weight(.bold))
             }
             .font(.system(.body, design: .default).weight(.bold))
-            .foregroundStyle(HomeTheme.accentText)
+            .foregroundStyle(Theme.onPetal)
             .padding(.horizontal, 14)
             .frame(height: 38)
-            .background(Capsule().fill(HomeTheme.blush))
+            .background(Capsule().fill(Theme.petal))
         }
+        .tint(Theme.accent)
         .accessibilityLabel(Text("Meal type: \(mealType.title). Tap to change."))
     }
 
@@ -180,15 +181,15 @@ struct ManualEntryView: View {
         }
         .padding(.horizontal, 18)
         .background(
-            RoundedRectangle(cornerRadius: HomeTheme.mealRowCornerRadius)
-                .fill(HomeTheme.card)
-                .shadow(color: Color.black.opacity(0.05), radius: 12, y: 5)
+            RoundedRectangle(cornerRadius: Theme.mealRowCornerRadius)
+                .fill(Theme.surface)
+                .shadow(color: Theme.shadow, radius: 12, y: 5)
         )
     }
 
     private var divider: some View {
         Rectangle()
-            .fill(HomeTheme.barTrack)
+            .fill(Theme.track)
             .frame(height: 1)
     }
 
@@ -202,10 +203,10 @@ struct ManualEntryView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(HomeTheme.muted)
+                .foregroundStyle(Theme.textSecondary)
             TextField(placeholder, text: text)
                 .font(.body.weight(.medium))
-                .foregroundStyle(HomeTheme.ink)
+                .foregroundStyle(Theme.textPrimary)
                 .accessibilityLabel(Text(label))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -220,17 +221,17 @@ struct ManualEntryView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(HomeTheme.muted)
+                .foregroundStyle(Theme.textSecondary)
             HStack(spacing: 6) {
                 TextField(placeholder, value: value, format: .number)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(HomeTheme.ink)
+                    .foregroundStyle(Theme.textPrimary)
                     .monospacedDigit()
                     .keyboardType(.decimalPad)
                     .accessibilityLabel(Text(label))
                 Text(suffix)
                     .font(.footnote)
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -239,12 +240,10 @@ struct ManualEntryView: View {
     // MARK: - Continue
 
     private var continueButton: some View {
-        GlassEffectContainer(spacing: 12) {
-            continueButtonContent
-                .padding(.horizontal, HomeTheme.screenPadding)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
-        }
+        continueButtonContent
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
     }
 
     private var continueLabel: some View {
@@ -253,7 +252,7 @@ struct ManualEntryView: View {
             Text("Continue to review")
         }
         .font(.title3.weight(.bold))
-        .foregroundStyle(canContinue ? Color.white : HomeTheme.muted)
+        .foregroundStyle(canContinue ? Theme.onPrimary : Theme.textSecondary)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity)
@@ -261,16 +260,17 @@ struct ManualEntryView: View {
         .contentShape(Capsule())
     }
 
+    /// Main action: a solid, opaque primaryFill capsule when valid;
+    /// untinted translucent glass with a textSecondary label otherwise.
     @ViewBuilder
     private var continueButtonContent: some View {
-        if reduceTransparency {
+        if canContinue {
             Button {
                 onContinue(makeDraft())
             } label: {
                 continueLabel
             }
-            .background(Capsule().fill(canContinue ? HomeTheme.primaryButtonFill : HomeTheme.barTrack))
-            .disabled(!canContinue)
+            .background(Capsule().fill(Theme.primaryFill))
             .accessibilityLabel(Text("Continue to review"))
         } else {
             Button {
@@ -278,11 +278,8 @@ struct ManualEntryView: View {
             } label: {
                 continueLabel
             }
-            .glassEffect(
-                .regular.tint(canContinue ? HomeTheme.primaryButtonFill : HomeTheme.barTrack).interactive(),
-                in: .capsule
-            )
-            .disabled(!canContinue)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .disabled(true)
             .accessibilityLabel(Text("Continue to review"))
         }
     }
@@ -322,6 +319,18 @@ struct ManualEntryView: View {
         var body: some View {
             ManualEntryView(mealType: $mealType) { _ in }
                 .modelContainer(for: Meal.self, inMemory: true)
+        }
+    }
+    return Wrapper()
+}
+
+#Preview("Manual entry, dark") {
+    struct Wrapper: View {
+        @State private var mealType: MealType = .lunch
+        var body: some View {
+            ManualEntryView(mealType: $mealType) { _ in }
+                .modelContainer(for: Meal.self, inMemory: true)
+                .environment(\.colorScheme, .dark)
         }
     }
     return Wrapper()

@@ -18,6 +18,10 @@ struct HomeDashboardView: View {
 
     var onOpenProfile: () -> Void
     var onAddMeal: () -> Void
+    /// Lives in the shell so the floating Add button can log into the
+    /// day Home is currently showing. 0 = Today, 1 = Yesterday, 2 = 2
+    /// days ago.
+    @Binding var selectedDayOffset: Int
 
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
@@ -29,8 +33,6 @@ struct HomeDashboardView: View {
     @Query(sort: [SortDescriptor(\WaterLog.loggedAt, order: .reverse)])
     private var allWaterLogs: [WaterLog]
 
-    /// Days back from today: 0 = Today, 1 = Yesterday, 2 = 2 days ago.
-    @State private var selectedDayOffset = 0
     @State private var todaysTarget: DailyTarget?
     @State private var pastTarget: DailyTarget?
     @State private var isExplanationPresented = false
@@ -102,12 +104,12 @@ struct HomeDashboardView: View {
                 hydrationCard
                     .padding(.top, 24)
             }
-            .padding(.horizontal, HomeTheme.screenPadding)
+            .padding(.horizontal, Theme.screenPadding)
             .padding(.bottom, 160)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
-        .background(HomeTheme.background.ignoresSafeArea())
+        .background(Theme.background.ignoresSafeArea())
         .sheet(isPresented: $isExplanationPresented) {
             TargetExplanationSheet(explanation: displayTarget?.explanation ?? "")
         }
@@ -248,31 +250,34 @@ struct HomeDashboardView: View {
                 HStack(spacing: RafeSpacing.s) {
                     Image(systemName: "drop.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(HomeTheme.fat)
+                        .foregroundStyle(Theme.aquaMist)
                         .frame(width: 34, height: 34)
-                        .background(HomeTheme.chip)
+                        .background(Theme.surfaceInset)
                         .clipShape(Circle())
 
                     Text("Water")
                         .font(.rafeCardTitle)
-                        .foregroundStyle(HomeTheme.ink)
+                        .foregroundStyle(Theme.textPrimary)
                 }
 
                 Spacer()
 
                 Text("\(liters(waterTotalMilliliters)) of \(liters(waterGoalMilliliters)) L")
                     .font(.rafeFootnote.weight(.semibold))
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
                     .monospacedDigit()
             }
 
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(HomeTheme.barTrack)
+                        .fill(Theme.track)
                     Capsule()
-                        .fill(HomeTheme.fat)
+                        .fill(Theme.aquaMist)
                         .frame(width: max(8, geometry.size.width * waterFraction))
+                        .overlay(
+                            Capsule().stroke(Theme.trackEdge, lineWidth: 1)
+                        )
                         .animation(.easeInOut(duration: 0.3), value: waterFraction)
                 }
             }
@@ -283,7 +288,7 @@ struct HomeDashboardView: View {
 
             Text(HydrationGoal.note(for: profile?.activeLifeStage ?? .normal))
                 .font(.rafeFootnote)
-                .foregroundStyle(HomeTheme.muted)
+                .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: RafeSpacing.s) {
@@ -298,15 +303,15 @@ struct HomeDashboardView: View {
                     } label: {
                         Label("Undo last", systemImage: "arrow.uturn.backward")
                             .font(.rafeFootnote.weight(.semibold))
-                            .foregroundStyle(HomeTheme.muted)
+                            .foregroundStyle(Theme.textSecondary)
                     }
                     .accessibilityLabel(Text("Undo last water entry"))
                 }
             }
         }
         .padding(16)
-        .background(HomeTheme.card, in: RoundedRectangle(cornerRadius: 22))
-        .shadow(color: Color.black.opacity(0.05), radius: 12, y: 5)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
+        .shadow(color: Theme.shadow, radius: 12, y: 5)
     }
 
     private var waterFraction: Double {
@@ -324,10 +329,10 @@ struct HomeDashboardView: View {
                 Text("\(title) · \(Int(amount)) ml")
                     .font(.rafeFootnote.weight(.semibold))
             }
-            .foregroundStyle(HomeTheme.ink)
+            .foregroundStyle(Theme.textPrimary)
             .padding(.horizontal, RafeSpacing.m)
             .padding(.vertical, RafeSpacing.s)
-            .background(HomeTheme.chip)
+            .background(Theme.surfaceInset)
             .clipShape(Capsule())
         }
         .accessibilityLabel(Text("Add \(Int(amount)) milliliters of water"))
@@ -396,11 +401,11 @@ struct HomeHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Hello")
                     .font(.subheadline)
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
                 if let name {
                     Text(name)
                         .font(.homeSerif(.largeTitle, .bold))
-                        .foregroundStyle(HomeTheme.ink)
+                        .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                 }
@@ -411,20 +416,20 @@ struct HomeHeader: View {
             Button(action: action) {
                 ZStack {
                     Circle()
-                        .fill(HomeTheme.blush)
+                        .fill(Theme.petal)
                     if let initial {
                         Text(initial)
                             .font(.homeSerif(.title2, .semibold))
-                            .foregroundStyle(HomeTheme.accentDeep)
+                            .foregroundStyle(Theme.onPetal)
                     } else {
                         Image(systemName: "person.fill")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(HomeTheme.accentDeep)
+                            .foregroundStyle(Theme.onPetal)
                     }
                 }
                 .frame(width: 52, height: 52)
-                .overlay(Circle().stroke(Color.white, lineWidth: 2))
-                .shadow(color: Color.black.opacity(0.08), radius: 8, y: 3)
+                .overlay(Circle().stroke(Theme.hairline, lineWidth: 2))
+                .shadow(color: Theme.shadow, radius: 8, y: 3)
             }
             .accessibilityLabel(Text("Profile"))
         }
@@ -450,10 +455,10 @@ struct LifeStagePill: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(HomeTheme.accentDeep)
+            .foregroundStyle(Theme.onPetal)
             .padding(.horizontal, 14)
             .frame(minHeight: 34)
-            .background(HomeTheme.blush, in: Capsule())
+            .background(Theme.petal, in: Capsule())
         }
         .accessibilityLabel(Text("Life stage and goal"))
         .accessibilityValue(Text(model.text))
@@ -462,8 +467,10 @@ struct LifeStagePill: View {
 
 // MARK: - Day switcher
 
-/// Today / Yesterday / 2 days ago, with a light haptic and an accent
-/// capsule under the selected day.
+/// Today / Yesterday / 2 days ago, with a light haptic. The selected
+/// day is a Petal capsule with bold onPetal text; unselected days are
+/// quiet textSecondary. Labels stay on one line, scaling down slightly
+/// under width pressure instead of wrapping.
 struct DaySwitcher: View {
     @Binding var selection: Int
 
@@ -474,7 +481,7 @@ struct DaySwitcher: View {
     ]
 
     var body: some View {
-        HStack(spacing: 26) {
+        HStack(spacing: 20) {
             ForEach(options, id: \.offset) { option in
                 dayButton(option)
             }
@@ -490,20 +497,26 @@ struct DaySwitcher: View {
                 selection = option.offset
             }
         } label: {
-            VStack(spacing: 5) {
-                Text(option.title)
-                    .font(isSelected ? .body.weight(.bold) : .body.weight(.medium))
-                    .foregroundStyle(isSelected ? HomeTheme.ink : HomeTheme.muted)
-                Capsule()
-                    .fill(isSelected ? HomeTheme.accent : Color.clear)
-                    .frame(width: 22, height: 3)
-            }
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
+            Text(option.title)
+                .font(isSelected ? .body.weight(.bold) : .body.weight(.medium))
+                // One line, always: scale down slightly instead of
+                // wrapping ("Yester-day").
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(isSelected ? Theme.onPetal : Theme.textSecondary)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .background {
+                    if isSelected {
+                        Capsule().fill(Theme.petal)
+                    }
+                }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(option.title))
-        .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [.isButton])
     }
 }
 
@@ -538,10 +551,10 @@ struct DailySummaryCard: View {
                 HStack(spacing: 8) {
                     Image(systemName: "flame.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(HomeTheme.accent)
+                        .foregroundStyle(Theme.accent)
                     Text("Daily target · \(Int((target?.estimatedCalories ?? 0).rounded()).formatted()) kcal")
                         .font(.subheadline)
-                        .foregroundStyle(HomeTheme.muted)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 .monospacedDigit()
 
@@ -550,7 +563,7 @@ struct DailySummaryCard: View {
                 Button(action: onInfo) {
                     Image(systemName: "info.circle")
                         .font(.body)
-                        .foregroundStyle(HomeTheme.muted)
+                        .foregroundStyle(Theme.textSecondary)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -559,13 +572,18 @@ struct DailySummaryCard: View {
             }
 
             HStack(spacing: 20) {
-                HomeRing(fraction: ringFraction, percent: percent, reduceMotion: reduceMotion)
-                    .frame(width: 112, height: 112)
+                HomeRing(
+                    fraction: ringFraction,
+                    percent: percent,
+                    isOverGoal: isOverTarget,
+                    reduceMotion: reduceMotion
+                )
+                .frame(width: 112, height: 112)
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(Int(totals.calories.rounded()), format: .number)
                         .font(.homeSerif(.largeTitle, .bold))
-                        .foregroundStyle(HomeTheme.ink)
+                        .foregroundStyle(Theme.textPrimary)
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.9), value: Int(totals.calories.rounded()))
@@ -574,7 +592,7 @@ struct DailySummaryCard: View {
 
                     Text("of \(Int((target?.estimatedCalories ?? 0).rounded()).formatted()) kcal logged")
                         .font(.footnote)
-                        .foregroundStyle(HomeTheme.muted)
+                        .foregroundStyle(Theme.textSecondary)
                         .monospacedDigit()
 
                     remainingChip
@@ -582,7 +600,7 @@ struct DailySummaryCard: View {
             }
 
             Divider()
-                .overlay(HomeTheme.barTrack)
+                .overlay(Theme.track)
 
             HStack(spacing: 14) {
                 if let target {
@@ -591,6 +609,7 @@ struct DailySummaryCard: View {
                             title: macro.title,
                             iconName: macro.iconName,
                             tint: macroTint(for: macro.id),
+                            iconTint: macroIconTint(for: macro.id),
                             consumedGrams: macro.consumedGrams,
                             targetGrams: macro.targetGrams,
                             reduceMotion: reduceMotion
@@ -604,8 +623,8 @@ struct DailySummaryCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(HomeTheme.card, in: RoundedRectangle(cornerRadius: HomeTheme.summaryCardCornerRadius))
-        .shadow(color: Color.black.opacity(0.06), radius: 14, y: 6)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.summaryCardCornerRadius))
+        .shadow(color: Theme.shadow, radius: 14, y: 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilitySummary))
     }
@@ -624,10 +643,10 @@ struct DailySummaryCard: View {
                 .font(.footnote.weight(.semibold))
                 .monospacedDigit()
         }
-        .foregroundStyle(HomeTheme.ink)
+        .foregroundStyle(Theme.textPrimary)
         .padding(.horizontal, 12)
         .frame(minHeight: 30)
-        .background(HomeTheme.chip, in: Capsule())
+        .background(Theme.surfaceInset, in: Capsule())
         .contentTransition(.numericText())
         .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.9), value: Int(remaining.rounded()))
     }
@@ -656,10 +675,16 @@ struct DailySummaryCard: View {
 
     private func macroTint(for id: String) -> Color {
         switch id {
-        case "protein": return HomeTheme.protein
-        case "carbs": return HomeTheme.carbs
-        default: return HomeTheme.fat
+        case "protein": return Theme.protein
+        case "carbs": return Theme.butter
+        default: return Theme.periwinkle
         }
+    }
+
+    /// Icon color inside the macro circle: onPrimary on the protein
+    /// fill, onSupport on butter and periwinkle.
+    private func macroIconTint(for id: String) -> Color {
+        id == "protein" ? Theme.onPrimary : Theme.onSupport
     }
 }
 
@@ -667,21 +692,62 @@ struct DailySummaryCard: View {
 
 /// 112pt ring, 10pt stroke, round caps, starting at 12 o'clock, capped
 /// at full. The center shows the true percentage even when over target.
+/// The angular gradient is mapped to the filled arc only; within goal
+/// it runs accent -> aquaMist (Mint Glow -> Aqua Mist in dark), over
+/// goal Petal -> Coral Clay in both modes — never red. A 1pt trackEdge
+/// underlay keeps the pale arc end visible on the light track; dark
+/// mode adds a soft outer glow instead.
 private struct HomeRing: View {
     let fraction: Double
     let percent: Int
+    let isOverGoal: Bool
     let reduceMotion: Bool
 
     @State private var animatedFraction: Double = 0
 
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var gradient: AngularGradient {
+        let colors = isOverGoal
+            ? Theme.ringGradientOverGoal
+            : (colorScheme == .dark ? Theme.ringGradientDark : Theme.ringGradientLight)
+        let end = -90 + Double(min(max(animatedFraction, 0), 1)) * 360
+        return AngularGradient(colors: colors, center: .center,
+                               startAngle: .degrees(-90), endAngle: .degrees(end))
+    }
+
+    private var glowColor: Color {
+        isOverGoal ? Theme.petal : Theme.accent
+    }
+
     var body: some View {
         ZStack {
             Circle()
-                .stroke(HomeTheme.ringTrack, lineWidth: 10)
+                .stroke(Theme.track, lineWidth: 10)
             Circle()
                 .trim(from: 0, to: animatedFraction)
                 .stroke(
-                    HomeTheme.accent,
+                    Theme.trackEdge,
+                    style: StrokeStyle(lineWidth: 12, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+
+            if colorScheme == .dark {
+                Circle()
+                    .trim(from: 0, to: animatedFraction)
+                    .stroke(
+                        glowColor,
+                        style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .blur(radius: 7)
+                    .opacity(0.3)
+            }
+
+            Circle()
+                .trim(from: 0, to: animatedFraction)
+                .stroke(
+                    gradient,
                     style: StrokeStyle(lineWidth: 10, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
@@ -689,12 +755,12 @@ private struct HomeRing: View {
             VStack(spacing: 0) {
                 Text("\(percent)%")
                     .font(.homeSerif(.title2, .bold))
-                    .foregroundStyle(HomeTheme.ink)
+                    .foregroundStyle(Theme.textPrimary)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                 Text("logged")
                     .font(.caption2)
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .onAppear {
@@ -724,11 +790,15 @@ private struct HomeRing: View {
 // MARK: - Macro column
 
 /// Icon + label, consumed/target grams and a 6pt progress bar in the
-/// macro color. Bars cap at full when over target.
+/// macro color. Bars cap at full when over target. The icon circle is
+/// filled with the macro color (onPrimary/onSupport content); every
+/// fill gets a 1pt trackEdge outline in light mode so Butter stays
+/// visible — the token is clear in dark, so it applies unconditionally.
 struct MacroColumn: View {
     let title: String
     let iconName: String
     let tint: Color
+    var iconTint: Color = Theme.onSupport
     let consumedGrams: Int
     let targetGrams: Int
     let reduceMotion: Bool
@@ -743,18 +813,18 @@ struct MacroColumn: View {
             HStack(spacing: 6) {
                 Image(systemName: iconName)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(tint)
+                    .foregroundStyle(iconTint)
                     .frame(width: 26, height: 26)
-                    .background(tint.opacity(0.15), in: Circle())
+                    .background(tint, in: Circle())
                 Text(title)
                     .font(.caption)
-                    .foregroundStyle(HomeTheme.muted)
+                    .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
 
             Text("\(consumedGrams.formatted()) / \(targetGrams.formatted()) g")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(HomeTheme.ink)
+                .foregroundStyle(Theme.textPrimary)
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .lineLimit(1)
@@ -763,10 +833,13 @@ struct MacroColumn: View {
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(HomeTheme.barTrack)
+                        .fill(Theme.track)
                     Capsule()
                         .fill(tint)
                         .frame(width: max(6, geometry.size.width * fraction))
+                        .overlay(
+                            Capsule().stroke(Theme.trackEdge, lineWidth: 1)
+                        )
                 }
             }
             .frame(height: 6)
@@ -793,24 +866,24 @@ struct MealRow: View {
             HStack(spacing: 12) {
                 Image(systemName: row.iconName)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(row.isCurrentMeal ? HomeTheme.accentDeep : HomeTheme.muted)
+                    .foregroundStyle(row.isCurrentMeal ? Theme.onPetal : Theme.textSecondary)
                     .frame(width: 44, height: 44)
-                    .background(row.isCurrentMeal ? HomeTheme.blush : HomeTheme.chip, in: Circle())
+                    .background(row.isCurrentMeal ? Theme.petal : Theme.surfaceInset, in: Circle())
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(row.title)
                             .font(.homeSerif(.title3, row.isCurrentMeal ? .bold : .medium))
-                            .foregroundStyle(HomeTheme.ink)
+                            .foregroundStyle(Theme.textPrimary)
                         if row.isCurrentMeal && row.isEmpty {
                             Image(systemName: "sparkles")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(HomeTheme.accentDeep)
+                                .foregroundStyle(Theme.accent)
                         }
                     }
                     Text(row.summary)
                         .font(.footnote)
-                        .foregroundStyle(row.isEmpty && row.isCurrentMeal ? HomeTheme.accentDeep : HomeTheme.muted)
+                        .foregroundStyle(row.isEmpty && row.isCurrentMeal ? Theme.accent : Theme.textSecondary)
                         .lineLimit(1)
                 }
 
@@ -819,11 +892,11 @@ struct MealRow: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(row.kcal.formatted())
                         .font(.homeSerif(.title3, .semibold))
-                        .foregroundStyle(row.isEmpty ? HomeTheme.muted : HomeTheme.ink)
+                        .foregroundStyle(row.isEmpty ? Theme.textSecondary : Theme.textPrimary)
                         .monospacedDigit()
                     Text("kcal")
                         .font(.caption2)
-                        .foregroundStyle(HomeTheme.muted)
+                        .foregroundStyle(Theme.textSecondary)
                 }
 
                 if !row.meals.isEmpty {
@@ -834,17 +907,17 @@ struct MealRow: View {
             .padding(.vertical, 14)
             .background(
                 row.isEmpty && !row.isCurrentMeal
-                    ? HomeTheme.card.opacity(0.65)
-                    : HomeTheme.card,
-                in: RoundedRectangle(cornerRadius: HomeTheme.mealRowCornerRadius)
+                    ? Theme.surface.opacity(0.65)
+                    : Theme.surface,
+                in: RoundedRectangle(cornerRadius: Theme.mealRowCornerRadius)
             )
             .overlay {
                 if row.isCurrentMeal {
-                    RoundedRectangle(cornerRadius: HomeTheme.mealRowCornerRadius)
-                        .stroke(HomeTheme.accent, lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: Theme.mealRowCornerRadius)
+                        .stroke(Theme.accent, lineWidth: 1.5)
                 }
             }
-            .shadow(color: Color.black.opacity(row.isEmpty && !row.isCurrentMeal ? 0.02 : 0.05), radius: 10, y: 4)
+            .shadow(color: Theme.shadow, radius: 10, y: 4)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .contain)
@@ -871,7 +944,7 @@ struct MealRow: View {
         } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.body)
-                .foregroundStyle(HomeTheme.muted)
+                .foregroundStyle(Theme.textSecondary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -927,26 +1000,26 @@ private struct TargetExplanationSheet: View {
 // MARK: - Previews
 
 #Preview("Home dashboard") {
-    HomeDashboardView(onOpenProfile: {}, onAddMeal: {})
+    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0))
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(AuthService())
 }
 
 #Preview("Empty day") {
-    HomeDashboardView(onOpenProfile: {}, onAddMeal: {})
+    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0))
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(AuthService())
 }
 
 #Preview("Dynamic Type XXL") {
-    HomeDashboardView(onOpenProfile: {}, onAddMeal: {})
+    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0))
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(AuthService())
         .environment(\.dynamicTypeSize, .accessibility3)
 }
 
 #Preview("Right to left") {
-    HomeDashboardView(onOpenProfile: {}, onAddMeal: {})
+    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0))
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(AuthService())
         .environment(\.layoutDirection, .rightToLeft)
@@ -954,8 +1027,8 @@ private struct TargetExplanationSheet: View {
 
 #Preview("Header") {
     HomeHeader(name: "Rana", action: {})
-        .padding(HomeTheme.screenPadding)
-        .background(HomeTheme.background)
+        .padding(Theme.screenPadding)
+        .background(Theme.background)
 }
 
 #Preview("Stage pill, unknown cycle day") {
@@ -967,8 +1040,8 @@ private struct TargetExplanationSheet: View {
         ),
         action: {}
     )
-    .padding(HomeTheme.screenPadding)
-    .background(HomeTheme.background)
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
 }
 
 #Preview("Summary card, partially logged") {
@@ -988,8 +1061,8 @@ private struct TargetExplanationSheet: View {
         ),
         onInfo: {}
     )
-    .padding(HomeTheme.screenPadding)
-    .background(HomeTheme.background)
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
 }
 
 #Preview("Summary card, over target") {
@@ -1009,8 +1082,8 @@ private struct TargetExplanationSheet: View {
         ),
         onInfo: {}
     )
-    .padding(HomeTheme.screenPadding)
-    .background(HomeTheme.background)
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
 }
 
 #Preview("Summary card, empty day") {
@@ -1019,8 +1092,8 @@ private struct TargetExplanationSheet: View {
         target: nil,
         onInfo: {}
     )
-    .padding(HomeTheme.screenPadding)
-    .background(HomeTheme.background)
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
 }
 
 #Preview("Meal rows") {
@@ -1074,6 +1147,67 @@ private struct TargetExplanationSheet: View {
             onDelete: { _ in }
         )
     }
-    .padding(HomeTheme.screenPadding)
-    .background(HomeTheme.background)
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
+}
+
+#Preview("Home dashboard, dark") {
+    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0))
+        .modelContainer(try! SampleData.makePreviewContainer())
+        .environment(AuthService())
+        .environment(\.colorScheme, .dark)
+}
+
+#Preview("Summary card, dark") {
+    DailySummaryCard(
+        totals: HomeDayTotals(calories: 672, proteinGrams: 50, carbohydrateGrams: 75, fatGrams: 19),
+        target: DailyTarget(
+            date: .now,
+            estimatedCalories: 2224,
+            minimumCalories: nil,
+            proteinTargetGrams: 167,
+            carbohydrateTargetGrams: 222,
+            fatTargetGrams: 74,
+            activeLifeStage: .cycle,
+            explanation: "",
+            isEducationalEstimate: true,
+            calculationVersion: "1"
+        ),
+        onInfo: {}
+    )
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
+    .environment(\.colorScheme, .dark)
+}
+
+#Preview("Summary card, over target, dark") {
+    DailySummaryCard(
+        totals: HomeDayTotals(calories: 2540, proteinGrams: 180, carbohydrateGrams: 240, fatGrams: 90),
+        target: DailyTarget(
+            date: .now,
+            estimatedCalories: 2224,
+            minimumCalories: nil,
+            proteinTargetGrams: 167,
+            carbohydrateTargetGrams: 222,
+            fatTargetGrams: 74,
+            activeLifeStage: .cycle,
+            explanation: "",
+            isEducationalEstimate: true,
+            calculationVersion: "1"
+        ),
+        onInfo: {}
+    )
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
+    .environment(\.colorScheme, .dark)
+}
+
+#Preview("Day switcher, light and dark") {
+    VStack(spacing: 20) {
+        DaySwitcher(selection: .constant(0))
+        DaySwitcher(selection: .constant(0))
+            .environment(\.colorScheme, .dark)
+    }
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
 }

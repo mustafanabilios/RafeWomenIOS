@@ -4,13 +4,15 @@
 //
 //  Reusable Rafe UI components. Views compose these instead of
 //  restyling raw controls, so the visual language stays consistent.
+//  Colors come exclusively from the Theme catalog tokens.
 //
 
 import SwiftUI
 
 // MARK: - Buttons
 
-/// Coral pill button for the primary action on a screen.
+/// Solid primary capsule: primaryFill with an onPrimary label, calm
+/// shadow token — not glass.
 struct RafePrimaryButton: View {
     let title: String
     var iconName: String?
@@ -30,10 +32,10 @@ struct RafePrimaryButton: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, RafeSpacing.m)
-            .background(RafeColor.coral)
-            .foregroundStyle(Color.white)
+            .background(Theme.primaryFill)
+            .foregroundStyle(Theme.onPrimary)
             .clipShape(Capsule())
-            .shadow(color: RafeColor.coral.opacity(0.25), radius: 10, y: 4)
+            .shadow(color: Theme.shadow, radius: 10, y: 4)
         }
         .opacity(isEnabled ? 1.0 : 0.45)
         .accessibilityAddTraits(.isButton)
@@ -58,10 +60,10 @@ struct RafeSecondaryButton: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, RafeSpacing.m)
-            .background(RafeColor.surface)
-            .foregroundStyle(RafeColor.textPrimary)
+            .background(Theme.surface)
+            .foregroundStyle(Theme.textPrimary)
             .clipShape(Capsule())
-            .overlay(Capsule().stroke(RafeColor.border, lineWidth: 1))
+            .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
         }
     }
 }
@@ -69,7 +71,8 @@ struct RafeSecondaryButton: View {
 // MARK: - Selection
 
 /// A selectable option card used for life stages, activity levels,
-/// goals and other single-choice questions.
+/// goals and other single-choice questions. Selected state: accent
+/// border and a Petal icon circle with onPetal content.
 struct RafeSelectionCard: View {
     let title: String
     let subtitle: String
@@ -82,19 +85,19 @@ struct RafeSelectionCard: View {
             HStack(spacing: RafeSpacing.m) {
                 Image(systemName: iconName)
                     .font(.title3)
-                    .foregroundStyle(isSelected ? RafeColor.coral : RafeColor.textSecondary)
+                    .foregroundStyle(isSelected ? Theme.onPetal : Theme.accent)
                     .frame(width: 44, height: 44)
-                    .background(isSelected ? RafeColor.coralSoft : RafeColor.sageSoft)
+                    .background(isSelected ? Theme.petal : Theme.surfaceInset)
                     .clipShape(Circle())
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.rafeHeadline)
-                        .foregroundStyle(RafeColor.textPrimary)
+                        .foregroundStyle(Theme.textPrimary)
                         .multilineTextAlignment(.leading)
                     Text(subtitle)
                         .font(.rafeFootnote)
-                        .foregroundStyle(RafeColor.textSecondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .multilineTextAlignment(.leading)
                 }
 
@@ -102,13 +105,13 @@ struct RafeSelectionCard: View {
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.body)
-                    .foregroundStyle(isSelected ? RafeColor.coral : RafeColor.border)
+                    .foregroundStyle(isSelected ? Theme.accent : Theme.textSecondary)
             }
             .padding(RafeSpacing.m)
-            .background(RafeColor.surface)
+            .background(Theme.surface)
             .overlay(
                 RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius)
-                    .stroke(isSelected ? RafeColor.coral : RafeColor.border,
+                    .stroke(isSelected ? Theme.accent : Theme.hairline,
                             lineWidth: isSelected ? 1.5 : 1)
             )
             .clipShape(RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius))
@@ -129,11 +132,11 @@ struct RafeSectionHeader: View {
         VStack(alignment: .leading, spacing: RafeSpacing.xs) {
             Text(title)
                 .font(.rafeTitle)
-                .foregroundStyle(RafeColor.textPrimary)
+                .foregroundStyle(Theme.textPrimary)
             if let subtitle {
                 Text(subtitle)
                     .font(.rafeSubheadline)
-                    .foregroundStyle(RafeColor.textSecondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -151,15 +154,15 @@ struct RafeInfoNote: View {
         HStack(alignment: .top, spacing: RafeSpacing.s) {
             Image(systemName: iconName)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(RafeColor.sage)
+                .foregroundStyle(Theme.accent)
                 .padding(.top, 2)
             Text(text)
                 .font(.rafeFootnote)
-                .foregroundStyle(RafeColor.textSecondary)
+                .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(RafeSpacing.m)
-        .background(RafeColor.sageSoft)
+        .background(Theme.surfaceInset)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .combine)
     }
@@ -178,23 +181,23 @@ struct RafeMetricCard: View {
             if let iconName {
                 Image(systemName: iconName)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(RafeColor.sage)
+                    .foregroundStyle(Theme.accent)
             }
             Text(value)
                 .font(.rafeTitle)
-                .foregroundStyle(RafeColor.textPrimary)
+                .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(title)
                 .font(.rafeFootnote)
-                .foregroundStyle(RafeColor.textSecondary)
+                .foregroundStyle(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, RafeSpacing.m)
-        .background(RafeColor.surface)
+        .background(Theme.surface)
         .overlay(
             RoundedRectangle(cornerRadius: 16)
-                .stroke(RafeColor.border, lineWidth: 1)
+                .stroke(Theme.hairline, lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .combine)
@@ -217,9 +220,9 @@ struct RafeStepProgress: View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(RafeColor.border.opacity(0.6))
+                    .fill(Theme.track)
                 Capsule()
-                    .fill(RafeColor.coral)
+                    .fill(Theme.accent)
                     .frame(width: geometry.size.width * fraction)
                     .animation(.easeInOut(duration: 0.25), value: completedSteps)
             }
@@ -233,14 +236,15 @@ struct RafeStepProgress: View {
 
 // MARK: - Stage & context
 
-/// A card presenting a life stage with its own accent, used for stage
-/// summaries and contextual messaging.
+/// A card presenting a life stage, used for stage summaries and
+/// contextual messaging. Icons sit in neutral surfaceInset circles with
+/// accent content in both modes.
 struct RafeStageCard: View {
     let title: String
     let subtitle: String
     let iconName: String
-    var accent: Color = RafeColor.sage
-    var accentSoft: Color = RafeColor.sageSoft
+    var accent: Color = Theme.accent
+    var accentSoft: Color = Theme.surfaceInset
 
     var body: some View {
         HStack(spacing: RafeSpacing.m) {
@@ -254,10 +258,10 @@ struct RafeStageCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.rafeCardTitle)
-                    .foregroundStyle(RafeColor.textPrimary)
+                    .foregroundStyle(Theme.textPrimary)
                 Text(subtitle)
                     .font(.rafeFootnote)
-                    .foregroundStyle(RafeColor.textSecondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -278,29 +282,29 @@ struct RafeEmptyState: View {
         VStack(spacing: RafeSpacing.s) {
             Image(systemName: iconName)
                 .font(.largeTitle.weight(.light))
-                .foregroundStyle(RafeColor.sage)
+                .foregroundStyle(Theme.accent)
                 .frame(width: 64, height: 64)
-                .background(RafeColor.sageSoft)
+                .background(Theme.surfaceInset)
                 .clipShape(Circle())
 
             Text(title)
                 .font(.rafeCardTitle)
-                .foregroundStyle(RafeColor.textPrimary)
+                .foregroundStyle(Theme.textPrimary)
                 .multilineTextAlignment(.center)
 
             Text(message)
                 .font(.rafeSubheadline)
-                .foregroundStyle(RafeColor.textSecondary)
+                .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, RafeSpacing.xl)
         .padding(.horizontal, RafeSpacing.l)
-        .background(RafeColor.surface)
+        .background(Theme.surface)
         .overlay(
             RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius)
-                .stroke(RafeColor.border, lineWidth: 1)
+                .stroke(Theme.hairline, lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius))
         .accessibilityElement(children: .combine)
@@ -310,22 +314,41 @@ struct RafeEmptyState: View {
 // MARK: - Progress
 
 /// Calm ring-style progress indicator with room for a centered value.
+/// Within goal the arc runs accent -> aquaMist; the over-goal variant
+/// is petal -> coralClay. Never red.
 struct RafeProgressIndicator<Center: View>: View {
     var fraction: Double
     var lineWidth: CGFloat = 12
+    var isOverGoal: Bool = false
     @ViewBuilder var center: () -> Center
+
+    @Environment(\.colorScheme) private var colorScheme
 
     private var clamped: Double {
         min(max(fraction, 0), 1)
     }
 
+    private var gradient: AngularGradient {
+        let colors = isOverGoal
+            ? Theme.ringGradientOverGoal
+            : (colorScheme == .dark ? Theme.ringGradientDark : Theme.ringGradientLight)
+        let end = -90 + Double(clamped) * 360
+        return AngularGradient(colors: colors, center: .center,
+                               startAngle: .degrees(-90), endAngle: .degrees(end))
+    }
+
     var body: some View {
         ZStack {
             Circle()
-                .stroke(RafeColor.border.opacity(0.7), lineWidth: lineWidth)
+                .stroke(Theme.track, lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: clamped)
-                .stroke(RafeColor.coral,
+                .stroke(Theme.trackEdge,
+                        style: StrokeStyle(lineWidth: lineWidth + 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Circle()
+                .trim(from: 0, to: clamped)
+                .stroke(gradient,
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.easeInOut(duration: 0.35), value: clamped)
@@ -340,8 +363,8 @@ struct RafeProgressIndicator<Center: View>: View {
 
 // MARK: - Actions
 
-/// The prominent floating Add Meal action. It is an action, never a
-/// fourth tab.
+/// The floating Add Meal action: untinted system Liquid Glass with an
+/// accent plus. It is an action, never a fourth tab.
 struct RafeFloatingAddMealButton: View {
     let action: () -> Void
 
@@ -349,12 +372,18 @@ struct RafeFloatingAddMealButton: View {
         Button(action: action) {
             Image(systemName: "plus")
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Theme.accent)
                 .frame(width: 64, height: 64)
-                .background(Circle().fill(RafeColor.coral))
-                .shadow(color: RafeColor.coral.opacity(0.35), radius: 14, y: 6)
         }
+        .glassEffect(tintedGlass)
         .accessibilityLabel(Text("Add meal"))
+    }
+
+    private var tintedGlass: Glass {
+        if let tint = Theme.addButtonGlassTint {
+            return .regular.tint(tint).interactive()
+        }
+        return .regular.interactive()
     }
 }
 
@@ -370,7 +399,7 @@ struct RafeBottomSheetHeader: View {
     var body: some View {
         VStack(spacing: RafeSpacing.s) {
             Capsule()
-                .fill(RafeColor.border)
+                .fill(Theme.hairline)
                 .frame(width: 40, height: 5)
                 .padding(.top, RafeSpacing.xs)
 
@@ -378,11 +407,11 @@ struct RafeBottomSheetHeader: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.rafeTitle)
-                        .foregroundStyle(RafeColor.textPrimary)
+                        .foregroundStyle(Theme.textPrimary)
                     if let subtitle {
                         Text(subtitle)
                             .font(.rafeSubheadline)
-                            .foregroundStyle(RafeColor.textSecondary)
+                            .foregroundStyle(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -393,9 +422,9 @@ struct RafeBottomSheetHeader: View {
                     Button(action: onClose) {
                         Image(systemName: "xmark")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(RafeColor.textSecondary)
+                            .foregroundStyle(Theme.textSecondary)
                             .frame(width: 32, height: 32)
-                            .background(RafeColor.background)
+                            .background(Theme.surfaceInset)
                             .clipShape(Circle())
                     }
                     .accessibilityLabel(Text("Close"))
@@ -405,4 +434,41 @@ struct RafeBottomSheetHeader: View {
         .padding(.horizontal, RafeSpacing.l)
         .padding(.bottom, RafeSpacing.s)
     }
+}
+
+// MARK: - Previews
+
+#Preview("Buttons and cards, light") {
+    VStack(spacing: 16) {
+        RafePrimaryButton(title: "Get Started", iconName: "chevron.right") {}
+        RafeSecondaryButton(title: "Restore purchases") {}
+        RafeSelectionCard(
+            title: "Cycle", subtitle: "Nutrition with cycle context.",
+            iconName: "moon", isSelected: true
+        ) {}
+        RafeSelectionCard(
+            title: "Normal", subtitle: "Balanced everyday nutrition.",
+            iconName: "leaf", isSelected: false
+        ) {}
+        RafeInfoNote(text: "Rafe is an educational nutrition companion.")
+        RafeEmptyState(iconName: "chart.bar", title: "No meals this week",
+                       message: "Log a few meals to see patterns.")
+    }
+    .padding(24)
+    .background(Theme.background)
+}
+
+#Preview("Buttons and cards, dark") {
+    VStack(spacing: 16) {
+        RafePrimaryButton(title: "Get Started", iconName: "chevron.right") {}
+        RafeSecondaryButton(title: "Restore purchases") {}
+        RafeSelectionCard(
+            title: "Cycle", subtitle: "Nutrition with cycle context.",
+            iconName: "moon", isSelected: true
+        ) {}
+        RafeInfoNote(text: "Rafe is an educational nutrition companion.")
+    }
+    .padding(24)
+    .background(Theme.background)
+    .environment(\.colorScheme, .dark)
 }
