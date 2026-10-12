@@ -9,6 +9,12 @@
 //  the meal into per-item estimates that the user still reviews and
 //  edits before saving.
 //
+//  The free-tier flash models return HTTP 503 ("high demand" /
+//  "overloaded") very often at peak times. Instead of surfacing that
+//  instantly, the service retries each model with jittered backoff,
+//  honors Retry-After, and walks across the whole model list before
+//  reporting a failure to the user.
+//
 
 import Foundation
 
@@ -18,12 +24,23 @@ struct GeminiAIService: AIService {
 
     /// Fast models that understand text and images, tried in order.
     /// Google retires models over time, so the service walks this list
-    /// and skips any model the API reports as unavailable.
+    /// and skips any model the API reports as unavailable. An overload
+    /// on one model is also a reason to try the next one: their load
+    /// pools are separate.
     private static let models = [
         "gemini-3.8-flash",   // current recommendation from the API
         "gemini-2.5-flash",   // previous fast generation
         "gemini-flash-latest" // rolling alias that always maps to the newest flash model
     ]
+
+    /// Attempts per model before moving on to the next one. Each retry
+    /// waits with jittered backoff, so a busy-model window of a few
+    /// seconds is usually absorbed without the user seeing a banner.
+    private static let attemptsPerModel = 2
+
+    /// Base backoff delays per attempt index, with ±0.4 s jitter added.
+    private static let backoffDelays: [TimeInterval] = [0.8, 2.0]
+
     private let session: URLSession
 
     init(timeout: TimeInterval = 45) {
@@ -78,18 +95,45 @@ struct GeminiAIService: AIService {
             ]
         ]
 
+        var lastTransient: TransientFailure?
         var lastError: Error?
+
         for model in Self.models {
-            do {
-                return try await attempt(model: model, apiKey: apiKey, body: body)
-            } catch {
-                lastError = error
-                if case AnalysisError.requestFailed(let message) = error,
-                   Self.isModelUnavailable(message) {
-                    continue // retired or unknown model — try the next one
+            for tryIndex in 0..<Self.attemptsPerModel {
+                do {
+                    return try await attempt(model: model, apiKey: apiKey, body: body)
+                } catch let failure as TransientFailure {
+                    // Busy, rate-limited or unreachable — worth waiting
+                    // and trying again, then trying the next model.
+                    lastTransient = failure
+                    if tryIndex < Self.attemptsPerModel - 1 {
+                        let base = Self.backoffDelays[min(tryIndex, Self.backoffDelays.count - 1)]
+                        let jitter = Double.random(in: -0.4...0.4)
+                        let delay = failure.retryAfter ?? max(0.3, base + jitter)
+                        try? await Task.sleep(for: .seconds(delay))
+                    }
+                } catch let error as AnalysisError {
+                    if case .requestFailed(let message) = error,
+                       Self.isModelUnavailable(message) {
+                        lastError = error
+                        break // retired or unknown model — try the next one
+                    }
+                    throw error // user's key, blocked input etc. — not retryable
+                } catch {
+                    // URLSession transport failure (offline, timeout).
+                    lastTransient = TransientFailure(
+                        message: "The analyzer couldn't be reached.",
+                        retryAfter: nil
+                    )
+                    if tryIndex < Self.attemptsPerModel - 1 {
+                        try? await Task.sleep(for: .seconds(1.0))
+                    }
                 }
-                throw error
             }
+        }
+
+        if let lastTransient {
+            throw AnalysisError.requestFailed(Self.friendlyMessage(for: lastTransient.message))
         }
         throw lastError ?? AnalysisError.requestFailed("The analyzer is unavailable right now.")
     }
@@ -113,8 +157,23 @@ struct GeminiAIService: AIService {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw AnalysisError.requestFailed(Self.serverMessage(in: data) ?? "The analyzer is unavailable right now (\(http.statusCode)).")
+        if let http = response as? HTTPURLResponse {
+            if (200...299).contains(http.statusCode) {
+                return try Self.result(from: data)
+            }
+            let message = Self.serverMessage(in: data)
+                ?? "The analyzer is unavailable right now (\(http.statusCode))."
+            if [400, 401, 403, 404].contains(http.statusCode) {
+                // Key, request or model-identity problems: permanent for
+                // this model. Model identity problems are detected by
+                // the caller and walked to the next model.
+                throw AnalysisError.requestFailed(message)
+            }
+            // 429 / 500 / 503 / 504 and anything else: transient.
+            let retryAfter = http.value(forHTTPHeaderField: "Retry-After")
+                .flatMap(TimeInterval.init)
+                .flatMap { (0...10).contains($0) ? $0 : nil }
+            throw TransientFailure(message: message, retryAfter: retryAfter)
         }
 
         return try Self.result(from: data)
@@ -130,6 +189,30 @@ struct GeminiAIService: AIService {
             || lowered.contains("does not exist")
             || lowered.contains("is not supported")
             || lowered.contains("unsupported")
+    }
+
+    /// Replaces Google's raw overload copy with calm, app-voiced text.
+    private static func friendlyMessage(for rawMessage: String) -> String {
+        let lowered = rawMessage.lowercased()
+        if lowered.contains("high demand")
+            || lowered.contains("overload")
+            || lowered.contains("rate limit")
+            || lowered.contains("quota")
+            || lowered.contains("exhausted")
+            || lowered.contains("resource") {
+            return "The analyzer is busy right now. Give it a few seconds and try again."
+        }
+        if lowered.contains("couldn't be reached") {
+            return "The analyzer couldn't be reached. Check your connection and try again."
+        }
+        return rawMessage
+    }
+
+    /// A failure that is worth waiting for and retrying: server
+    /// overload, rate limiting, or a transport error.
+    private struct TransientFailure: Error {
+        var message: String
+        var retryAfter: TimeInterval?
     }
 
     // MARK: - Prompt
