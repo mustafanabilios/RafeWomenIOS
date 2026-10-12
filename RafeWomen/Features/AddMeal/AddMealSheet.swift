@@ -99,6 +99,10 @@ struct AddMealSheet: View {
                     case .camera:
                         CameraCaptureView(service: analysisService) { draft in
                             pushReview(draft)
+                        } onDescribe: {
+                            // "Describe it instead": back to the composer,
+                            // same as the barcode screen's escape hatch.
+                            path.removeLast()
                         }
                     case .scan:
                         ScanPhotoView(service: analysisService) { draft in
