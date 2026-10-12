@@ -184,7 +184,7 @@ class ApiKeyManager {
         }
         
         // Delete existing item first (if any)
-        delete(key: key)
+        _ = delete(key: key)
         
         // Create query for saving
         let query: [String: Any] = [

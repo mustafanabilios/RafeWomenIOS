@@ -4,11 +4,11 @@
 //
 //  The Add Meal action, redesigned as a single composer: type a meal
 //  naturally, pick the slot, tap quick suggestions or recents, then
-//  analyze. Camera, scan and saved meals ride the same NavigationStack
-//  routes and permission gating as before, and every input still lands
-//  on the shared review screen before anything is saved. Every draft is
-//  stamped with the entry date Home passed in, so a meal opened from a
-//  past day is logged for that day.
+//  analyze. Camera, barcode scanning, photo scan and saved meals ride
+//  the same NavigationStack routes and permission gating as before, and
+//  every input still lands on the shared review screen before anything
+//  is saved. Every draft is stamped with the entry date Home passed in,
+//  so a meal opened from a past day is logged for that day.
 //
 
 import SwiftUI
@@ -21,6 +21,7 @@ struct AddMealSheet: View {
         case scan
         case savedMeals
         case manualEntry
+        case barcodeScanner
         case review(MealDraft)
     }
 
@@ -109,8 +110,25 @@ struct AddMealSheet: View {
                         }
                     case .manualEntry:
                         ManualEntryView(mealType: $selectedMealType) { draft in
-                            pushReview(draft)
+                            path.append(.review(draft))
                         }
+                    case .barcodeScanner:
+                        BarcodeScannerScreen(
+                            mealType: selectedMealType,
+                            onDraft: { draft in
+                                pushReview(draft)
+                            },
+                            onDescribe: { prefill in
+                                // "Describe it instead": the existing
+                                // natural-language flow, prefilled with
+                                // the brand + name from the barcode.
+                                path.removeLast()
+                                mealText = prefill
+                            },
+                            onManualEntry: {
+                                path.append(.manualEntry)
+                            }
+                        )
                     case .review(let draft):
                         MealReviewView(initialDraft: draft) {
                             dismiss()
@@ -119,7 +137,6 @@ struct AddMealSheet: View {
                 }
         }
         .background(Theme.background.ignoresSafeArea())
-        .presentationBackground(Theme.background)
         .alert(alertTitle, isPresented: Binding(
             get: { deniedPermission != nil },
             set: { isPresented in if !isPresented { deniedPermission = nil } }
@@ -135,6 +152,7 @@ struct AddMealSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .presentationBackground(Theme.background)
     }
 
     // MARK: - Composer
@@ -153,7 +171,7 @@ struct AddMealSheet: View {
                     focus: $isInputFocused,
                     isRecentsOpen: $isRecentsOpen,
                     onCamera: { openCamera() },
-                    onBarcode: { openPhotoLibrary() },
+                    onBarcode: { openBarcode() },
                     onSavedMeals: { path.append(.savedMeals) }
                 )
 
@@ -248,7 +266,7 @@ struct AddMealSheet: View {
         }
     }
 
-    // MARK: - Permission-gated entry points (unchanged)
+    // MARK: - Permission-gated entry points
 
     private func openCamera() {
         Task {
@@ -270,6 +288,20 @@ struct AddMealSheet: View {
         }
     }
 
+    /// The barcode entry point opens the real scanner now: the layered
+    /// lookup pipeline (cache → Open Food Facts → USDA hedge) behind the
+    /// scanning experience. Camera permission is requested at this point
+    /// of use, exactly like Camera.
+    private func openBarcode() {
+        Task {
+            if await PermissionService.requestCameraAccess() {
+                path.append(.barcodeScanner)
+            } else {
+                deniedPermission = .camera
+            }
+        }
+    }
+
     private enum DeniedPermission {
         case camera
         case photoLibrary
@@ -282,7 +314,7 @@ struct AddMealSheet: View {
     private var alertMessage: String {
         switch deniedPermission {
         case .camera:
-            return "Rafe uses the camera only to estimate a meal you choose to photograph. You can allow it in Settings."
+            return "Rafe uses the camera only to estimate a meal you choose to photograph, or to read a barcode you point it at. You can allow it in Settings."
         case .photoLibrary:
             return "Rafe reads a photo only when you pick one to estimate a meal. You can allow it in Settings."
         case nil:

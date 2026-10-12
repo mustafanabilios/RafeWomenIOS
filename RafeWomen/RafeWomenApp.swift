@@ -23,9 +23,11 @@ struct RafeWomenApp: App {
             ?? (try! ModelContainerFactory.makeInMemory())
         #if DEBUG
         // No standalone test bundle in this environment, so the
-        // calculator and add-meal suites assert on every debug launch.
+        // calculator, add-meal and barcode suites run on every debug
+        // launch. They report; they never crash the app.
         _ = NutritionCalculatorTests.runAll()
         _ = AddMealModelTests.runAll()
+        _ = BarcodeServiceTests.runAll()
         #endif
     }
 

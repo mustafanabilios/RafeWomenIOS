@@ -41,8 +41,9 @@ enum Theme {
     // MARK: - Brand and actions
 
     /// Brand accent — selected tab icon and text, ring, links, check
-    /// icons, focus borders.
-    static let accent = catalog("Accent")
+    /// icons, focus borders. Loads the canonical AccentColor asset (the
+    /// duplicate Theme/Accent colorset was removed).
+    static let accent = catalog("AccentColor")
 
     /// Solid main button fill — Moss / Mint Glow.
     static let primaryFill = catalog("PrimaryFill")
