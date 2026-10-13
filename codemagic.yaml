@@ -1,59 +1,64 @@
 workflows:
-  ios-xcode-workflow:
-    name: Build Native iOS App with Xcode
+  ios-build:
+    name: Final iOS Build
     instance_type: mac_mini_m2
-    max_build_duration: 60
     
     environment:
       xcode: latest
       
     scripts:
-      - name: Install Dependencies (CocoaPods)
+      # 1. تثبيت المكتبات إذا وجدت
+      - name: Install Pods
         script: |
-          if [ -f "Podfile" ]; then
-            echo "Installing CocoaPods..."
-            bundle exec pod install || pod install --repo-update
-          else
-            echo "No Podfile found, skipping..."
+          if [ -f "Podfile.lock" ] || [ -f "Podfile" ]; then
+            pod install --repo-update
           fi
-          
-      - name: Create Export Options Plist
-        script: |
-          printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n    <key>method</key>\n    <string>app-store-connect</string>\n    <key>teamID</key>\n    <string>6725Y7P8X6</string>\n    <key>uploadSymbols</key>\n    <true/>\n    <key>compileBitcode</key>\n    <false/>\n</dict>\n</plist>' > /Users/builder/export_options.plist
 
-      - name: Archive and Export IPA
+      # 2. بناء التطبيق مباشرة مع الاعتماد على الحساب المرتبط
+      - name: Archive App
         script: |
-          set -e
-          
-          SCHEME_NAME="RafeWomen" 
-          
-          # تنظيف البناء القديم
-          xcodebuild clean -project "${SCHEME_NAME}.xcodeproj" -scheme "${SCHEME_NAME}" -configuration Release
-          
-          # إنشاء الأرشيف مع تفعيل التوقيع التلقائي الكامل
-          ARCHIVE_PATH="/Users/builder/Library/Developer/Xcode/DerivedData/${SCHEME_NAME}-archive.xcarchive"
-          
+          # نستخدم الأمر الرسمي بدون تعقيدات
+          # -allowProvisioningUpdates يسمح بإنشاء البروفايل الناقص تلقائياُ
           xcodebuild archive \
-            -project "${SCHEME_NAME}.xcodeproj" \
-            -scheme "${SCHEME_NAME}" \
+            -project RafeWomen.xcodeproj \
+            -scheme RafeWomen \
             -configuration Release \
-            -archivePath "${ARCHIVE_PATH}" \
-            CODE_SIGN_STYLE=Automatic \
+            -archivePath $PWD/build/RafeWomen.xcarchive \
             DEVELOPMENT_TEAM=6725Y7P8X6 \
-            -allowProvisioningUpdates   # ← ⭐⭐⭐ هذا هو المفتاح المفقود ⭐⭐⭐
+            CODE_SIGN_STYLE=Automatic \
+            -allowProvisioningUpdates
             
-          # تصدير ملف IPA
-          OUTPUT_DIR="${CM_BUILD_DIR}/build/ios/ipa"
-          mkdir -p ${OUTPUT_DIR}
+      # 3. تصدير ملف IPA جاهز للنشر
+      - name: Export IPA
+        script: |
+          mkdir -p build/ipa
+          
+          # إنشاء ملف إعدادات التصدير داخل السكربت نفسه لضمان الصحة
+          cat > export_options.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>method</key>
+              <string>app-store-connect</string>
+              <key>teamID</key>
+              <string>6725Y7P8X6</string>
+              <key>uploadSymbols</key>
+              <true/>
+              <key>compileBitcode</key>
+              <false/>
+          </dict>
+          </plist>
+          EOF
           
           xcodebuild -exportArchive \
-            -archivePath "${ARCHIVE_PATH}" \
-            -exportOptionsPlist "/Users/builder/export_options.plist" \
-            -exportPath "${OUTPUT_DIR}" \
-            -allowProvisioningUpdates   # ← أضفته هنا أيضاً للتأكد
-            
+            -archivePath $PWD/build/RafeWomen.xcarchive \
+            -exportOptionsPlist export_options.plist \
+            -exportPath $PWD/build/ipa \
+            -allowProvisioningUpdates
+
     artifacts:
-      - build/ios/ipa/*.ipa
+      - build/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
       
     publishing:
