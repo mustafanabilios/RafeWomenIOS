@@ -4,11 +4,12 @@
 //
 //  The permanent navigation shell: exactly three destinations (Home,
 //  Insights, You) plus one prominent Add Meal action presented as a
-//  sheet — an action, never a fourth tab. The tab bar is the system
-//  Liquid Glass capsule; the Add Meal button is a separate circular
-//  Liquid Glass control floating at the trailing edge, blended through
-//  a GlassEffectContainer. The Add Meal sheet logs into the day Home is
-//  currently showing (Today, Yesterday or 2 days ago).
+//  sheet — an action, never a fourth tab. The bottom controls are one
+//  unified Liquid Glass row: a glass capsule with the three tabs plus a
+//  separate circular Add Meal button, attached through a bottom safe
+//  area inset so scrolling content passes beneath the glass and the
+//  last card never gets buried. The Add Meal sheet logs into the day
+//  Home is currently showing (Today, Yesterday or 2 days ago).
 //
 
 import SwiftUI
@@ -41,21 +42,27 @@ struct MainShellView: View {
                 Label("Home", systemImage: "house")
             }
             .tag(Destination.home)
+            .toolbar(.hidden, for: .tabBar)
 
             InsightsView()
                 .tabItem {
                     Label("Insights", systemImage: "chart.bar")
                 }
                 .tag(Destination.insights)
+                .toolbar(.hidden, for: .tabBar)
 
             ProfileView()
                 .tabItem {
                     Label("You", systemImage: "person")
                 }
                 .tag(Destination.profile)
+                .toolbar(.hidden, for: .tabBar)
         }
-        .overlay(alignment: .bottomTrailing) {
-            addMealButton
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            LiquidGlassBar(selection: rafeTabBinding) {
+                isAddMealPresented = true
+            }
+            .padding(.bottom, 6)
         }
         .sheet(isPresented: $isAddMealPresented) {
             // The sheet opens preselected to the current-time meal using
@@ -77,29 +84,25 @@ struct MainShellView: View {
         homeDayOffset == 0 ? nil : HomePresenter.date(forDayOffset: homeDayOffset)
     }
 
-    /// The floating Add Meal action: untinted system Liquid Glass with
-    /// an accent plus, floating beside the tab pill on every tab.
-    private var addMealButton: some View {
-        GlassEffectContainer(spacing: 0) {
-            Button {
-                isAddMealPresented = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 68, height: 68)
+    /// Maps the shell's existing destination state onto the glass bar's
+    /// tab type — the TabView tags and Home's profile shortcut stay
+    /// untouched.
+    private var rafeTabBinding: Binding<RafeTab> {
+        Binding(
+            get: {
+                switch selection {
+                case .home: return .home
+                case .insights: return .insights
+                case .profile: return .you
+                }
+            },
+            set: { newValue in
+                switch newValue {
+                case .home: selection = .home
+                case .insights: selection = .insights
+                case .you: selection = .profile
+                }
             }
-            .glassEffect(addButtonGlass)
-            .accessibilityLabel(Text("Add a meal"))
-        }
-        .padding(.trailing, Theme.screenPadding)
-        .padding(.bottom, 6)
-    }
-
-    private var addButtonGlass: Glass {
-        if let tint = Theme.addButtonGlassTint {
-            return .regular.tint(tint).interactive()
-        }
-        return .regular.interactive()
+        )
     }
 }
