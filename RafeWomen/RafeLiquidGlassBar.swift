@@ -11,20 +11,6 @@ enum RafeTab: String, CaseIterable {
     }
 }
 
-extension Color {
-    init(hex: UInt) {
-        self.init(.sRGB,
-                  red:   Double((hex >> 16) & 0xFF) / 255,
-                  green: Double((hex >> 8)  & 0xFF) / 255,
-                  blue:  Double( hex        & 0xFF) / 255,
-                  opacity: 1)
-    }
-    static let rafeInk      = Color(hex: 0x1E5C4F)
-    static let rafePink     = Color(hex: 0xE48CA0)
-    static let rafePinkSoft = Color(hex: 0xE48CA0).opacity(0.42)
-    static let rafeBG       = Color(hex: 0xEFECE6)
-}
-
 extension View {
     @ViewBuilder func rafeGlassCapsule() -> some View {
         if #available(iOS 26.0, *) {
@@ -92,12 +78,12 @@ struct LiquidGlassBar: View {
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(width: 20, height: 20)
-                            .background(Circle().fill(Color.rafePink))
-                            .overlay(Circle().stroke(Color.rafeBG, lineWidth: 2))
+                            .background(Circle().fill(Color.rafeAccent))
+                            .overlay(Circle().stroke(Color.rafeLinen, lineWidth: 2))
                             .offset(x: 4, y: -4)
                     }
             }
-            .rafeGlassCircle(tint: Color.rafeInk)
+            .rafeGlassCircle(tint: Color.rafeStroke)
         }
         .padding(.horizontal, 20)
     }
