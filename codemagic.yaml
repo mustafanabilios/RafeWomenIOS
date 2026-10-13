@@ -25,7 +25,7 @@ workflows:
               <key>method</key>
               <string>app-store-connect</string>
               <key>teamID</key>
-              <string>YOUR_TEAM_ID_HERE</string> <!-- ← ضع Team ID هنا -->
+              <string>YOUR_TEAM_ID_HERE</string> <!-- 6725Y7P8X6 -->
               <key>uploadSymbols</key>
               <true/>
               <key>compileBitcode</key>
