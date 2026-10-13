@@ -38,10 +38,17 @@ struct RootView: View {
                 ProgressView()
                     .tint(Theme.accent)
             case .onboarding:
-                OnboardingFlow {
-                    phase = .main
+                if FeatureFlags.onboardingV2 {
+                    OnboardingV2Container {
+                        phase = .main
+                    }
+                    .transition(.opacity)
+                } else {
+                    OnboardingFlow {
+                        phase = .main
+                    }
+                    .transition(.opacity)
                 }
-                .transition(.opacity)
             case .main:
                 MainShellView()
                     .transition(.opacity)
