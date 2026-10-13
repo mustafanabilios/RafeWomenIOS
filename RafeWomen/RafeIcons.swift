@@ -78,27 +78,33 @@ struct PersonShoulders: Shape {
 struct RafeTabIcon: View {
     let tab: RafeTab
     let active: Bool
-    private var ink: Color { .rafeInk.opacity(active ? 1 : 0.62) }
+    @State private var drawn = false
+    private var ink: Color { Color.rafeStroke.opacity(active ? 1 : 0.62) }
+    private var accent: Color { Color.rafeAccent }
     private var style: StrokeStyle { .init(lineWidth: 1.8, lineCap: .round, lineJoin: .round) }
 
     var body: some View {
         ZStack {
             switch tab {
             case .home:
-                HomeDoor().fill(active ? Color.rafePink : .clear)
-                HomeOutline().stroke(ink, style: style)
-                HomeDoor().stroke(ink, style: style)
+                HomeDoor().fill(accent.opacity(drawn && active ? 1 : 0))
+                HomeOutline().trim(from: 0, to: drawn ? 1 : 0).stroke(ink, style: style)
+                HomeDoor().trim(from: 0, to: drawn ? 1 : 0).stroke(ink, style: style)
             case .insights:
-                RafeWave().stroke(ink, style: style)
-                WaveDot().fill(active ? Color.rafePink : ink)
+                RafeWave().trim(from: 0, to: drawn ? 1 : 0).stroke(ink, style: style)
+                WaveDot().fill(active ? accent : ink)
+                    .opacity(drawn ? 1 : 0)
+                    .scaleEffect(drawn ? 1 : 0.4)
             case .you:
-                PersonHead().fill(active ? Color.rafePink : .clear)
-                PersonHead().stroke(ink, style: style)
-                PersonShoulders().stroke(ink, style: style)
+                PersonHead().fill(accent.opacity(drawn && active ? 1 : 0))
+                PersonHead().trim(from: 0, to: drawn ? 1 : 0).stroke(ink, style: style)
+                PersonShoulders().trim(from: 0, to: drawn ? 1 : 0).stroke(ink, style: style)
             }
         }
         .frame(width: 22, height: 22)
         .scaleEffect(active ? 1.06 : 1.0)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: active)
+        .animation(.easeOut(duration: 0.45).delay(0.35), value: drawn)
+        .onAppear { withAnimation(.easeOut(duration: 0.9)) { drawn = true } }
     }
 }
