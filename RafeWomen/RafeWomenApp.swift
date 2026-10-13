@@ -28,6 +28,12 @@ struct RafeWomenApp: App {
         _ = NutritionCalculatorTests.runAll()
         _ = AddMealModelTests.runAll()
         _ = BarcodeServiceTests.runAll()
+        // Live analyzer self-test: one real text analysis and one real
+        // image analysis against the configured Gemini key. Reports to
+        // the console and stores the outcome for review.
+        Task.detached(priority: .utility) {
+            await GeminiDiagnostics.run()
+        }
         #endif
     }
 

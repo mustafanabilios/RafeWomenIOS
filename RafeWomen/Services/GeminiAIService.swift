@@ -41,14 +41,6 @@ struct GeminiAIService: AIService {
     /// The analyzer's honest busy-hour flag for waiting UI.
     var isBusyHour: Bool { Self.isBusyHourActive }
 
-    /// Attempts per model before moving on to the next one. Each retry
-    /// waits with jittered backoff, so a busy-model window of a few
-    /// seconds is usually absorbed without the user seeing a banner.
-    private static let attemptsPerModel = 2
-
-    /// Base backoff delays per attempt index, with ±0.4 s jitter added.
-    private static let backoffDelays: [TimeInterval] = [0.8, 2.0]
-
     private let session: URLSession
 
     init(timeout: TimeInterval = 30) {
@@ -165,11 +157,20 @@ struct GeminiAIService: AIService {
                 // again wastes the whole budget for nothing.
                 activeModels.subtract(race.quotaDeadModels)
                 // A blocked or invalid input is nobody's overload — fail now.
-                if let permanent = race.failures.first(where: Self.isPermanentInputIssue) {
+                if let permanent = race.failures.first(where: Self.isImmediateFailure) {
                     throw permanent
                 }
                 lastTransient = race.failures.compactMap { $0 as? TransientFailure }.first
                 lastError = race.failures.first
+                // A stale hard-coded pool (models retired since release)
+                // can degrade or empty the race. Ask the API which models
+                // exist right now and race those instead of giving up.
+                let poolIsDegrading = !race.unavailableModels.isEmpty || !race.quotaDeadModels.isEmpty
+                if activeModels.isEmpty || (poolIsDegrading && Self.cachedModels == nil) {
+                    if let discovered = await Self.discoverModels(apiKey: apiKey), !discovered.isEmpty {
+                        activeModels = Set(discovered)
+                    }
+                }
                 if activeModels.isEmpty {
                     throw AnalysisError.requestFailed(
                         race.quotaDeadModels.isEmpty
@@ -296,7 +297,7 @@ struct GeminiAIService: AIService {
     ) async throws -> MealAnalysisResult {
         do {
             return try await sendOnce(model: model, apiKey: apiKey, body: body)
-        } catch let unsupported as ThinkingNotSupported {
+        } catch is ThinkingNotSupported {
             // A model version that predates thinkingConfig would reject
             // the field instead of answering — retry the exact same
             // request without it rather than dropping the model.
@@ -330,8 +331,13 @@ struct GeminiAIService: AIService {
         // answer and paying for a full retry.
         request.timeoutInterval = Self.isBusyHourActive ? 60 : 30
 
+        let startedAt = Date()
         let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse {
+            #if DEBUG
+            let ms = Int(Date().timeIntervalSince(startedAt) * 1000)
+            print("[GeminiAI] \(model) → HTTP \(http.statusCode) in \(ms) ms")
+            #endif
             if (200...299).contains(http.statusCode) {
                 return try Self.result(from: data)
             }
@@ -393,11 +399,94 @@ struct GeminiAIService: AIService {
         return rawMessage
     }
 
-    /// A failure that is worth waiting for and retrying: server
-    /// overload, rate limiting, or a transport error.
-    private struct TransientFailure: Error {
-        var message: String
-        var retryAfter: TimeInterval?
+    /// True when the key itself was rejected (HTTP 400/403 "API key not
+    /// valid" / API_KEY_INVALID). No amount of racing helps: report it
+    /// honestly and immediately instead of burning the budget and
+    /// mislabeling it as "busy".
+    private static func isInvalidKeyError(_ error: Error) -> Bool {
+        guard case let AnalysisError.requestFailed(message) = error else { return false }
+        let lowered = message.lowercased()
+        return lowered.contains("api key not valid")
+            || lowered.contains("api_key_invalid")
+            || lowered.contains("api key expired")
+            || lowered.contains("api key was revoked")
+            || lowered.contains("api key not authorized")
+    }
+
+    private static func isImmediateFailure(_ error: Error) -> Bool {
+        isPermanentInputIssue(error) || isInvalidKeyError(error)
+    }
+
+    // MARK: - Model discovery
+
+    private static let discoveryLock = NSLock()
+    private nonisolated(unsafe) static var cachedModels: [String]?
+    private nonisolated(unsafe) static var discoveryFailedThisSession = false
+
+    static var invalidKeyMessage =
+        "The analyzer's API key was rejected. Check that the key in the analyzer settings is correct and active."
+
+    /// Asks the live API which models exist right now. This both proves
+    /// the key works and replaces any stale hard-coded model IDs with
+    /// models the account can actually use (fast flash models that take
+    /// text and images). Cached for the session.
+    static func discoverModels(apiKey: String) async -> [String]? {
+        if let cached = cachedModels { return cached }
+        guard !discoveryFailedThisSession else { return nil }
+
+        var request = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")!)
+        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
+        request.timeoutInterval = 10
+
+        struct ModelList: Decodable {
+            struct Entry: Decodable {
+                var name: String
+                var supportedGenerationMethods: [String]?
+            }
+            var models: [Entry]?
+        }
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else { return nil }
+            if [400, 401, 403].contains(http.statusCode) {
+                print("[GeminiAI] Discovery rejected (\(http.statusCode)): key or request refused by the API.")
+                discoveryFailedThisSession = true
+                return nil
+            }
+            guard http.statusCode == 200 else {
+                discoveryFailedThisSession = true
+                return nil
+            }
+            let decoded = try JSONDecoder().decode(ModelList.self, from: data)
+            let entries: [ModelList.Entry] = decoded.models ?? []
+            let blocked = ["tts", "image", "audio", "thinking", "embedding", "live"]
+            let usable = entries
+                .filter { ($0.supportedGenerationMethods ?? []).contains("generateContent") }
+                .map { $0.name.replacingOccurrences(of: "models/", with: "") }
+                .filter { name in
+                    name.contains("flash")
+                        && !blocked.contains { name.lowercased().contains($0) }
+                }
+            // Deterministic order: the known-good fast models first.
+            let preferred = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"]
+            let ordered = preferred.filter { usable.contains($0) }
+                + usable.filter { !preferred.contains($0) }
+            guard !ordered.isEmpty else {
+                print("[GeminiAI] Discovery found no usable flash models.")
+                discoveryFailedThisSession = true
+                return nil
+            }
+            discoveryLock.withLock {
+                cachedModels = ordered
+            }
+            print("[GeminiAI] Live model pool: \(ordered.joined(separator: ", "))")
+            return ordered
+        } catch {
+            print("[GeminiAI] Discovery failed: \(error.localizedDescription)")
+            discoveryFailedThisSession = true
+            return nil
+        }
     }
 
     /// True when the model reported its free quota as exhausted (HTTP
@@ -423,6 +512,13 @@ struct GeminiAIService: AIService {
         var failures: [Error]
         var unavailableModels: Set<String>
         var quotaDeadModels: Set<String> = []
+    }
+
+    /// A failure that is worth waiting for and retrying: server
+    /// overload, rate limiting, or a transport error.
+    private struct TransientFailure: Error {
+        var message: String
+        var retryAfter: TimeInterval?
     }
 
     private static func isModelUnavailableError(_ error: Error) -> Bool {
