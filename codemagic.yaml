@@ -6,12 +6,10 @@ workflows:
     
     environment:
       xcode: latest
-      # لا نحتاج flutter هنا لأن المشروع ليس Flutter
       
     scripts:
       - name: Install Dependencies (CocoaPods)
         script: |
-          # إذا كان لديك Podfile نفعل pod install، وإلا نتخطى الخطوة
           if [ -f "Podfile" ]; then
             echo "Installing CocoaPods..."
             bundle exec pod install || pod install --repo-update
@@ -27,13 +25,12 @@ workflows:
         script: |
           set -e
           
-          # 1. تحديد اسم الـ Scheme تلقائياً (غالباً RafeWomen حسب صورتك)
           SCHEME_NAME="RafeWomen" 
           
-          # 2. تنظيف البناء القديم
+          # تنظيف البناء القديم
           xcodebuild clean -project "${SCHEME_NAME}.xcodeproj" -scheme "${SCHEME_NAME}" -configuration Release
           
-          # 3. إنشاء الأرشيف (Archive)
+          # إنشاء الأرشيف مع تفعيل التوقيع التلقائي الكامل
           ARCHIVE_PATH="/Users/builder/Library/Developer/Xcode/DerivedData/${SCHEME_NAME}-archive.xcarchive"
           
           xcodebuild archive \
@@ -42,16 +39,18 @@ workflows:
             -configuration Release \
             -archivePath "${ARCHIVE_PATH}" \
             CODE_SIGN_STYLE=Automatic \
-            DEVELOPMENT_TEAM=6725Y7P8X6
+            DEVELOPMENT_TEAM=6725Y7P8X6 \
+            -allowProvisioningUpdates   # ← ⭐⭐⭐ هذا هو المفتاح المفقود ⭐⭐⭐
             
-          # 4. تصدير ملف IPA باستخدام الشهادة التلقائية
+          # تصدير ملف IPA
           OUTPUT_DIR="${CM_BUILD_DIR}/build/ios/ipa"
           mkdir -p ${OUTPUT_DIR}
           
           xcodebuild -exportArchive \
             -archivePath "${ARCHIVE_PATH}" \
             -exportOptionsPlist "/Users/builder/export_options.plist" \
-            -exportPath "${OUTPUT_DIR}"
+            -exportPath "${OUTPUT_DIR}" \
+            -allowProvisioningUpdates   # ← أضفته هنا أيضاً للتأكد
             
     artifacts:
       - build/ios/ipa/*.ipa
