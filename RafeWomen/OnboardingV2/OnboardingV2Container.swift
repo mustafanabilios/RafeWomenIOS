@@ -73,13 +73,17 @@ struct OnboardingV2Container: View {
             RhythmV2View(onNext: { go(back: false) }, onBack: { go(back: true) })
                 .environmentObject(data)
         case .birth:
-            OnboardingPlaceholderView(step: step, phase: 4,
-                onNext: { go(back: false) }, onBack: { go(back: true) })
+            BirthV2View(onNext: { go(back: false) }, onBack: { go(back: true) },
+                        onJump: { go(to: $0) })
+                .environmentObject(data)
         case .paywall:
-            OnboardingPlaceholderView(step: step, phase: 4,
-                onNext: { onFinish() }, onBack: { go(back: true) },
-                laterTitle: "Maybe later", onLater: { onFinish() })
+            PaywallV2View(onBack: { go(back: true) }, onFinish: { onFinish() })
+                .environmentObject(data)
         }
+    }
+    private func go(to step: OnboardingStep) {
+        forward = step.rawValue > self.step.rawValue
+        withAnimation(.rafeSpring) { self.step = step }
     }
     private func go(back: Bool) {
         guard let next = back ? OnboardingStep(rawValue: step.rawValue - 1)
