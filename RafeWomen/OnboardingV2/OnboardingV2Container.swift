@@ -63,20 +63,22 @@ struct OnboardingV2Container: View {
         switch step {
         case .welcome:
             WelcomeV2View { go(back: false) }
-        case .paywall:
-            OnboardingPlaceholderView(step: step, phase: 4,
-                onNext: { onFinish() }, onBack: { go(back: true) },
-                laterTitle: "Maybe later", onLater: { onFinish() })
         case .season:
             SeasonV2View(onNext: { go(back: false) }, onBack: { go(back: true) })
                 .environmentObject(data)
         case .you:
             YouV2View(onNext: { go(back: false) }, onBack: { go(back: true) })
                 .environmentObject(data)
-        default:
-            OnboardingPlaceholderView(step: step,
-                phase: step == .season ? 2 : (step == .birth ? 4 : 3),
+        case .rhythm:
+            RhythmV2View(onNext: { go(back: false) }, onBack: { go(back: true) })
+                .environmentObject(data)
+        case .birth:
+            OnboardingPlaceholderView(step: step, phase: 4,
                 onNext: { go(back: false) }, onBack: { go(back: true) })
+        case .paywall:
+            OnboardingPlaceholderView(step: step, phase: 4,
+                onNext: { onFinish() }, onBack: { go(back: true) },
+                laterTitle: "Maybe later", onLater: { onFinish() })
         }
     }
     private func go(back: Bool) {

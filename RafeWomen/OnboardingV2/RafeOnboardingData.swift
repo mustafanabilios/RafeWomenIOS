@@ -35,20 +35,10 @@ final class RafeOnboardingData: ObservableObject {
     @Published var activity: Int = 0
     @Published var goal: Int? = nil
 
-    /// Live educational energy-target estimate (kcal/day) for the pill.
-    /// Conservative Mifflin–St Jeor for women × activity factor, with a
-    /// small stage adjustment. Educational only — never medical advice.
-    var target: Int {
-        let bmr = 10 * weight + 6.25 * height - 5 * age - 161
-        let factor = [1.2, 1.375, 1.55, 1.725][min(max(activity, 0), 3)]
-        let stageAdjust: Double
-        switch stage {
-        case .pregnant: stageAdjust = 250
-        case .breast:   stageAdjust = 400
-        default:        stageAdjust = 0
-        }
-        return max(1200, Int((bmr * factor + stageAdjust).rounded()))
-    }
+    // Live estimate math (kcal/day). Educational only — never medical advice.
+    var bmr: Double { 10 * weight + 6.25 * height - 5 * age - 161 }
+    var multiplier: Double { [1.2, 1.375, 1.55, 1.725][min(max(activity, 0), 3)] }
+    var target: Int { Int((bmr * multiplier + Double(goal ?? 0)).rounded()) }
 
     var estimatedCycleDay: Int? {
         guard let s = cycleStart,
