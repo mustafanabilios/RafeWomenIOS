@@ -7,13 +7,13 @@ workflows:
       app_store_connect: codemagic
     environment:
       xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.mustafanabil.rafe
       vars:
         XCODE_PROJECT: "RafeWomen.xcodeproj"
         XCODE_SCHEME: "RafeWomen"
         APP_STORE_APPLE_ID: 6821346711
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.mustafanabil.rafe
     scripts:
       - name: Set up code signing
         script: |
