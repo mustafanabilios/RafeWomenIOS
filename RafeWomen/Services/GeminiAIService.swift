@@ -13,7 +13,9 @@
 //  "overloaded") very often at peak times. Instead of surfacing that
 //  instantly, the service retries each model with jittered backoff,
 //  honors Retry-After, and walks across the whole model list before
-//  reporting a failure to the user.
+//  reporting a failure to the user. Requests run with thinking
+//  disabled and bounded output so answers arrive in a few seconds —
+//  matching the raw latency the same models show elsewhere.
 //
 
 import Foundation
@@ -67,15 +69,14 @@ struct GeminiAIService: AIService {
     }
 
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
-        // Busy hours are also slow hours: a smaller image means fewer
-        // vision tokens to process, so generation finishes sooner even
-        // on a contended server. Never downscales in normal conditions.
-        let payload: Data
-        if Self.isBusyHourActive, let lighter = Self.downscaled(imageData, maxDimension: 900) {
-            payload = lighter
-        } else {
-            payload = imageData
-        }
+        // Nutrition estimation never needs a full-resolution phone photo:
+        // re-encoding to a bounded size cuts upload and vision-processing
+        // time dramatically (busy hours use an even lighter payload).
+        let payload = Self.downscaled(
+            imageData,
+            maxDimension: Self.isBusyHourActive ? 900 : 1280,
+            quality: Self.isBusyHourActive ? 0.65 : 0.75
+        ) ?? imageData
         return try await perform(
             prompt: Self.basePrompt,
             imageData: payload,
@@ -108,8 +109,16 @@ struct GeminiAIService: AIService {
             "contents": [["parts": parts]],
             "generationConfig": [
                 "temperature": 0.2,
+                // Bound the answer size: the JSON payload is small, and a
+                // hard cap stops a rambling tail from stretching latency.
+                "maxOutputTokens": 1024,
                 "responseMimeType": "application/json",
-                "responseSchema": Self.responseSchema
+                "responseSchema": Self.responseSchema,
+                // The flash models run an internal reasoning pass by
+                // default, which can add a long silent delay before any
+                // text arrives. Meal estimation needs no reasoning —
+                // turning it off restores single-digit-second answers.
+                "thinkingConfig": ["thinkingBudget": 0]
             ]
         ]
 
@@ -285,6 +294,25 @@ struct GeminiAIService: AIService {
         apiKey: String,
         body: [String: Any]
     ) async throws -> MealAnalysisResult {
+        do {
+            return try await sendOnce(model: model, apiKey: apiKey, body: body)
+        } catch let unsupported as ThinkingNotSupported {
+            // A model version that predates thinkingConfig would reject
+            // the field instead of answering — retry the exact same
+            // request without it rather than dropping the model.
+            var config = (body["generationConfig"] as? [String: Any]) ?? [:]
+            config.removeValue(forKey: "thinkingConfig")
+            var fallback = body
+            fallback["generationConfig"] = config
+            return try await sendOnce(model: model, apiKey: apiKey, body: fallback)
+        }
+    }
+
+    private func sendOnce(
+        model: String,
+        apiKey: String,
+        body: [String: Any]
+    ) async throws -> MealAnalysisResult {
         let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")
         guard let url else {
             throw AnalysisError.requestFailed("Could not build the request.")
@@ -307,6 +335,13 @@ struct GeminiAIService: AIService {
             if (200...299).contains(http.statusCode) {
                 return try Self.result(from: data)
             }
+            // Some model versions reject thinkingConfig outright. Distinguish
+            // that from every other 400 so the caller can retry cleanly.
+            if http.statusCode == 400,
+               let message = Self.serverMessage(in: data),
+               message.lowercased().contains("thinking") {
+                throw ThinkingNotSupported()
+            }
             let message = Self.serverMessage(in: data)
                 ?? "The analyzer is unavailable right now (\(http.statusCode))."
             if [400, 401, 403, 404].contains(http.statusCode) {
@@ -324,6 +359,10 @@ struct GeminiAIService: AIService {
 
         return try Self.result(from: data)
     }
+
+    /// Raised when a model version does not accept thinkingConfig; the
+    /// caller retries the same request without the field.
+    private struct ThinkingNotSupported: Error {}
 
     /// True when the API's error indicates the requested model itself is
     /// gone or unknown — worth retrying with a different model — rather
@@ -573,10 +612,11 @@ struct GeminiAIService: AIService {
 
     // MARK: - Helpers
 
-    /// Re-encodes an image so its longest side is at most maxDimension,
-    /// used only during busy hours to cut processing time. Returns nil
-    /// when the image cannot be decoded or is already small.
-    private static func downscaled(_ data: Data, maxDimension: CGFloat) -> Data? {
+    /// Re-encodes an image so its longest side is at most maxDimension.
+    /// Used for every photo analysis to keep upload and vision
+    /// processing fast. Returns nil when the image cannot be decoded or
+    /// is already small enough.
+    private static func downscaled(_ data: Data, maxDimension: CGFloat, quality: CGFloat) -> Data? {
         guard let image = UIImage(data: data) else { return nil }
         let longest = max(image.size.width, image.size.height) * image.scale
         guard longest > maxDimension else { return nil }
@@ -589,7 +629,7 @@ struct GeminiAIService: AIService {
         let resized = renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: targetSize))
         }
-        return resized.jpegData(compressionQuality: 0.65)
+        return resized.jpegData(compressionQuality: quality)
     }
 
     private static func sniffedMimeType(for data: Data) -> String {
