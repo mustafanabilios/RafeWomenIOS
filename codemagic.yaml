@@ -3,19 +3,49 @@ workflows:
     name: iOS Workflow
     instance_type: mac_mini_m2
     max_build_duration: 60
+    
     environment:
       flutter: stable
       xcode: latest
       cocoapods: default
+      
     scripts:
       - name: Install dependencies
         script: |
           flutter pub get
           cd ios && pod install || true
-      - name: Build iOS App
+          
+      - name: Generate export options plist automatically
         script: |
-          flutter build ipa --release \
-            --export-options-plist=/Users/builder/export_options.plist
+          cat > /Users/builder/export_options.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>method</key>
+              <string>app-store-connect</string>
+              <key>teamID</key>
+              <string>YOUR_TEAM_ID_HERE</string> <!-- ← ضع Team ID هنا -->
+              <key>uploadSymbols</key>
+              <true/>
+              <key>compileBitcode</key>
+              <false/>
+          </dict>
+          </plist>
+          EOF
+          
+      - name: Build Signed IPA
+        script: |
+          flutter build ipa --release --export-options-plist=/Users/builder/export_options.plist
+          
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
+      
+    publishing:
+      email:
+        recipients:
+          - mustafabilalinvesting@gmail.com
+        notify:
+          success: true
+          failure: true
