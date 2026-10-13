@@ -70,6 +70,9 @@ struct OnboardingV2Container: View {
         case .season:
             SeasonV2View(onNext: { go(back: false) }, onBack: { go(back: true) })
                 .environmentObject(data)
+        case .you:
+            YouV2View(onNext: { go(back: false) }, onBack: { go(back: true) })
+                .environmentObject(data)
         default:
             OnboardingPlaceholderView(step: step,
                 phase: step == .season ? 2 : (step == .birth ? 4 : 3),
