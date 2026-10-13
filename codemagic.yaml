@@ -6,10 +6,10 @@ workflows:
     environment:
       xcode: latest
       
-    integrations:
-      # ⬇️ هنا وضعنا الاسم الدقيق الذي ظهر لك في الصورة ⬇️
-      apple_developer_portal: Codemagic 
-      
+      # ⬇️ هذا هو المكان الصحيح لتحديد التكامل ⬇️
+      groups:
+        - apple_developer_portal_Codemagic
+        
     scripts:
       - name: Install Dependencies
         script: |
