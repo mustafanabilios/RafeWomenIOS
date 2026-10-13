@@ -45,6 +45,8 @@ struct AddMealSheet: View {
     @State private var isAnalyzing = false
     @State private var errorText: String?
     @State private var chipPulse = 0
+    /// When the current analysis started — drives the fill-up button.
+    @State private var analysisStartedAt: Date?
     /// Forces a re-render on the light busy-hour poll so the waiting
     /// notice appears and disappears with the analyzer's real signals.
     @State private var busyPoll = 0
@@ -260,6 +262,7 @@ struct AddMealSheet: View {
             BottomActions(
                 canAnalyze: canAnalyze,
                 isAnalyzing: isAnalyzing,
+                analysisStartedAt: analysisStartedAt,
                 reduceTransparency: reduceTransparency,
                 reduceMotion: reduceMotion,
                 onAnalyze: { analyze() },
@@ -284,6 +287,7 @@ struct AddMealSheet: View {
         guard canAnalyze, !isAnalyzing else { return }
         isAnalyzing = true
         errorText = nil
+        analysisStartedAt = Date()
         let text = mealText
         let slot = selectedMealType
         Task {
@@ -292,12 +296,14 @@ struct AddMealSheet: View {
                 var draft = MealDraft(analysis: result, source: .text)
                 draft.mealType = slot
                 isAnalyzing = false
+                analysisStartedAt = nil
                 pushReview(draft)
             } catch {
                 withAnimation(.easeInOut(duration: 0.25)) {
                     errorText = error.localizedDescription
                 }
                 isAnalyzing = false
+                analysisStartedAt = nil
             }
         }
     }
@@ -733,6 +739,7 @@ private struct RecentRow: View {
 struct BottomActions: View {
     var canAnalyze: Bool
     var isAnalyzing: Bool
+    var analysisStartedAt: Date? = nil
     var reduceTransparency: Bool
     var reduceMotion: Bool
     var onAnalyze: () -> Void
@@ -750,30 +757,15 @@ struct BottomActions: View {
         }
     }
 
-    private var fillColor: Color {
-        Theme.primaryFill
-    }
-
     private var labelColor: Color {
         canAnalyze || isAnalyzing ? Theme.onPrimary : Theme.textSecondary
     }
 
-    @ViewBuilder
+    /// Idle-state label: sparkles + "Analyze meal" on solid primaryFill.
     private var analyzeLabel: some View {
         HStack(spacing: 8) {
-            if isAnalyzing {
-                if reduceMotion {
-                    Image(systemName: "sparkles")
-                } else {
-                    ProgressView()
-                        .tint(Theme.onPrimary)
-                        .frame(width: 18, height: 18)
-                }
-                Text("Analyzing…")
-            } else {
-                Image(systemName: "sparkles")
-                Text("Analyze meal")
-            }
+            Image(systemName: "sparkles")
+            Text("Analyze meal")
         }
         .font(.title3.weight(.bold))
         .foregroundStyle(labelColor)
@@ -784,18 +776,29 @@ struct BottomActions: View {
         .contentShape(Capsule())
     }
 
-    /// Main action: a solid, opaque primaryFill capsule when active;
-    /// untinted translucent glass with a textSecondary label when the
-    /// text is empty. Never glass with a tint.
+    /// While analyzing, the button fills like a slider and completes
+    /// when the result arrives; otherwise it is the solid primaryFill
+    /// capsule when active, or untinted glass when the text is empty.
+    /// Never glass with a tint.
     @ViewBuilder
     private var analyzeButton: some View {
         if canAnalyze || isAnalyzing {
-            Button(action: onAnalyze) {
-                analyzeLabel
+            if isAnalyzing {
+                FillingAnalysisButton(
+                    title: "Analyze meal",
+                    analyzingTitle: "Analyzing…",
+                    isAnalyzing: true,
+                    startedAt: analysisStartedAt,
+                    budget: 75,
+                    action: onAnalyze
+                )
+            } else {
+                Button(action: onAnalyze) {
+                    analyzeLabel
+                }
+                .background(Capsule().fill(Theme.primaryFill))
+                .accessibilityLabel(Text("Analyze meal"))
             }
-            .background(Capsule().fill(fillColor))
-            .disabled(isAnalyzing)
-            .accessibilityLabel(Text(isAnalyzing ? "Analyzing" : "Analyze meal"))
         } else {
             Button(action: onAnalyze) {
                 analyzeLabel
@@ -937,6 +940,7 @@ struct BottomActions: View {
     BottomActions(
         canAnalyze: true,
         isAnalyzing: true,
+        analysisStartedAt: .now.addingTimeInterval(-5),
         reduceTransparency: false,
         reduceMotion: false,
         onAnalyze: {},

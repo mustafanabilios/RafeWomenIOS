@@ -121,11 +121,17 @@ struct GeminiAIService: AIService {
         // waits between them, so a peak-time overload window can pass.
         let busy = Self.isBusyHour()
         let waits = busy ? Self.busyRoundWaits : Self.roundWaits
+        let startedAt = Date()
 
-        var activeModels = Self.models
+        var activeModels = Set(Self.models)
 
         for round in 0...waits.count {
             guard !activeModels.isEmpty else { break }
+            // Hard budget: the user never waits beyond ~75 s. When the
+            // budget is gone, we stop racing and report honestly.
+            if round > 0, Date().timeIntervalSince(startedAt) > Self.analysisBudget {
+                break
+            }
             do {
                 // Race every active model concurrently: the first
                 // successful estimate wins, the losers are cancelled.
@@ -133,7 +139,7 @@ struct GeminiAIService: AIService {
                 // this picks the fastest free model instead of letting
                 // every attempt queue behind one overloaded endpoint.
                 let result = try await raceOnce(
-                    models: activeModels,
+                    models: Array(activeModels),
                     apiKey: apiKey,
                     body: body
                 )
@@ -144,18 +150,35 @@ struct GeminiAIService: AIService {
                 return result
             } catch let race as RaceFailure {
                 // Models the API no longer knows are dropped from the pool.
-                activeModels.removeAll { race.unavailableModels.contains($0) }
+                activeModels.subtract(race.unavailableModels)
+                // Models whose free quota is exhausted (429 "quota
+                // exhausted") just 429 again instantly: racing them
+                // again wastes the whole budget for nothing.
+                activeModels.subtract(race.quotaDeadModels)
                 // A blocked or invalid input is nobody's overload — fail now.
                 if let permanent = race.failures.first(where: Self.isPermanentInputIssue) {
                     throw permanent
                 }
                 lastTransient = race.failures.compactMap { $0 as? TransientFailure }.first
                 lastError = race.failures.first
+                if activeModels.isEmpty {
+                    throw AnalysisError.requestFailed(
+                        race.quotaDeadModels.isEmpty
+                            ? "The analyzer couldn't be reached right now. Please try again in a little while."
+                            : Self.quotaExhaustedMessage
+                    )
+                }
                 if round < waits.count {
                     // This round hit a busy pool: mark it so the next
                     // request (even minutes later) races patiently too.
                     Self.recordBusySignal()
-                    try? await Task.sleep(for: .seconds(waits[round]))
+                    let remaining = Self.analysisBudget - Date().timeIntervalSince(startedAt)
+                    let wait = waits[round]
+                    if remaining > wait + 2 {
+                        try? await Task.sleep(for: .seconds(wait))
+                    } else {
+                        break // no time left for a meaningful next race
+                    }
                 }
             }
         }
@@ -192,6 +215,7 @@ struct GeminiAIService: AIService {
 
             var failures: [Error] = []
             var unavailable: Set<String> = []
+            var quotaDead: Set<String> = []
             while let outcome = try await group.next() {
                 switch outcome {
                 case .completed(_, let result):
@@ -202,12 +226,16 @@ struct GeminiAIService: AIService {
                     if Self.isModelUnavailableError(error) {
                         unavailable.insert(model)
                     }
+                    if Self.isQuotaError(error) {
+                        quotaDead.insert(model)
+                    }
                 }
             }
 
             throw RaceFailure(
                 failures: failures,
-                unavailableModels: unavailable
+                unavailableModels: unavailable,
+                quotaDeadModels: quotaDead
             )
         }
     }
@@ -217,6 +245,14 @@ struct GeminiAIService: AIService {
     /// window can pass before the next race starts.
     private static let roundWaits: [TimeInterval] = [1.0, 2.5]
     private static let busyRoundWaits: [TimeInterval] = [2.0, 4.0, 7.0]
+
+    /// Hard ceiling on one analysis in seconds. Races, retries and
+    /// waits all stop when the budget is gone — the user gets an
+    /// honest failure instead of an endless spinner.
+    private static let analysisBudget: TimeInterval = 75
+
+    private static let quotaExhaustedMessage =
+        "The analyzer's free limit is used up for now. Try again a little later — you can also add the meal manually for now."
 
     private static let stateLock = NSLock()
     private nonisolated(unsafe) static var lastBusySignal: Date?
@@ -264,7 +300,7 @@ struct GeminiAIService: AIService {
         // Busy-hour generations run slower under load: give each request
         // more headroom there instead of timing out a nearly-finished
         // answer and paying for a full retry.
-        request.timeoutInterval = Self.isBusyHourActive ? 75 : 30
+        request.timeoutInterval = Self.isBusyHourActive ? 60 : 30
 
         let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse {
@@ -325,6 +361,17 @@ struct GeminiAIService: AIService {
         var retryAfter: TimeInterval?
     }
 
+    /// True when the model reported its free quota as exhausted (HTTP
+    /// 429 "quota exceeded" / "resource exhausted"). Retrying it within
+    /// the analysis budget cannot succeed, so such models are skipped.
+    private static func isQuotaError(_ error: Error) -> Bool {
+        guard let failure = error as? TransientFailure else { return false }
+        let lowered = failure.message.lowercased()
+        return lowered.contains("exhausted")
+            || lowered.contains("quota")
+            || lowered.contains("exceeded your current quota")
+    }
+
     /// One branch of a model race, reported back to the group.
     private enum RaceTaskResult {
         case completed(String, MealAnalysisResult)
@@ -336,6 +383,7 @@ struct GeminiAIService: AIService {
     private struct RaceFailure: Error {
         var failures: [Error]
         var unavailableModels: Set<String>
+        var quotaDeadModels: Set<String> = []
     }
 
     private static func isModelUnavailableError(_ error: Error) -> Bool {

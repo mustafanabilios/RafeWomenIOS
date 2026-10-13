@@ -387,6 +387,77 @@ struct RafeFloatingAddMealButton: View {
     }
 }
 
+// MARK: - Analysis button
+
+/// Primary capsule that fills like a slider while the analyzer works:
+/// a light bar sweeps left-to-right inside the solid button, eased
+/// against the analysis budget so it moves briskly at first and eases
+/// out instead of stalling. When the analysis finishes the button is
+/// full and the result appears. The fill is a waiting affordance, not
+/// a claimed percentage, so no numbers are shown.
+struct FillingAnalysisButton: View {
+    let title: String
+    var analyzingTitle: String = "Analyzing…"
+    var isAnalyzing: Bool = false
+    var startedAt: Date?
+    /// Upper bound the analyzer will wait before giving up.
+    var budget: TimeInterval = 75
+    let action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Eased elapsed-time fraction against the budget, capped below
+    /// full until the analysis actually completes.
+    private func fillFraction(at now: Date) -> Double {
+        guard isAnalyzing, let startedAt else { return isAnalyzing ? 0 : 1 }
+        let elapsed = now.timeIntervalSince(startedAt)
+        let eased = 1 - exp(-elapsed / (budget / 3))
+        return min(max(eased * 0.92, 0.08), 0.92)
+    }
+
+    private var label: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+            Text(isAnalyzing ? analyzingTitle : title)
+        }
+        .font(.title3.weight(.bold))
+        .foregroundStyle(Theme.onPrimary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 24)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Capsule()
+                    .fill(Theme.primaryFill)
+                if isAnalyzing {
+                    TimelineView(.animation(minimumInterval: reduceMotion ? 0.5 : 1.0 / 30)) { context in
+                        GeometryReader { geo in
+                            HStack(spacing: 0) {
+                                Capsule()
+                                    .fill(Theme.onPrimary.opacity(0.16))
+                                    .frame(width: max(geo.size.width * fillFraction(at: context.date), 28))
+                                Spacer(minLength: 0)
+                            }
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: fillFraction(at: context.date))
+                        }
+                    }
+                    .clipShape(Capsule())
+                }
+                label
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 64)
+        }
+        .disabled(isAnalyzing)
+        .shadow(color: Theme.shadow, radius: 10, y: 4)
+        .accessibilityLabel(Text(isAnalyzing ? "Analyzing" : title))
+        .accessibilityAddTraits(isAnalyzing ? [.isSelected] : [])
+    }
+}
+
 // MARK: - Sheets
 
 /// Header used at the top of bottom sheets: grabber, serif title,
@@ -442,6 +513,8 @@ struct RafeBottomSheetHeader: View {
     VStack(spacing: 16) {
         RafePrimaryButton(title: "Get Started", iconName: "chevron.right") {}
         RafeSecondaryButton(title: "Restore purchases") {}
+        FillingAnalysisButton(title: "Analyze meal", isAnalyzing: true, startedAt: .now.addingTimeInterval(-6)) {}
+        FillingAnalysisButton(title: "Analyze meal") {}
         RafeSelectionCard(
             title: "Cycle", subtitle: "Nutrition with cycle context.",
             iconName: "moon", isSelected: true
