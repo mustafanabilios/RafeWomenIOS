@@ -59,8 +59,7 @@ struct LiquidGlassBar: View {
                         }
                     } label: {
                         VStack(spacing: 3) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 17, weight: .semibold))
+                            RafeTabIcon(tab: tab, active: selection == tab)
                             Text(tab.rawValue)
                                 .font(.system(size: 11, weight: selection == tab ? .bold : .medium))
                         }
