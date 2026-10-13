@@ -15,6 +15,10 @@ struct MealAnalyzingView: View {
     var headline: String = "Reading your meal…"
     /// White-on-dark styling for the camera capture overlay.
     var dark: Bool = false
+    /// Shown under the rotating messages when the analyzer reports a
+    /// real busy hour (recent overload signals), so a long wait feels
+    /// explained rather than stuck. Never shown otherwise.
+    var busyNotice: String? = nil
 
     @State private var pulse = false
     @State private var spin = false
@@ -79,6 +83,21 @@ struct MealAnalyzingView: View {
                     .foregroundStyle(softForeground)
                     .id(messageIndex)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+
+            if let busyNotice {
+                HStack(spacing: 6) {
+                    Image(systemName: "hourglass")
+                        .font(.footnote.weight(.semibold))
+                    Text(busyNotice)
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                }
+                .foregroundStyle(Theme.onPetal)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Theme.petal))
+                .accessibilityElement(children: .combine)
             }
 
             Text("You'll review everything before it's saved.")

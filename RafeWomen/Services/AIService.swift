@@ -53,4 +53,13 @@ protocol AIService {
     /// Analyzes meal photo data. Photo data stays local unless a future
     /// secure service is explicitly connected.
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult
+    /// Whether the analyzer is currently inside a detected busy-hour
+    /// window (recent overload responses). Used only for honest
+    /// waiting copy — never for gating or state changes.
+    var isBusyHour: Bool { get }
+}
+
+extension AIService {
+    /// Default: a mock or simple analyzer never has busy-hour signals.
+    var isBusyHour: Bool { false }
 }

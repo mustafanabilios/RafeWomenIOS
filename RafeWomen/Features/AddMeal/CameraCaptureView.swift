@@ -49,9 +49,20 @@ struct CameraCaptureView: View {
     @State private var showStageLine = false
     @State private var showLongWait = false
     @State private var analyzeTask: Task<Void, Never>?
+    /// Light poll so the busy-hour stage line tracks the analyzer's
+    /// real signals while an analysis is in flight.
+    @State private var busyPoll = 0
+    private let busyPollTimer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
     private let imageStorage = ImageStorageService()
     @StateObject private var session = CameraSessionController()
+
+    /// Honest busy-hour stage line: derived only from the analyzer's
+    /// recent-overload signals, shown only while analyzing.
+    private var busyAnalyzerNoticeText: String? {
+        guard case .analyzing = state, service.isBusyHour else { return nil }
+        return "The analyzer is busy right now — racing every model for the fastest answer."
+    }
 
     /// A generous frame for a plate, slightly above center like the
     /// barcode viewfinder.
@@ -70,6 +81,7 @@ struct CameraCaptureView: View {
             reduceMotion: reduceMotion,
             reduceTransparency: reduceTransparency,
             userScheme: userScheme,
+            busyAnalyzerNotice: busyAnalyzerNoticeText,
             session: session,
             onClose: close,
             onToggleTorch: toggleTorch,
@@ -90,6 +102,9 @@ struct CameraCaptureView: View {
             if unavailable { state = .unavailable }
         }
         .onAppear { session.start() }
+        .onReceive(busyPollTimer) { _ in
+            if case .analyzing = state { busyPoll += 1 }
+        }
         .onDisappear {
             analyzeTask?.cancel()
             session.stop()
@@ -201,6 +216,9 @@ private struct ScannerScreenChrome: View {
     var reduceMotion: Bool
     var reduceTransparency: Bool
     var userScheme: ColorScheme
+    /// Shown on the waiting stage line when the analyzer reports a real
+    /// busy hour (recent overload signals) — honest copy, never invented.
+    var busyAnalyzerNotice: String? = nil
     @ObservedObject var session: CameraSessionController
     var onClose: () -> Void
     var onToggleTorch: () -> Void
@@ -399,7 +417,7 @@ private struct ScannerScreenChrome: View {
                 reduceTransparency: reduceTransparency
             )
             if showStageLine {
-                Text("Reading your plate…")
+                Text(busyAnalyzerNotice ?? "Reading your plate…")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(Theme.textSecondary)
                     .transition(.opacity)

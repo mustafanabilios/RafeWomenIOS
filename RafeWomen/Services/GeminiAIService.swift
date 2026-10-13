@@ -17,6 +17,7 @@
 //
 
 import Foundation
+import UIKit
 
 struct GeminiAIService: AIService {
 
@@ -26,12 +27,17 @@ struct GeminiAIService: AIService {
     /// Google retires models over time, so the service walks this list
     /// and skips any model the API reports as unavailable. An overload
     /// on one model is also a reason to try the next one: their load
-    /// pools are separate.
+    /// pools are separate — and each model has its own free-tier quota,
+    /// so racing them spreads the load across pools.
     private static let models = [
-        "gemini-3.8-flash",   // current recommendation from the API
-        "gemini-2.5-flash",   // previous fast generation
-        "gemini-flash-latest" // rolling alias that always maps to the newest flash model
+        "gemini-3.8-flash",    // current recommendation from the API
+        "gemini-2.5-flash",    // previous fast generation
+        "gemini-flash-latest", // rolling alias that always maps to the newest flash model
+        "gemini-2.5-flash-lite" // lightest pool: the least contended route
     ]
+
+    /// The analyzer's honest busy-hour flag for waiting UI.
+    var isBusyHour: Bool { Self.isBusyHourActive }
 
     /// Attempts per model before moving on to the next one. Each retry
     /// waits with jittered backoff, so a busy-model window of a few
@@ -43,10 +49,13 @@ struct GeminiAIService: AIService {
 
     private let session: URLSession
 
-    init(timeout: TimeInterval = 45) {
+    init(timeout: TimeInterval = 30) {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = timeout
-        config.timeoutIntervalForResource = timeout
+        // Resource timeout stays generous: during busy hours a slow
+        // generation can legitimately run past the ordinary window, and
+        // the per-request timeout below decides patience dynamically.
+        config.timeoutIntervalForResource = 180
         self.session = URLSession(configuration: config)
     }
 
@@ -58,10 +67,19 @@ struct GeminiAIService: AIService {
     }
 
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
-        try await perform(
+        // Busy hours are also slow hours: a smaller image means fewer
+        // vision tokens to process, so generation finishes sooner even
+        // on a contended server. Never downscales in normal conditions.
+        let payload: Data
+        if Self.isBusyHourActive, let lighter = Self.downscaled(imageData, maxDimension: 900) {
+            payload = lighter
+        } else {
+            payload = imageData
+        }
+        return try await perform(
             prompt: Self.basePrompt,
-            imageData: imageData,
-            mimeType: Self.sniffedMimeType(for: imageData)
+            imageData: payload,
+            mimeType: Self.sniffedMimeType(for: payload)
         )
     }
 
@@ -98,36 +116,46 @@ struct GeminiAIService: AIService {
         var lastTransient: TransientFailure?
         var lastError: Error?
 
-        for model in Self.models {
-            for tryIndex in 0..<Self.attemptsPerModel {
-                do {
-                    return try await attempt(model: model, apiKey: apiKey, body: body)
-                } catch let failure as TransientFailure {
-                    // Busy, rate-limited or unreachable — worth waiting
-                    // and trying again, then trying the next model.
-                    lastTransient = failure
-                    if tryIndex < Self.attemptsPerModel - 1 {
-                        let base = Self.backoffDelays[min(tryIndex, Self.backoffDelays.count - 1)]
-                        let jitter = Double.random(in: -0.4...0.4)
-                        let delay = failure.retryAfter ?? max(0.3, base + jitter)
-                        try? await Task.sleep(for: .seconds(delay))
-                    }
-                } catch let error as AnalysisError {
-                    if case .requestFailed(let message) = error,
-                       Self.isModelUnavailable(message) {
-                        lastError = error
-                        break // retired or unknown model — try the next one
-                    }
-                    throw error // user's key, blocked input etc. — not retryable
-                } catch {
-                    // URLSession transport failure (offline, timeout).
-                    lastTransient = TransientFailure(
-                        message: "The analyzer couldn't be reached.",
-                        retryAfter: nil
-                    )
-                    if tryIndex < Self.attemptsPerModel - 1 {
-                        try? await Task.sleep(for: .seconds(1.0))
-                    }
+        // Busy-hour strategy: when the pool recently reported overload,
+        // the models are raced more patiently — more rounds, longer
+        // waits between them, so a peak-time overload window can pass.
+        let busy = Self.isBusyHour()
+        let waits = busy ? Self.busyRoundWaits : Self.roundWaits
+
+        var activeModels = Self.models
+
+        for round in 0...waits.count {
+            guard !activeModels.isEmpty else { break }
+            do {
+                // Race every active model concurrently: the first
+                // successful estimate wins, the losers are cancelled.
+                // Their load pools drift apart during busy hours, so
+                // this picks the fastest free model instead of letting
+                // every attempt queue behind one overloaded endpoint.
+                let result = try await raceOnce(
+                    models: activeModels,
+                    apiKey: apiKey,
+                    body: body
+                )
+                // A clean answer means the busy window is over — decay
+                // the signal so normal pacing resumes instead of the
+                // whole session staying in busy mode for ten minutes.
+                Self.recordSuccess()
+                return result
+            } catch let race as RaceFailure {
+                // Models the API no longer knows are dropped from the pool.
+                activeModels.removeAll { race.unavailableModels.contains($0) }
+                // A blocked or invalid input is nobody's overload — fail now.
+                if let permanent = race.failures.first(where: Self.isPermanentInputIssue) {
+                    throw permanent
+                }
+                lastTransient = race.failures.compactMap { $0 as? TransientFailure }.first
+                lastError = race.failures.first
+                if round < waits.count {
+                    // This round hit a busy pool: mark it so the next
+                    // request (even minutes later) races patiently too.
+                    Self.recordBusySignal()
+                    try? await Task.sleep(for: .seconds(waits[round]))
                 }
             }
         }
@@ -136,6 +164,84 @@ struct GeminiAIService: AIService {
             throw AnalysisError.requestFailed(Self.friendlyMessage(for: lastTransient.message))
         }
         throw lastError ?? AnalysisError.requestFailed("The analyzer is unavailable right now.")
+    }
+
+    /// Races every active model concurrently and returns the first
+    /// successful estimate. A model that hangs cannot stall the race:
+    /// its per-request timeout simply ends its own branch.
+    private func raceOnce(
+        models: [String],
+        apiKey: String,
+        body: [String: Any]
+    ) async throws -> MealAnalysisResult {
+        try await withThrowingTaskGroup(of: RaceTaskResult.self) { group in
+            for model in models {
+                group.addTask {
+                    do {
+                        let result = try await self.attempt(
+                            model: model,
+                            apiKey: apiKey,
+                            body: body
+                        )
+                        return .completed(model, result)
+                    } catch {
+                        return .failed(model, error)
+                    }
+                }
+            }
+
+            var failures: [Error] = []
+            var unavailable: Set<String> = []
+            while let outcome = try await group.next() {
+                switch outcome {
+                case .completed(_, let result):
+                    group.cancelAll()
+                    return result
+                case .failed(let model, let error):
+                    failures.append(error)
+                    if Self.isModelUnavailableError(error) {
+                        unavailable.insert(model)
+                    }
+                }
+            }
+
+            throw RaceFailure(
+                failures: failures,
+                unavailableModels: unavailable
+            )
+        }
+    }
+
+    /// Waits between racing rounds. In normal conditions the race is
+    /// quick; during a busy hour the rounds wait longer so the overload
+    /// window can pass before the next race starts.
+    private static let roundWaits: [TimeInterval] = [1.0, 2.5]
+    private static let busyRoundWaits: [TimeInterval] = [2.0, 4.0, 7.0]
+
+    private static let stateLock = NSLock()
+    private nonisolated(unsafe) static var lastBusySignal: Date?
+
+    private static func recordBusySignal() {
+        stateLock.lock()
+        lastBusySignal = Date()
+        stateLock.unlock()
+    }
+
+    /// Busy hour = the pool reported overload within the last 10 minutes.
+    private static func isBusyHour() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard let last = lastBusySignal else { return false }
+        return Date().timeIntervalSince(last) < 600
+    }
+
+    /// Public read for honest waiting copy (spinner captions, stage lines).
+    static var isBusyHourActive: Bool { isBusyHour() }
+
+    private static func recordSuccess() {
+        stateLock.lock()
+        lastBusySignal = nil
+        stateLock.unlock()
     }
 
     private func attempt(
@@ -155,6 +261,10 @@ struct GeminiAIService: AIService {
         // newer Google key styles that the query-parameter form rejects.
         request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        // Busy-hour generations run slower under load: give each request
+        // more headroom there instead of timing out a nearly-finished
+        // answer and paying for a full retry.
+        request.timeoutInterval = Self.isBusyHourActive ? 75 : 30
 
         let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse {
@@ -213,6 +323,33 @@ struct GeminiAIService: AIService {
     private struct TransientFailure: Error {
         var message: String
         var retryAfter: TimeInterval?
+    }
+
+    /// One branch of a model race, reported back to the group.
+    private enum RaceTaskResult {
+        case completed(String, MealAnalysisResult)
+        case failed(String, Error)
+    }
+
+    /// Every model in a race round failed (or the round's models were
+    /// all retired): the caller decides whether to race again.
+    private struct RaceFailure: Error {
+        var failures: [Error]
+        var unavailableModels: Set<String>
+    }
+
+    private static func isModelUnavailableError(_ error: Error) -> Bool {
+        if case let AnalysisError.requestFailed(message) = error {
+            return isModelUnavailable(message)
+        }
+        return false
+    }
+
+    /// A safety block on the user's input is never an overload issue:
+    /// racing again would not help, so it fails immediately.
+    private static func isPermanentInputIssue(_ error: Error) -> Bool {
+        guard case let AnalysisError.requestFailed(message) = error else { return false }
+        return message.lowercased().contains("could not be analyzed")
     }
 
     // MARK: - Prompt
@@ -387,6 +524,25 @@ struct GeminiAIService: AIService {
     }
 
     // MARK: - Helpers
+
+    /// Re-encodes an image so its longest side is at most maxDimension,
+    /// used only during busy hours to cut processing time. Returns nil
+    /// when the image cannot be decoded or is already small.
+    private static func downscaled(_ data: Data, maxDimension: CGFloat) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let longest = max(image.size.width, image.size.height) * image.scale
+        guard longest > maxDimension else { return nil }
+        let factor = maxDimension / longest
+        let targetSize = CGSize(
+            width: (image.size.width * factor).rounded(.down),
+            height: (image.size.height * factor).rounded(.down)
+        )
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        let resized = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+        return resized.jpegData(compressionQuality: 0.65)
+    }
 
     private static func sniffedMimeType(for data: Data) -> String {
         if data.starts(with: [0xFF, 0xD8]) { return "image/jpeg" }

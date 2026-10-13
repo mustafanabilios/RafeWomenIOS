@@ -20,6 +20,15 @@ struct ScanPhotoView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var isAnalyzing = false
     @State private var errorText: String?
+    /// Light poll so the busy-hour notice tracks real conditions
+    /// during a long analysis.
+    @State private var busyPoll = 0
+    private let busyPollTimer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+
+    private var busyNoticeText: String? {
+        guard isAnalyzing, service.isBusyHour else { return nil }
+        return "The analyzer is busy right now — racing every model with extra patience for the fastest answer."
+    }
 
     var body: some View {
         VStack(spacing: RafeSpacing.l) {
@@ -29,7 +38,7 @@ struct ScanPhotoView: View {
             )
 
             if isAnalyzing {
-                MealAnalyzingView(headline: "Estimating your meal…")
+                MealAnalyzingView(headline: "Estimating your meal…", busyNotice: busyNoticeText)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if let errorText {
                 RafeInfoNote(iconName: "exclamationmark.triangle", text: errorText)
@@ -74,6 +83,9 @@ struct ScanPhotoView: View {
         .onChange(of: pickerItem) { _, newValue in
             guard let newValue, !isAnalyzing else { return }
             analyze(item: newValue)
+        }
+        .onReceive(busyPollTimer) { _ in
+            if isAnalyzing { busyPoll += 1 }
         }
         .navigationTitle("Scan")
         .navigationBarTitleDisplayMode(.inline)

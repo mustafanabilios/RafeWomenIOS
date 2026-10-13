@@ -45,6 +45,10 @@ struct AddMealSheet: View {
     @State private var isAnalyzing = false
     @State private var errorText: String?
     @State private var chipPulse = 0
+    /// Forces a re-render on the light busy-hour poll so the waiting
+    /// notice appears and disappears with the analyzer's real signals.
+    @State private var busyPoll = 0
+    private let busyPollTimer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
     @FocusState private var isInputFocused: Bool
 
@@ -78,6 +82,14 @@ struct AddMealSheet: View {
 
     private var canAnalyze: Bool {
         !mealText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Honest busy-hour status while waiting: derived only from the
+    /// analyzer's own recent-overload signals, never invented. A light
+    /// poll keeps it in sync with conditions during a long analysis.
+    private var busyNoticeText: String? {
+        guard isAnalyzing, analysisService.isBusyHour else { return nil }
+        return "The analyzer is busy right now — racing every model with extra patience for the fastest answer."
     }
 
     /// Every input method funnels through here so no path can forget the
@@ -195,6 +207,23 @@ struct AddMealSheet: View {
                     .transition(.opacity)
                 }
 
+                if let busyNoticeText {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "hourglass")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.onPetal)
+                        Text(busyNoticeText)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.onPetal)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.petal, in: RoundedRectangle(cornerRadius: 16))
+                    .transition(.opacity)
+                    .accessibilityElement(children: .combine)
+                }
+
                 if isRecentsOpen {
                     RecentsList(entries: recents) { entry in
                         mealText = entry.title
@@ -224,6 +253,9 @@ struct AddMealSheet: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .sensoryFeedback(.selection, trigger: chipPulse)
+        .onReceive(busyPollTimer) { _ in
+            if isAnalyzing { busyPoll += 1 }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             BottomActions(
                 canAnalyze: canAnalyze,
