@@ -1,69 +1,45 @@
 workflows:
-  ios-build-final:
-    name: iOS Build with Connected Apple Account
+  ios-release:
+    name: Rafe iOS Release
+    max_build_duration: 60
     instance_type: mac_mini_m2
-    
+    integrations:
+      app_store_connect: codemagic
     environment:
       xcode: latest
-      
-      # ⬇️ هذا هو المكان الصحيح لتحديد التكامل ⬇️
-      groups:
-        - apple_developer_portal_Codemagic
-        
+      vars:
+        XCODE_PROJECT: "RafeWomen.xcodeproj"
+        XCODE_SCHEME: "RafeWomen"
+        APP_STORE_APPLE_ID: 6821346711
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.mustafanabil.rafe
     scripts:
-      - name: Install Dependencies
+      - name: Set up code signing
         script: |
-          if [ -f "Podfile.lock" ] || [ -f "Podfile" ]; then
-            pod install --repo-update
-          fi
-
-      - name: Archive App
+          keychain initialize
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Resolve Swift packages
         script: |
-          # نستخدم التوقيع التلقائي مع السماح بإنشاء البروفايلات الناقصة
-          xcodebuild archive \
-            -project RafeWomen.xcodeproj \
-            -scheme RafeWomen \
-            -configuration Release \
-            -archivePath $PWD/build/RafeWomen.xcarchive \
-            DEVELOPMENT_TEAM=6725Y7P8X6 \
-            CODE_SIGN_STYLE=Automatic \
-            -allowProvisioningUpdates
-            
-      - name: Export IPA
+          xcodebuild -resolvePackageDependencies \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME"
+      - name: Set build number
         script: |
-          mkdir -p build/ipa
-          
-          cat > export_options.plist <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-              <key>method</key>
-              <string>app-store-connect</string>
-              <key>teamID</key>
-              <string>6725Y7P8X6</string>
-              <key>uploadSymbols</key>
-              <true/>
-              <key>compileBitcode</key>
-              <false/>
-          </dict>
-          </plist>
-          EOF
-          
-          xcodebuild -exportArchive \
-            -archivePath $PWD/build/RafeWomen.xcarchive \
-            -exportOptionsPlist export_options.plist \
-            -exportPath $PWD/build/ipa \
-            -allowProvisioningUpdates
-
+          LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID")
+          NEXT=$((${LATEST:-0} + 1))
+          echo "Next build number: $NEXT"
+          agvtool new-version -all $NEXT
+      - name: Build IPA
+        script: |
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
     artifacts:
-      - build/ipa/*.ipa
+      - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
-      
     publishing:
-      email:
-        recipients:
-          - mustafabilalinvesting@gmail.com
-        notify:
-          success: true
-          failure: true
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
