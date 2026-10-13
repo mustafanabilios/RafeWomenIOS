@@ -1,29 +1,58 @@
 workflows:
-  ios-workflow:
-    name: iOS Workflow
+  ios-xcode-workflow:
+    name: Build Native iOS App with Xcode
     instance_type: mac_mini_m2
     max_build_duration: 60
     
     environment:
-      flutter: stable
       xcode: latest
-      cocoapods: default
+      # لا نحتاج flutter هنا لأن المشروع ليس Flutter
       
     scripts:
-      - name: Install dependencies
+      - name: Install Dependencies (CocoaPods)
         script: |
-          flutter pub get
-          cd ios && pod install || true
+          # إذا كان لديك Podfile نفعل pod install، وإلا نتخطى الخطوة
+          if [ -f "Podfile" ]; then
+            echo "Installing CocoaPods..."
+            bundle exec pod install || pod install --repo-update
+          else
+            echo "No Podfile found, skipping..."
+          fi
           
       - name: Create Export Options Plist
-        # نستخدم printf لضمان عدم وجود مسافات زائدة تخرب ملف XML
         script: |
           printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n    <key>method</key>\n    <string>app-store-connect</string>\n    <key>teamID</key>\n    <string>6725Y7P8X6</string>\n    <key>uploadSymbols</key>\n    <true/>\n    <key>compileBitcode</key>\n    <false/>\n</dict>\n</plist>' > /Users/builder/export_options.plist
-          
-      - name: Build Signed IPA
+
+      - name: Archive and Export IPA
         script: |
-          flutter build ipa --release --export-options-plist=/Users/builder/export_options.plist
+          set -e
           
+          # 1. تحديد اسم الـ Scheme تلقائياً (غالباً RafeWomen حسب صورتك)
+          SCHEME_NAME="RafeWomen" 
+          
+          # 2. تنظيف البناء القديم
+          xcodebuild clean -project "${SCHEME_NAME}.xcodeproj" -scheme "${SCHEME_NAME}" -configuration Release
+          
+          # 3. إنشاء الأرشيف (Archive)
+          ARCHIVE_PATH="/Users/builder/Library/Developer/Xcode/DerivedData/${SCHEME_NAME}-archive.xcarchive"
+          
+          xcodebuild archive \
+            -project "${SCHEME_NAME}.xcodeproj" \
+            -scheme "${SCHEME_NAME}" \
+            -configuration Release \
+            -archivePath "${ARCHIVE_PATH}" \
+            CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM=6725Y7P8X6
+            
+          # 4. تصدير ملف IPA باستخدام الشهادة التلقائية
+          OUTPUT_DIR="${CM_BUILD_DIR}/build/ios/ipa"
+          mkdir -p ${OUTPUT_DIR}
+          
+          xcodebuild -exportArchive \
+            -archivePath "${ARCHIVE_PATH}" \
+            -exportOptionsPlist "/Users/builder/export_options.plist" \
+            -exportPath "${OUTPUT_DIR}"
+            
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
