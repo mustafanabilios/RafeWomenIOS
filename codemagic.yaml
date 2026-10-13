@@ -15,24 +15,10 @@ workflows:
           flutter pub get
           cd ios && pod install || true
           
-      - name: Generate export options plist automatically
+      - name: Create Export Options Plist
+        # نستخدم printf لضمان عدم وجود مسافات زائدة تخرب ملف XML
         script: |
-          cat > /Users/builder/export_options.plist <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-              <key>method</key>
-              <string>app-store-connect</string>
-              <key>teamID</key>
-              <string>6725Y7P8X6</string> 
-              <key>uploadSymbols</key>
-              <true/>
-              <key>compileBitcode</key>
-              <false/>
-          </dict>
-          </plist>
-          EOF
+          printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n    <key>method</key>\n    <string>app-store-connect</string>\n    <key>teamID</key>\n    <string>6725Y7P8X6</string>\n    <key>uploadSymbols</key>\n    <true/>\n    <key>compileBitcode</key>\n    <false/>\n</dict>\n</plist>' > /Users/builder/export_options.plist
           
       - name: Build Signed IPA
         script: |
