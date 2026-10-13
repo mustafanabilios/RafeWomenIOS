@@ -14,6 +14,7 @@ enum OnboardingStep: Int, CaseIterable {
     }
 }
 struct OnboardingV2Container: View {
+    @StateObject private var data = RafeOnboardingData()
     var onFinish: () -> Void = {}
     @State private var step: OnboardingStep = .welcome
     @State private var forward = true
@@ -66,6 +67,9 @@ struct OnboardingV2Container: View {
             OnboardingPlaceholderView(step: step, phase: 4,
                 onNext: { onFinish() }, onBack: { go(back: true) },
                 laterTitle: "Maybe later", onLater: { onFinish() })
+        case .season:
+            SeasonV2View(onNext: { go(back: false) }, onBack: { go(back: true) })
+                .environmentObject(data)
         default:
             OnboardingPlaceholderView(step: step,
                 phase: step == .season ? 2 : (step == .birth ? 4 : 3),
