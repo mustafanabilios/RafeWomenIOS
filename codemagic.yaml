@@ -1,24 +1,25 @@
 workflows:
-  ios-build:
-    name: Final iOS Build
+  ios-build-final:
+    name: iOS Build with Connected Apple Account
     instance_type: mac_mini_m2
     
     environment:
       xcode: latest
       
+    integrations:
+      # ⬇️ هنا وضعنا الاسم الدقيق الذي ظهر لك في الصورة ⬇️
+      apple_developer_portal: Codemagic 
+      
     scripts:
-      # 1. تثبيت المكتبات إذا وجدت
-      - name: Install Pods
+      - name: Install Dependencies
         script: |
           if [ -f "Podfile.lock" ] || [ -f "Podfile" ]; then
             pod install --repo-update
           fi
 
-      # 2. بناء التطبيق مباشرة مع الاعتماد على الحساب المرتبط
       - name: Archive App
         script: |
-          # نستخدم الأمر الرسمي بدون تعقيدات
-          # -allowProvisioningUpdates يسمح بإنشاء البروفايل الناقص تلقائياُ
+          # نستخدم التوقيع التلقائي مع السماح بإنشاء البروفايلات الناقصة
           xcodebuild archive \
             -project RafeWomen.xcodeproj \
             -scheme RafeWomen \
@@ -28,12 +29,10 @@ workflows:
             CODE_SIGN_STYLE=Automatic \
             -allowProvisioningUpdates
             
-      # 3. تصدير ملف IPA جاهز للنشر
       - name: Export IPA
         script: |
           mkdir -p build/ipa
           
-          # إنشاء ملف إعدادات التصدير داخل السكربت نفسه لضمان الصحة
           cat > export_options.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
