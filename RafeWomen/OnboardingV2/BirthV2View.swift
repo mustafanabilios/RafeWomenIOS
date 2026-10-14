@@ -43,6 +43,7 @@ struct BirthV2View: View {
 
             Spacer(minLength: 8)
             Button {
+                data.persist()
                 guard !reduce else { onNext(); return }
                 withAnimation(.rafeSpring) { flying = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { onNext() }

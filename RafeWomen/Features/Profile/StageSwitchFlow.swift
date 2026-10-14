@@ -447,3 +447,32 @@ struct StageContextForm: View {
         }
     }
 }
+
+
+
+// MARK: - Shared step scaffolding
+
+/// Shared step scaffolding, preserved from the old onboarding flow
+/// (its only remaining consumer is the stage-switch flow).
+struct OnboardingStepContainer<Content: View, Footer: View>: View {
+    let title: String
+    let subtitle: String
+    @ViewBuilder var content: () -> Content
+    @ViewBuilder var footer: () -> Footer
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: RafeSpacing.l) {
+                    RafeSectionHeader(title: title, subtitle: subtitle)
+                    content()
+                }
+                .padding(RafeSpacing.l)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            footer()
+                .padding(.horizontal, RafeSpacing.l)
+                .padding(.bottom, RafeSpacing.l)
+        }
+    }
+}

@@ -15,9 +15,9 @@ enum OnboardingStep: Int, CaseIterable {
 }
 struct OnboardingV2Container: View {
     @StateObject private var data = RafeOnboardingData()
-    var onFinish: () -> Void = {}
     @State private var step: OnboardingStep = .welcome
     @State private var forward = true
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
@@ -36,6 +36,7 @@ struct OnboardingV2Container: View {
             .padding(.horizontal, 24)
             .padding(.top, step == .welcome ? 0 : 8)
         }
+        .onAppear { data.restore() }
     }
     @ViewBuilder private func header(_ vine: Int) -> some View {
         VStack(spacing: 14) {
@@ -77,18 +78,60 @@ struct OnboardingV2Container: View {
                         onJump: { go(to: $0) })
                 .environmentObject(data)
         case .paywall:
-            PaywallV2View(onBack: { go(back: true) }, onFinish: { onFinish() })
+            PaywallV2View(onBack: { go(back: true) }, onFinish: {
+                data.persist()
+                markOnboarded()
+            })
                 .environmentObject(data)
         }
     }
     private func go(to step: OnboardingStep) {
         forward = step.rawValue > self.step.rawValue
         withAnimation(.rafeSpring) { self.step = step }
+        data.persist()
     }
     private func go(back: Bool) {
         guard let next = back ? OnboardingStep(rawValue: step.rawValue - 1)
                               : OnboardingStep(rawValue: step.rawValue + 1) else { return }
         forward = !back
         withAnimation(.rafeSpring) { step = next }
+        data.persist()
+    }
+    /// Marks onboarding complete exactly the way the old flow did: a
+    /// full WomanProfile saved through the repository.
+    private func markOnboarded() {
+        var draft = WomanProfileDraft()
+        draft.lifeStage = data.stage.map { stage in
+            switch stage {
+            case .normal: return LifeStage.normal
+            case .cycle: return .cycle
+            case .pregnant: return .pregnant
+            case .breast: return .breastfeeding
+            }
+        } ?? .normal
+        draft.ageText = "\(Int(data.age))"
+        draft.heightText = "\(Int(data.height))"
+        draft.weightText = "\(Int(data.weight))"
+        draft.activityLevel = ActivityLevel.allCases[min(max(data.activity, 0), 3)]
+        switch data.goal {
+        case .some(-400): draft.nutritionGoal = .loseWeight
+        case .some(200): draft.nutritionGoal = .gainMuscle
+        default: draft.nutritionGoal = .maintainHealth
+        }
+        draft.cycleLengthText = "28"
+        draft.tracksLastPeriod = data.stage == .cycle
+        draft.lastPeriodStartDate = data.cycleStart ?? .now
+        draft.pregnancyWeek = Int(data.week)
+        switch data.babyAge {
+        case "0–6 m": draft.babyAgeMonths = 3
+        case "6–12 m": draft.babyAgeMonths = 9
+        default: draft.babyAgeMonths = 15
+        }
+        switch data.feed {
+        case "Breast": draft.breastfeedingMode = .exclusive
+        case "Formula": draft.breastfeedingMode = .supplementing
+        default: draft.breastfeedingMode = .combination
+        }
+        try? ProfileRepository(modelContext: modelContext).saveProfile(from: draft)
     }
 }

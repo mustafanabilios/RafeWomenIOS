@@ -32,7 +32,6 @@ struct ProfileView: View {
     @State private var isClinicianTargetPresented = false
     @State private var isExplanationPresented = false
     @State private var isDeleteConfirmPresented = false
-    @State private var isOnboardingPresented = false
     @State private var isRemindersPresented = false
 
     private var profile: WomanProfile? {
@@ -118,11 +117,6 @@ struct ProfileView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This permanently removes your profile, meals, saved meals, water entries, targets and stored photos from this device.")
-        }
-        .fullScreenCover(isPresented: $isOnboardingPresented) {
-            OnboardingFlow {
-                isOnboardingPresented = false
-            }
         }
     }
 
@@ -641,7 +635,6 @@ struct ProfileView: View {
             // Deletion failures leave data intact; the user can retry.
         }
         ImageStorageService().deleteAll()
-        isOnboardingPresented = true
     }
 }
 
