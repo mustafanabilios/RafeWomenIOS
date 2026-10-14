@@ -32,6 +32,11 @@ struct RafeWomenApp: App {
             _ = await NutritionCalculatorTests.runAll()
             _ = await AddMealModelTests.runAll()
             _ = await BarcodeServiceTests.runAll()
+            _ = await CycleEngineTests.runAll()
+            _ = await PregnancyEngineTests.runAll()
+            _ = await NursingEngineTests.runAll()
+            _ = await CalorieTargetAdjusterTests.runAll()
+            _ = await LifeStageRepositoryTests.runAll()
             // Live analyzer self-test: one real text analysis and one
             // real image analysis against the configured Gemini key.
             // Reports to the console and stores the outcome for review.

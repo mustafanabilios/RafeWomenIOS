@@ -15,7 +15,9 @@ enum ModelContainerFactory {
     static var schema: Schema {
         Schema([
             WomanProfile.self, Meal.self, DailyTargetRecord.self,
-            WaterLog.self, MealReminder.self, WeightEntry.self
+            WaterLog.self, MealReminder.self, WeightEntry.self,
+            PeriodLog.self, CycleSettings.self, PregnancySettings.self,
+            NursingSettings.self, DailyFlag.self
         ])
     }
 
