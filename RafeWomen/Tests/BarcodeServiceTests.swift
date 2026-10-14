@@ -253,13 +253,17 @@ enum BarcodeServiceTests {
     }
 
     /// Blocking helper so launch-run tests can await actor methods.
+    /// The body is detached on purpose: a plain `Task {}` would inherit
+    /// the caller's actor, and `group.wait()` blocking that same actor
+    /// would deadlock the launch path (the app would hang before its
+    /// first frame and be killed).
     private static func runAsync(
         _ body: @escaping @Sendable (_ report: (String) -> Void) async -> Void
     ) -> [String] {
         let group = DispatchGroup()
         let box = FailureBox()
         group.enter()
-        Task {
+        Task.detached(priority: .utility) {
             await body { box.append($0) }
             group.leave()
         }
