@@ -30,6 +30,7 @@ struct MainShellView: View {
     @State private var homeDayOffset = 0
 
     @Environment(\.modelContext) private var modelContext
+    @Query private var profiles: [WomanProfile]
 
     var body: some View {
         TabView(selection: $selection) {
@@ -79,9 +80,16 @@ struct MainShellView: View {
     }
 
     /// Meals opened while Home shows a past day are logged for that day;
-    /// Today keeps the previous "now" behavior exactly.
+    /// Today keeps the previous "now" behavior exactly. Offset 2 is the
+    /// life-stage tab for cycle, pregnancy and nursing, so meals added
+    /// there belong to today.
     private var addMealEntryDate: Date? {
-        homeDayOffset == 0 ? nil : HomePresenter.date(forDayOffset: homeDayOffset)
+        guard homeDayOffset != 0 else { return nil }
+        let stage = profiles.max { $0.updatedAt < $1.updatedAt }?.activeLifeStage ?? .normal
+        if homeDayOffset == 2 && stage != .normal {
+            return nil
+        }
+        return HomePresenter.date(forDayOffset: homeDayOffset)
     }
 
     /// Maps the shell's existing destination state onto the glass bar's
