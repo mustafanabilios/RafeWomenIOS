@@ -121,8 +121,17 @@ enum LifeStageClinicalConfig {
             ("6 months", 183)
         ]
 
-        /// Calm calorie note for the nursing card; a typical average.
-        static let calorieNote = "Feeding adds a gentle +\(Calories.nursingAdditionalCalories) kcal on top of your maintenance needs — a typical average."
+        /// Focus chips shown on the nursing card.
+        static let focusChips: [String] = ["Water", "Protein", "Calcium", "Omega-3"]
+
+        /// Card captions.
+        static let ageCaption = "Baby's age"
+        static let focusCaption = "GOOD TO EAT NOW"
+
+        /// Calm calorie note for the nursing card; the +330 is the same
+        /// typical average the CalorieTargetAdjuster applies to targets.
+        static let calorieNoteTitle = "Nursing needs about +\(Calories.nursingAdditionalCalories) kcal a day"
+        static let calorieNoteSub = "Slow and steady is kinder to your milk supply."
     }
 
     // MARK: - Calorie extras

@@ -20,6 +20,8 @@ extension Notification.Name {
     static let lifeStageRequestDueDateEdit = Notification.Name("RafeWomen.lifeStageRequestDueDateEdit")
     /// A body asks the shell to open the existing stage chooser.
     static let lifeStageRequestStageSwitch = Notification.Name("RafeWomen.lifeStageRequestStageSwitch")
+    /// A body asks the shell to open the baby birth-date edit sheet (nursing).
+    static let lifeStageRequestBirthDateEdit = Notification.Name("RafeWomen.lifeStageRequestBirthDateEdit")
 }
 
 struct LifeStageCard<Content: View>: View {
@@ -72,6 +74,10 @@ struct LifeStageCard<Content: View>: View {
             .onReceive(NotificationCenter.default.publisher(for: .lifeStageRequestStageSwitch)) { _ in
                 guard stage == .pregnant || stage == .breastfeeding || stage == .cycle else { return }
                 showingStageSwitch = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .lifeStageRequestBirthDateEdit)) { _ in
+                guard stage == .breastfeeding else { return }
+                editingSheet = .babyBirthDate
             }
             .sheet(item: $editingSheet) { sheet in
                 dateEditSheet(sheet)
@@ -449,7 +455,11 @@ struct LifeStageCardContainer: View {
             }
         case .breastfeeding:
             LifeStageCard(stage: .breastfeeding, profile: profile) {
-                NursingCardBody()
+                NursingCardBody(model: NursingCardViewModel(
+                    repository: PersistentLifeStageRepository(modelContext: modelContext),
+                    waterRepository: WaterRepository(modelContext: modelContext),
+                    now: now
+                ))
             }
         }
     }

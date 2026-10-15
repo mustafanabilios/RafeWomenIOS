@@ -9,6 +9,7 @@
 
 import SwiftUI
 import UIKit
+import SwiftData
 
 // MARK: - Cycle card (mini period tracker)
 
@@ -825,15 +826,39 @@ private struct WeekSlider: View {
 
 /// Placeholder body — Part 5 fills this with the nursing mini-app card.
 struct NursingCardBody: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var model: NursingCardViewModel?
+
+    init(model: NursingCardViewModel? = nil) {
+        _model = State(initialValue: model)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Nursing")
-                .font(.homeSerif(.title2, .bold))
-                .foregroundStyle(Theme.textPrimary)
-            Text("Your nursing overview will live here.")
-                .font(.rafeFootnote)
-                .foregroundStyle(Theme.textSecondary)
+        Group {
+            if let model {
+                content(model)
+            } else {
+                Color.clear.frame(height: 1)
+                    .onAppear {
+                        model = NursingCardViewModel(
+                            repository: PersistentLifeStageRepository(modelContext: modelContext),
+                            waterRepository: WaterRepository(modelContext: modelContext),
+                            now: .now
+                        )
+                    }
+            }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .lifeStageDataDidChange)) { _ in
+            model?.refresh()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            model?.updateNow(.now)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            model?.updateNow(.now)
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: model?.waterFeedbackCounter ?? 0)
     }
 }
 
@@ -1013,4 +1038,309 @@ private func PregnancyCardPreview(_ model: PregnancyCardViewModel) -> some View 
         .background(Theme.background)
         .environment(\.dynamicTypeSize, .accessibility3)
         .modelContainer(try! SampleData.makePreviewContainer())
+}
+// MARK: - Nursing card
+
+extension NursingCardBody {
+
+    @ViewBuilder
+    func content(_ model: NursingCardViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if model.hasBirthDate {
+                header(model)
+                NursingProgressTrack(model: model)
+                    .padding(.top, 14)
+                calorieNote(model)
+                    .padding(.top, 14)
+                Divider().overlay(Theme.hairline)
+                    .padding(.top, 14)
+                focusSection(model)
+                    .padding(.top, 14)
+                waterRow(model)
+                    .padding(.top, 14)
+            } else {
+                emptyState(model)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.displayedGlasses)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.hasBirthDate)
+    }
+
+    @ViewBuilder
+    private func header(_ model: NursingCardViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(LifeStageClinicalConfig.Nursing.ageCaption)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(model.ageWeeks)")
+                    .font(.homeSerif(.largeTitle, .bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .monospacedDigit()
+                Text("weeks")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .padding(.trailing, 40)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(model.ageAccessibilityLabel))
+            if let subtitle = model.subtitle {
+                Text(subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+    @ViewBuilder
+    private func calorieNote(_ model: NursingCardViewModel) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Circle()
+                .fill(Theme.petal)
+                .frame(width: 36, height: 36)
+                .overlay {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.onPetal)
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.calorieNoteTitle)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(model.calorieNoteSub)
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func focusSection(_ model: NursingCardViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(LifeStageClinicalConfig.Nursing.focusCaption)
+                .font(.caption2.weight(.bold))
+                .tracking(0.8)
+                .foregroundStyle(Theme.textSecondary)
+            WrappingChipsRow(chips: model.focusChips)
+        }
+    }
+@ViewBuilder
+    private func waterRow(_ model: NursingCardViewModel) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Circle()
+                .fill(Theme.aquaMist)
+                .frame(width: 36, height: 36)
+                .overlay {
+                    Image(systemName: "drop.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.onSupport)
+                }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("Water")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(model.glassesValue)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.textSecondary)
+                        .monospacedDigit()
+                }
+                waterDrops(model)
+            }
+            Spacer(minLength: 8)
+            addGlassButton(model)
+        }
+        .padding(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 10))
+        .frame(minHeight: 56)
+        .background(Theme.surfaceInset, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func waterDrops(_ model: NursingCardViewModel) -> some View {
+        let dropCount = min(model.waterGoalGlasses, 12)
+        if dropCount > 0 {
+            HStack(spacing: 5) {
+                ForEach(0..<dropCount, id: \.self) { index in
+                    let isFilled = index < model.displayedGlasses
+                    Circle()
+                        .fill(isFilled ? Theme.aquaMist : .clear)
+                        .overlay {
+                            if isFilled {
+                                Circle().fill(Theme.aquaMist)
+                            } else {
+                                Circle().stroke(Theme.track, lineWidth: 1.5)
+                            }
+                        }
+                        .frame(width: 12, height: 12)
+                        .scaleEffect(isFilled ? 1 : 0.7)
+                        .opacity(isFilled ? 1 : 0.9)
+                }
+            }
+            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: model.displayedGlasses)
+            .accessibilityHidden(true)
+        }
+    }
+@ViewBuilder
+    private func addGlassButton(_ model: NursingCardViewModel) -> some View {
+        Button {
+            let before = model.displayedGlasses
+            model.addGlass()
+            if model.displayedGlasses != before {
+                UIAccessibility.post(notification: .announcement, argument: model.addAnnouncement)
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(Theme.onPrimary)
+                .frame(width: 44, height: 44)
+                .background(Theme.primaryFill, in: Circle())
+                .opacity(model.canAddGlass ? 1 : 0.4)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.canAddGlass)
+        .accessibilityLabel(Text("Add a glass of water"))
+        .contextMenu {
+            Button(role: .destructive) {
+                model.removeGlass()
+            } label: {
+                Label("Remove a glass", systemImage: "minus")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func emptyState(_ model: NursingCardViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Add your baby's birth date")
+                .font(.homeSerif(.title2, .bold))
+                .foregroundStyle(Theme.textPrimary)
+            Text("Rafe will show how old your baby is and adjust your daily needs.")
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            RafePrimaryButton(title: "Add birth date") {
+                NotificationCenter.default.post(name: .lifeStageRequestBirthDateEdit, object: nil)
+            }
+            .padding(.top, 12)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, 40)
+    }
+}
+// MARK: - Nursing progress track (display only)
+
+private struct NursingProgressTrack: View {
+    let model: NursingCardViewModel
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            VStack(spacing: 6) {
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Theme.track)
+                        .overlay(Capsule().stroke(Theme.trackEdge, lineWidth: 1))
+                        .frame(height: 8)
+                    Capsule()
+                        .fill(Theme.accent)
+                        .frame(width: max(0, model.progress) * width, height: 8)
+                    Circle()
+                        .fill(Theme.surfaceInset)
+                        .overlay(Circle().stroke(Theme.accent, lineWidth: 3))
+                        .frame(width: 28, height: 28)
+                        .shadow(color: Theme.shadow, radius: 4, y: 2)
+                        .overlay {
+                            Text("\(model.ageWeeks)")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(Theme.textPrimary)
+                                .monospacedDigit()
+                        }
+                        .offset(x: max(0, min(model.progress, 1)) * width - 14)
+                }
+                .frame(height: 28)
+                HStack(spacing: 0) {
+                    ForEach(Array(model.milestoneLabels.enumerated()), id: \.offset) { index, label in
+                        if index > 0 { Spacer() }
+                        Text(label)
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+            }
+        }
+        .frame(height: 48)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(model.ageAccessibilityLabel))
+    }
+}
+// MARK: - Nursing card previews
+
+private enum NursingPreview {
+    static let now = day(2026, 10, 13)
+    static func day(_ y: Int, _ m: Int, _ d: Int) -> Date {
+        Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+    }
+    static func model(birth: Date?, glasses: Int = 0) -> NursingCardViewModel {
+        let repo = InMemoryLifeStageRepository()
+        if let birth {
+            var settings = NursingSettingsRecord()
+            settings.babyBirthDate = birth
+            repo.saveNursingSettings(settings)
+        }
+        let container = try! ModelContainerFactory.makeInMemory()
+        let water = WaterRepository(modelContext: ModelContext(container))
+        for _ in 0..<glasses {
+            try? water.add(LifeStageClinicalConfig.Nursing.waterGlassMilliliters, on: now)
+        }
+        return NursingCardViewModel(repository: repo, waterRepository: water, now: now)
+    }
+    static var threeWeeks: NursingCardViewModel { model(birth: day(2026, 9, 22)) }
+    static var sample: NursingCardViewModel { model(birth: day(2026, 7, 21), glasses: 3) }
+    static var thirtyWeeks: NursingCardViewModel { model(birth: day(2026, 3, 14)) }
+    static var waterFull: NursingCardViewModel { model(birth: day(2026, 7, 21), glasses: 8) }
+    static var empty: NursingCardViewModel { model(birth: nil) }
+}
+
+#Preview("Nursing card, 3 weeks and 12 weeks") {
+    VStack(spacing: 16) {
+        LifeStageCard(stage: .breastfeeding, profile: nil) {
+            NursingCardBody(model: NursingPreview.threeWeeks)
+        }
+        LifeStageCard(stage: .breastfeeding, profile: nil) {
+            NursingCardBody(model: NursingPreview.sample)
+        }
+    }
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
+}
+#Preview("Nursing card, 30 weeks, full and empty") {
+    VStack(spacing: 16) {
+        LifeStageCard(stage: .breastfeeding, profile: nil) {
+            NursingCardBody(model: NursingPreview.thirtyWeeks)
+        }
+        LifeStageCard(stage: .breastfeeding, profile: nil) {
+            NursingCardBody(model: NursingPreview.waterFull)
+        }
+        LifeStageCard(stage: .breastfeeding, profile: nil) {
+            NursingCardBody(model: NursingPreview.empty)
+        }
+    }
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
+}
+
+#Preview("Nursing card, dark, AX3") {
+    LifeStageCard(stage: .breastfeeding, profile: nil) {
+        NursingCardBody(model: NursingPreview.sample)
+    }
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
+    .environment(\.colorScheme, .dark)
+    .environment(\.dynamicTypeSize, .accessibility3)
 }
