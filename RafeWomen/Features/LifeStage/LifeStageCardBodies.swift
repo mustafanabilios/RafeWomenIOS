@@ -475,19 +475,351 @@ private struct WrappingChipsRow: View {
     }
 }
 
-// MARK: - Placeholder bodies (Parts 4 and 5 replace these)
+// MARK: - Pregnancy card (week overview with slider)
 
-/// Placeholder body — Part 4 fills this with the pregnancy mini-app card.
+/// The real pregnancy body: header with trimester badge, a preview-only
+/// week slider, the baby-size row, trimester focus chips and the
+/// per-day prenatal vitamin flag. Nothing here is medical advice.
 struct PregnancyCardBody: View {
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Injected by previews and tests; the running app builds the model
+    /// from the environment's persistent repository on first appearance.
+    @State private var model: PregnancyCardViewModel?
+
+    init(model: PregnancyCardViewModel? = nil) {
+        _model = State(initialValue: model)
+    }
+
     var body: some View {
+        Group {
+            if let model {
+                content(model)
+            } else {
+                Color.clear.frame(height: 1)
+                    .onAppear {
+                        model = PregnancyCardViewModel(
+                            repository: PersistentLifeStageRepository(modelContext: modelContext),
+                            now: .now
+                        )
+                    }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .lifeStageDataDidChange)) { _ in
+            model?.refresh()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            model?.updateNow(.now)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            model?.updateNow(.now)
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: model?.vitaminFeedbackCounter ?? 0)
+    }
+
+    private func content(_ model: PregnancyCardViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if model.hasDueDate {
+                header(model)
+                WeekSlider(
+                    week: model.displayedWeek,
+                    onChange: { newValue in
+                        if reduceMotion {
+                            model.previewWeek = newValue
+                        } else {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                model.previewWeek = newValue
+                            }
+                        }
+                    },
+                    reduceMotion: reduceMotion
+                )
+                .padding(.top, 14)
+
+                babySizeRow(model)
+                    .padding(.top, 12)
+
+                Divider()
+                    .overlay(Theme.hairline)
+                    .padding(.top, 14)
+
+                Text("FOCUS THIS TRIMESTER")
+                    .font(.caption2.weight(.bold))
+                    .tracking(0.8)
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.top, 14)
+
+                if !model.focusChips.isEmpty {
+                    WrappingChipsRow(chips: model.focusChips)
+                        .padding(.top, 10)
+                }
+
+                vitaminRow(model)
+                    .padding(.top, 14)
+
+                if model.isPastDue {
+                    arrivedButton
+                        .padding(.top, 12)
+                }
+            } else {
+                emptyState
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.vitaminTakenToday)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.previewWeek)
+    }
+
+    // MARK: Header
+
+    private func header(_ model: PregnancyCardViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("Week")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                Text("\(model.displayedWeek)")
+                    .font(.homeSerif(.largeTitle, .bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .monospacedDigit()
+                if let badge = model.trimesterBadge {
+                    Text(badge)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Theme.onPetal)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 26)
+                        .background(Theme.petal, in: Capsule())
+                }
+            }
+            .padding(.trailing, 40) // menu button clearance
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let subline = model.headerSubline {
+                Text(subline)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: Baby size
+
+    private func babySizeRow(_ model: PregnancyCardViewModel) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Circle()
+                .fill(Theme.petal)
+                .frame(width: 36, height: 36)
+                .overlay {
+                    Image(systemName: "leaf")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.onPetal)
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Baby is about the size of **\(model.babySizeText ?? "")**")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = model.babySizeDetail {
+                    Text("\(detail) · typical average")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Prenatal vitamin row
+
+    private func vitaminRow(_ model: PregnancyCardViewModel) -> some View {
+        HStack(spacing: 12) {
+            Circle()
+                .fill(Theme.butter)
+                .frame(width: 36, height: 36)
+                .overlay {
+                    Image(systemName: "pill.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.onSupport)
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Prenatal vitamin")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                Text(model.vitaminTakenToday ? "Taken today" : "Not taken yet")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .accessibilityHidden(true)
+            Spacer(minLength: 0)
+            Toggle("", isOn: Binding(
+                get: { model.vitaminTakenToday },
+                set: { model.setVitamin($0) }
+            ))
+            .tint(Theme.accent)
+            .labelsHidden()
+            .accessibilityLabel(Text("Prenatal vitamin"))
+            .accessibilityValue(Text(model.vitaminTakenToday ? "Taken today" : "Not taken yet"))
+        }
+        .padding(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 10))
+        .frame(minHeight: 56)
+        .background(
+            Theme.surfaceInset,
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+    }
+
+    // MARK: States
+
+    private var emptyState: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Pregnancy")
+            Text("Add your due date")
                 .font(.homeSerif(.title2, .bold))
                 .foregroundStyle(Theme.textPrimary)
-            Text("Your pregnancy week overview will live here.")
-                .font(.rafeFootnote)
+            Text("Rafe will show your week and what matters most right now.")
+                .font(.footnote)
                 .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            RafePrimaryButton(title: "Add due date") {
+                NotificationCenter.default.post(name: .lifeStageRequestDueDateEdit, object: nil)
+            }
+            .padding(.top, 8)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var arrivedButton: some View {
+        Button {
+            NotificationCenter.default.post(name: .lifeStageRequestStageSwitch, object: nil)
+        } label: {
+            Text("Has your baby arrived?")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Week slider
+
+/// A preview-only pregnancy week slider. Range 1...40 with integer
+/// steps; dragging anywhere on the control moves the knob.
+private struct WeekSlider: View {
+    let week: Int
+    let onChange: (Int) -> Void
+    var reduceMotion: Bool
+
+    private let weekRange = 1...40
+    private let firstDividerFraction: CGFloat = (13.5 - 1) / 39
+    private let secondDividerFraction: CGFloat = (27.5 - 1) / 39
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            VStack(spacing: 4) {
+                track(width: width)
+                trimesterLabels(width: width)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let newWeek = week(atX: value.location.x, width: width)
+                        if newWeek != week {
+                            onChange(newWeek)
+                        }
+                    }
+            )
+        }
+        .frame(height: 48)
+        .frame(minHeight: 44)
+        .sensoryFeedback(.selection, trigger: week)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Pregnancy week"))
+        .accessibilityValue(Text("Week \(week)"))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                onChange(min(week + 1, weekRange.upperBound))
+            case .decrement:
+                onChange(max(week - 1, weekRange.lowerBound))
+            @unknown default:
+                break
+            }
+        }
+    }
+
+    private func track(width: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            // Track
+            Capsule()
+                .fill(Theme.track)
+                .overlay(Capsule().stroke(Theme.trackEdge, lineWidth: 1))
+                .frame(height: 8)
+            // Fill up to the knob centre
+            Capsule()
+                .fill(Theme.accent)
+                .frame(width: max(knobX(width: width), 8), height: 8)
+            // Trimester dividers
+            ForEach([firstDividerFraction, secondDividerFraction], id: \.self) { fraction in
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(Theme.surface)
+                    .frame(width: 3, height: 8)
+                    .offset(x: fraction * width - 1.5)
+            }
+            // Knob
+            Circle()
+                .fill(Theme.surfaceInset)
+                .overlay(Circle().stroke(Theme.accent, lineWidth: 3))
+                .frame(width: 28, height: 28)
+                .shadow(color: Theme.shadow, radius: 4, y: 2)
+                .overlay {
+                    Text("\(week)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
+                .offset(x: knobX(width: width) - 14)
+        }
+        .frame(height: 28)
+    }
+
+    private func trimesterLabels(width: CGFloat) -> some View {
+        let active = LifeStageClinicalConfig.Pregnancy.trimester(forWeek: week)
+        return HStack(spacing: 0) {
+            trimesterLabel("1st", isActive: active == .first)
+                .frame(width: width * 13 / 40, alignment: .leading)
+            trimesterLabel("2nd", isActive: active == .second)
+                .frame(width: width * 14 / 40, alignment: .center)
+            trimesterLabel("3rd", isActive: active == .third)
+                .frame(width: width * 13 / 40, alignment: .trailing)
+        }
+    }
+
+    private func trimesterLabel(_ text: String, isActive: Bool) -> some View {
+        Text(text)
+            .font(.caption2.weight(isActive ? .bold : .regular))
+            .foregroundStyle(isActive ? Theme.textPrimary : Theme.textSecondary)
+    }
+
+    private func fractionX(_ fraction: CGFloat, width: CGFloat) -> CGFloat {
+        min(max(fraction, 0), 1) * width
+    }
+
+    private func knobX(width: CGFloat) -> CGFloat {
+        fractionX(CGFloat(week - 1) / 39.0, width: width)
+    }
+
+    private func week(atX x: CGFloat, width: CGFloat) -> Int {
+        guard width > 0 else { return week }
+        let fraction = min(max(x / width, 0), 1)
+        return min(max(Int((fraction * 39).rounded()) + 1, weekRange.lowerBound), weekRange.upperBound)
     }
 }
 
@@ -582,6 +914,101 @@ private func CycleCardPreview(_ model: CycleCardViewModel) -> some View {
 
 #Preview("Cycle card, sample, AX3") {
     CycleCardPreview(CyclePreview.sample)
+        .padding(Theme.screenPadding)
+        .background(Theme.background)
+        .environment(\.dynamicTypeSize, .accessibility3)
+        .modelContainer(try! SampleData.makePreviewContainer())
+}
+
+
+// MARK: - Pregnancy previews
+
+private enum PregnancyPreview {
+    static let now = day(2026, 10, 13)
+
+    static func day(_ y: Int, _ m: Int, _ d: Int) -> Date {
+        Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+    }
+
+    static func model(dueDate: Date?, previewWeek: Int? = nil) -> PregnancyCardViewModel {
+        let repo = InMemoryLifeStageRepository()
+        if let dueDate {
+            var settings = repo.pregnancySettings()
+            settings.dueDate = dueDate
+            repo.savePregnancySettings(settings)
+        }
+        let model = PregnancyCardViewModel(repository: repo, now: now)
+        model.previewWeek = previewWeek
+        return model
+    }
+
+    /// Due 2027-01-31 on 2026-10-13 — week 24.
+    static var sample: PregnancyCardViewModel { model(dueDate: day(2027, 1, 31)) }
+    static var week8: PregnancyCardViewModel { model(dueDate: now.addingTimeInterval(224 * 86_400)) }
+    static var week38: PregnancyCardViewModel { model(dueDate: now.addingTimeInterval(42 * 86_400)) }
+    static var previewing28: PregnancyCardViewModel { model(dueDate: day(2027, 1, 31), previewWeek: 28) }
+    static var empty: PregnancyCardViewModel { model(dueDate: nil) }
+    static var pastDue: PregnancyCardViewModel { model(dueDate: day(2026, 10, 3)) }
+}
+
+private func PregnancyCardPreview(_ model: PregnancyCardViewModel) -> some View {
+    LifeStageCard(stage: .pregnant, profile: nil) {
+        PregnancyCardBody(model: model)
+    }
+}
+
+#Preview("Pregnancy card, week 8") {
+    PregnancyCardPreview(PregnancyPreview.week8)
+        .padding(Theme.screenPadding)
+        .background(Theme.background)
+        .modelContainer(try! SampleData.makePreviewContainer())
+}
+
+#Preview("Pregnancy card, week 24") {
+    PregnancyCardPreview(PregnancyPreview.sample)
+        .padding(Theme.screenPadding)
+        .background(Theme.background)
+        .modelContainer(try! SampleData.makePreviewContainer())
+}
+
+#Preview("Pregnancy card, week 38") {
+    PregnancyCardPreview(PregnancyPreview.week38)
+        .padding(Theme.screenPadding)
+        .background(Theme.background)
+        .modelContainer(try! SampleData.makePreviewContainer())
+}
+
+#Preview("Pregnancy card, previewing week 28") {
+    PregnancyCardPreview(PregnancyPreview.previewing28)
+        .padding(Theme.screenPadding)
+        .background(Theme.background)
+        .modelContainer(try! SampleData.makePreviewContainer())
+}
+
+#Preview("Pregnancy card, empty") {
+    PregnancyCardPreview(PregnancyPreview.empty)
+        .padding(Theme.screenPadding)
+        .background(Theme.background)
+        .modelContainer(try! SampleData.makePreviewContainer())
+}
+
+#Preview("Pregnancy card, past due") {
+    PregnancyCardPreview(PregnancyPreview.pastDue)
+        .padding(Theme.screenPadding)
+        .background(Theme.background)
+        .modelContainer(try! SampleData.makePreviewContainer())
+}
+
+#Preview("Pregnancy card, sample, dark") {
+    PregnancyCardPreview(PregnancyPreview.sample)
+        .padding(Theme.screenPadding)
+        .background(Theme.background)
+        .environment(\.colorScheme, .dark)
+        .modelContainer(try! SampleData.makePreviewContainer())
+}
+
+#Preview("Pregnancy card, sample, AX3") {
+    PregnancyCardPreview(PregnancyPreview.sample)
         .padding(Theme.screenPadding)
         .background(Theme.background)
         .environment(\.dynamicTypeSize, .accessibility3)

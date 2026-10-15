@@ -68,47 +68,21 @@ enum LifeStageClinicalConfig {
             return .third
         }
 
-        /// Typical-average size comparisons by week. Purely illustrative
-        /// and labelled as such wherever shown. The engine returns the
-        /// entry with the largest week at or below the requested week.
-        static let babySizes: [(week: Int, size: String)] = [
-            (4, "a poppy seed"),
-            (5, "an apple seed"),
-            (6, "a lentil"),
-            (7, "a blueberry"),
-            (8, "a raspberry"),
-            (9, "a cherry"),
-            (10, "a kumquat"),
-            (11, "a fig"),
-            (12, "a lime"),
-            (13, "a peach"),
-            (14, "a lemon"),
-            (15, "an apple"),
-            (16, "an avocado"),
-            (17, "a pear"),
-            (18, "a bell pepper"),
-            (19, "a mango"),
-            (20, "a banana"),
-            (21, "a carrot"),
-            (22, "a spaghetti squash"),
-            (23, "a large mango"),
-            (24, "an ear of corn"),
-            (25, "a rutabaga"),
-            (26, "a zucchini"),
-            (27, "a cauliflower"),
-            (28, "an eggplant"),
-            (29, "a butternut squash"),
-            (30, "a large cabbage"),
-            (31, "a coconut"),
-            (32, "a pineapple"),
-            (33, "a pineapple"),
-            (34, "a cantaloupe"),
-            (35, "a honeydew melon"),
-            (36, "a head of romaine lettuce"),
-            (37, "a bunch of Swiss chard"),
-            (38, "a small pumpkin"),
-            (39, "a small watermelon"),
-            (40, "a watermelon")
+        /// Typical-average size, length and weight comparisons by week.
+        /// Purely illustrative and labelled as such wherever shown. The
+        /// engine returns the entry with the largest week at or below
+        /// the requested week.
+        static let babySizes: [(week: Int, size: String, sizeDetail: String)] = [
+            (4, "a poppy seed", "under 1 cm"),
+            (8, "a raspberry", "1.6 cm · 1 g"),
+            (12, "a lime", "5.4 cm · 14 g"),
+            (16, "an avocado", "11.6 cm · 100 g"),
+            (20, "a banana", "25 cm · 300 g"),
+            (24, "an ear of corn", "30 cm · 600 g"),
+            (28, "an eggplant", "37 cm · 1 kg"),
+            (32, "a squash", "42 cm · 1.7 kg"),
+            (36, "a honeydew melon", "47 cm · 2.6 kg"),
+            (40, "a watermelon", "51 cm · 3.4 kg")
         ]
 
         /// The entry with the largest week at or below the requested
@@ -117,11 +91,16 @@ enum LifeStageClinicalConfig {
             babySizes.last(where: { $0.week <= week })?.size ?? babySizes[0].size
         }
 
+        /// The matching length-and-weight line, e.g. "30 cm · 600 g".
+        static func babySizeDetail(forWeek week: Int) -> String {
+            babySizes.last(where: { $0.week <= week })?.sizeDetail ?? babySizes[0].sizeDetail
+        }
+
         /// Educational focus nutrients per trimester.
         static let focusChipsByTrimester: [PregnancyTrimester: [String]] = [
-            .first: ["Folate", "Iron", "Steady hydration"],
-            .second: ["Calcium", "Vitamin D", "Protein"],
-            .third: ["Iron", "Omega-3", "Fiber"]
+            .first: ["Folate", "Hydration", "Small meals"],
+            .second: ["Iron", "Calcium", "Protein", "Omega-3"],
+            .third: ["Iron", "Protein", "Fibre", "Small meals"]
         ]
     }
 

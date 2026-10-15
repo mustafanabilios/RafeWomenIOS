@@ -16,6 +16,10 @@ import SwiftData
 /// bodies reading the same repository recalculate live.
 extension Notification.Name {
     static let lifeStageDataDidChange = Notification.Name("RafeWomen.lifeStageDataDidChange")
+    /// A body asks the shell to open its due-date edit sheet (pregnancy).
+    static let lifeStageRequestDueDateEdit = Notification.Name("RafeWomen.lifeStageRequestDueDateEdit")
+    /// A body asks the shell to open the existing stage chooser.
+    static let lifeStageRequestStageSwitch = Notification.Name("RafeWomen.lifeStageRequestStageSwitch")
 }
 
 struct LifeStageCard<Content: View>: View {
@@ -61,6 +65,14 @@ struct LifeStageCard<Content: View>: View {
             }
             .onChange(of: stage) { _, _ in reloadSettings() }
             .onChange(of: profile?.activeLifeStage) { _, _ in reloadSettings() }
+            .onReceive(NotificationCenter.default.publisher(for: .lifeStageRequestDueDateEdit)) { _ in
+                guard stage == .pregnant else { return }
+                editingSheet = .dueDate
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .lifeStageRequestStageSwitch)) { _ in
+                guard stage == .pregnant || stage == .breastfeeding || stage == .cycle else { return }
+                showingStageSwitch = true
+            }
             .sheet(item: $editingSheet) { sheet in
                 dateEditSheet(sheet)
                     .presentationDetents([.medium])
@@ -430,7 +442,10 @@ struct LifeStageCardContainer: View {
             }
         case .pregnant:
             LifeStageCard(stage: .pregnant, profile: profile) {
-                PregnancyCardBody()
+                PregnancyCardBody(model: PregnancyCardViewModel(
+                    repository: PersistentLifeStageRepository(modelContext: modelContext),
+                    now: now
+                ))
             }
         case .breastfeeding:
             LifeStageCard(stage: .breastfeeding, profile: profile) {
