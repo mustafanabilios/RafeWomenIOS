@@ -29,19 +29,23 @@ enum LifeStageClinicalConfig {
         /// Calm, educational insight text per phase. No warnings, no
         /// guilt, no red-flag framing anywhere.
         static let phaseInsight: [CyclePhase: String] = [
-            .menstrual: "Your body is doing quiet, steady work this week. Warm, nourishing meals can feel especially supportive.",
-            .follicular: "Energy often builds through this phase. Steady, balanced meals help you make the most of it.",
-            .midCycle: "Mid-cycle, energy can feel at its peak. Regular meals keep it even.",
-            .luteal: "Appetite can rise before your period. Regular meals with protein can help cravings feel steadier."
+            .menstrual: "Iron and fluids matter most now. Go gently with yourself.",
+            .follicular: "Energy often builds. A good time for protein and fibre-rich meals.",
+            .midCycle: "Energy is often at its peak. Keep meals balanced and stay hydrated.",
+            .luteal: "Appetite often rises in this phase. Plan magnesium-rich snacks and complex carbs."
         ]
 
         /// Supporting focus chips per phase; short educational labels.
         static let phaseFocusChips: [CyclePhase: [String]] = [
-            .menstrual: ["Iron-rich foods", "Warmth", "Rest"],
-            .follicular: ["Protein", "Whole grains", "Movement"],
-            .midCycle: ["Steady fuel", "Hydration", "Fiber"],
-            .luteal: ["Protein", "Magnesium", "Regular meals"]
+            .menstrual: ["Iron", "Vitamin C", "Hydration"],
+            .follicular: ["Protein", "Fibre", "Leafy greens"],
+            .midCycle: ["Fibre", "Protein", "Hydration"],
+            .luteal: ["Magnesium", "Complex carbs", "Hydration"]
         ]
+
+        /// Logging a start closer than this to an existing one asks the
+        /// user first, so a mistyped day never splits one cycle in two.
+        static let minDaysBetweenPeriodStarts = 10
 
         /// A late period is described neutrally, never as a problem.
         static func latenessNote(daysLate: Int) -> String {

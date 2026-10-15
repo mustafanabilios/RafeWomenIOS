@@ -192,6 +192,7 @@ enum HomePresenter {
         on date: Date,
         pregnancyWeek: Int? = nil,
         nursingWeeks: Int? = nil,
+        cycleDayOverride: Int? = nil,
         calendar: Calendar = .current
     ) -> HomeStagePillModel {
         let stage = profile?.activeLifeStage ?? .normal
@@ -201,6 +202,15 @@ enum HomePresenter {
         case .normal:
             return HomeStagePillModel(text: "\(stage.title) · \(goal)", iconName: stage.iconName)
         case .cycle:
+            // A live override comes from the card's own period logs, so
+            // the pill matches the cycle card right after a log or an
+            // edit from the card menu.
+            if let cycleDayOverride {
+                return HomeStagePillModel(
+                    text: "Cycle day \(cycleDayOverride) · \(goal)",
+                    iconName: "arrow.2.circlepath"
+                )
+            }
             if let start = profile?.lastPeriodStartDate,
                let length = profile?.cycleLengthDays, length > 0 {
                 let day = cycleDay(from: start, on: date, length: length, calendar: calendar)

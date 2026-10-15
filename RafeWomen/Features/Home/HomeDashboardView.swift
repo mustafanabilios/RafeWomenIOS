@@ -34,6 +34,8 @@ struct HomeDashboardView: View {
     @Query(sort: [SortDescriptor(\WaterLog.loggedAt, order: .reverse)])
     private var allWaterLogs: [WaterLog]
 
+    @Query private var periodLogModels: [PeriodLog]
+
     @State private var todaysTarget: DailyTarget?
     @State private var pastTarget: DailyTarget?
     @State private var isExplanationPresented = false
@@ -88,7 +90,7 @@ struct HomeDashboardView: View {
     /// The stage-adjusted target used only for the life-stage tab's
     /// "kcal left" pill and note. Part 6 wires this into the whole app.
     private var adjustedStageTarget: (total: Int, extra: Int)? {
-        guard let profile, let todaysTarget else { return nil }
+        guard let profile else { return nil }
         let bmr = VersionedNutritionCalculator.mifflinStJeorBMR(
             weightKilograms: profile.currentWeightKilograms,
             heightCentimeters: profile.heightCentimeters,
@@ -114,6 +116,22 @@ struct HomeDashboardView: View {
             return (Int(clinicianTarget.rounded()), result.extra)
         }
         return (result.total, result.extra)
+    }
+
+    /// The cycle day the card shows — recomputed from the logged
+    /// period starts, so the pill matches the card the moment a period
+    /// is logged or edited. Nil when nothing is logged yet.
+    private var currentCycleDay: Int? {
+        guard lifeStage == .cycle else { return nil }
+        let logs = periodLogModels.map {
+            PeriodLogRecord(id: $0.id, startDate: $0.startDate, endDate: $0.endDate)
+        }
+        guard !logs.isEmpty else { return nil }
+        return CycleEngine.snapshot(
+            now: .now,
+            logs: logs,
+            settings: lifeStageRepository.cycleSettings()
+        ).dayOfCycle
     }
 
     private var selectedDate: Date {
@@ -212,7 +230,8 @@ struct HomeDashboardView: View {
                         for: profile,
                         on: selectedDate,
                         pregnancyWeek: currentPregnancyWeek,
-                        nursingWeeks: currentNursingWeeks
+                        nursingWeeks: currentNursingWeeks,
+                        cycleDayOverride: currentCycleDay
                     ),
                     action: onOpenProfile
                 )

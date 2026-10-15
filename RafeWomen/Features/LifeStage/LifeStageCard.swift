@@ -12,6 +12,12 @@
 import SwiftUI
 import SwiftData
 
+/// Posted when the card's menu edits period logs or cycle settings, so
+/// bodies reading the same repository recalculate live.
+extension Notification.Name {
+    static let lifeStageDataDidChange = Notification.Name("RafeWomen.lifeStageDataDidChange")
+}
+
 struct LifeStageCard<Content: View>: View {
 
     let stage: LifeStage
@@ -40,7 +46,6 @@ struct LifeStageCard<Content: View>: View {
 
     var body: some View {
         content()
-            .padding(.trailing, 40)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
             .background(
@@ -244,6 +249,7 @@ struct LifeStageCard<Content: View>: View {
     private func saveCycle(_ record: CycleSettingsRecord) {
         repository.saveCycleSettings(record)
         cycleSettings = repository.cycleSettings()
+        NotificationCenter.default.post(name: .lifeStageDataDidChange, object: nil)
     }
 
     private func savePregnancy(_ record: PregnancySettingsRecord) {
@@ -379,6 +385,7 @@ struct LifeStageCard<Content: View>: View {
                 repository.deletePeriodLog(id: last.id)
             }
             repository.logPeriodStart(on: day)
+            NotificationCenter.default.post(name: .lifeStageDataDidChange, object: nil)
         case .dueDate:
             var updated = pregnancySettings
             updated.dueDate = day
@@ -400,11 +407,15 @@ struct LifeStageCard<Content: View>: View {
 
 // MARK: - Container
 
-/// Switches the shell on the stage; Parts 3-5 replace the placeholder
-/// bodies with the real mini-app content.
+/// Switches the shell on the stage. The cycle body gets a view model
+/// over the real persistent repository; Parts 4 and 5 follow the same
+/// pattern for pregnancy and nursing.
 struct LifeStageCardContainer: View {
     let stage: LifeStage
     let profile: WomanProfile?
+    var now: Date = .now
+
+    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         switch stage {
@@ -412,7 +423,10 @@ struct LifeStageCardContainer: View {
             EmptyView()
         case .cycle:
             LifeStageCard(stage: .cycle, profile: profile) {
-                CycleCardBody()
+                CycleCardBody(model: CycleCardViewModel(
+                    repository: PersistentLifeStageRepository(modelContext: modelContext),
+                    now: now
+                ))
             }
         case .pregnant:
             LifeStageCard(stage: .pregnant, profile: profile) {

@@ -30,7 +30,7 @@ enum CycleLateness: Equatable {
     case late(days: Int)
 }
 
-struct CycleSnapshot {
+struct CycleSnapshot: Equatable {
     var cycleLength: Int
     var periodLength: Int
     var dayOfCycle: Int

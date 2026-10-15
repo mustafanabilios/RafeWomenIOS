@@ -33,6 +33,7 @@ struct RafeWomenApp: App {
             _ = await AddMealModelTests.runAll()
             _ = await BarcodeServiceTests.runAll()
             _ = await CycleEngineTests.runAll()
+            _ = await CycleCardViewModelTests.runAll()
             _ = await PregnancyEngineTests.runAll()
             _ = await NursingEngineTests.runAll()
             _ = await CalorieTargetAdjusterTests.runAll()
