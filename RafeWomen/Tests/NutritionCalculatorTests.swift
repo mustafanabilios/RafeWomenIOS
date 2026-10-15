@@ -92,6 +92,8 @@ enum NutritionCalculatorTests {
         let pregnantSecond = target(profile(stage: .pregnant, pregnancyWeek: 20))
         expect(pregnantSecond.estimatedCalories == expectedBaseCalories + 340,
                "pregnant: second trimester adds a conservative +340 kcal")
+        expect(pregnantSecond.explanation.contains("+340 kcal for your 2nd trimester"),
+               "pregnant: explanation states the trimester extra")
         let pregnantThird = target(profile(stage: .pregnant, pregnancyWeek: 32))
         expect(pregnantThird.estimatedCalories == expectedBaseCalories + 450,
                "pregnant: third trimester adds a conservative +450 kcal")
@@ -103,53 +105,54 @@ enum NutritionCalculatorTests {
         let pregnantLosing = target(profile(stage: .pregnant, goal: .loseWeight, pregnancyWeek: 20))
         expect(pregnantLosing.estimatedCalories == expectedBaseCalories + 340,
                "pregnant: weight-loss goal is ignored during pregnancy")
-        expect(pregnantLosing.explanation.contains("No weight-loss"),
+        expect(pregnantLosing.explanation.contains("Weight loss is paused"),
                "pregnant: explanation states no deficit is applied")
+        expect(pregnantLosing.explanation.contains("maintenance plus what your body needs"),
+               "pregnant: explanation carries the maintenance rule")
 
         // MARK: Breastfeeding stage
 
+        // The nursing extra is one typical average for every mode; the
+        // deficit rules live in the CalorieTargetAdjuster's guardrails.
         let feedingExclusive = target(profile(
             stage: .breastfeeding,
             babyAgeMonths: 3,
             breastfeedingMode: .exclusive
         ))
-        expect(feedingExclusive.estimatedCalories == expectedBaseCalories + 400,
-               "breastfeeding: exclusive feeding adds a conservative +400 kcal")
+        expect(feedingExclusive.estimatedCalories == expectedBaseCalories + 330,
+               "breastfeeding: nursing adds a typical average of +330 kcal")
+        expect(feedingExclusive.explanation.contains("+330 kcal for nursing."),
+               "breastfeeding: explanation states the nursing extra")
 
         let feedingCombination = target(profile(
             stage: .breastfeeding,
             babyAgeMonths: 2,
             breastfeedingMode: .combination
         ))
-        expect(feedingCombination.estimatedCalories == expectedBaseCalories + 300,
-               "breastfeeding: combination feeding adds +300 kcal")
+        expect(feedingCombination.estimatedCalories == expectedBaseCalories + 330,
+               "breastfeeding: combination feeding keeps the same typical average")
 
-        let feedingSupplementing = target(profile(
-            stage: .breastfeeding,
-            babyAgeMonths: 4,
-            breastfeedingMode: .supplementing
-        ))
-        expect(feedingSupplementing.estimatedCalories == expectedBaseCalories + 200,
-               "breastfeeding: mostly-formula feeding adds +200 kcal")
-
-        // From six months, milk needs ease as solids begin.
-        let feedingLater = target(profile(
-            stage: .breastfeeding,
-            babyAgeMonths: 8,
-            breastfeedingMode: .exclusive
-        ))
-        expect(feedingLater.estimatedCalories == expectedBaseCalories + 300,
-               "breastfeeding: after six months the addition eases by 100 kcal")
-
-        // No aggressive weight loss while feeding either.
+        // No aggressive weight loss while feeding: inside the first
+        // eight weeks the deficit is removed entirely. (3 months ≈ 13
+        // weeks, so the gentle cap applies here instead.)
         let feedingLosing = target(profile(
             stage: .breastfeeding,
             goal: .loseWeight,
             babyAgeMonths: 3,
             breastfeedingMode: .exclusive
         ))
-        expect(feedingLosing.estimatedCalories == expectedBaseCalories + 400,
-               "breastfeeding: weight-loss goal is ignored while feeding")
+        expect(feedingLosing.estimatedCalories == expectedBaseCalories + 330 - 300,
+               "breastfeeding: any weight-loss adjustment is capped at a gentle 300 kcal")
+
+        let feedingVeryEarly = target(profile(
+            stage: .breastfeeding,
+            goal: .loseWeight,
+            babyAgeMonths: 1
+        ))
+        expect(feedingVeryEarly.estimatedCalories == expectedBaseCalories + 330,
+               "breastfeeding: no weight-loss adjustment in the first weeks after birth")
+        expect(feedingVeryEarly.explanation.contains("milk supply"),
+               "breastfeeding: explanation states the early pause")
 
         // MARK: Clinician override
 

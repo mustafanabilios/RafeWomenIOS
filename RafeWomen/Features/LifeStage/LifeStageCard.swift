@@ -44,6 +44,7 @@ struct LifeStageCard<Content: View>: View {
     @State private var nursingSettings = NursingSettingsRecord()
     @State private var editingSheet: EditingSheet?
     @State private var showingStageSwitch = false
+    @State private var showingEstimatesInfo = false
     @State private var draftDate = Date.now
 
     private var repository: LifeStageRepository {
@@ -87,6 +88,9 @@ struct LifeStageCard<Content: View>: View {
                 if let profile {
                     StageSwitchFlow(profile: profile)
                 }
+            }
+            .sheet(isPresented: $showingEstimatesInfo) {
+                estimatesInfoSheet
             }
     }
 
@@ -173,6 +177,7 @@ struct LifeStageCard<Content: View>: View {
                 ))
             }
             Divider()
+            aboutEstimatesButton
             changeStageButton
         }
     }
@@ -203,6 +208,7 @@ struct LifeStageCard<Content: View>: View {
                 ))
             }
             Divider()
+            aboutEstimatesButton
             changeStageButton
         }
     }
@@ -236,7 +242,17 @@ struct LifeStageCard<Content: View>: View {
                 }
             ))
             Divider()
+            aboutEstimatesButton
             changeStageButton
+        }
+    }
+
+    /// One "About these estimates" entry at the end of every card menu.
+    private var aboutEstimatesButton: some View {
+        Button {
+            showingEstimatesInfo = true
+        } label: {
+            Label(LifeStageClinicalConfig.Estimates.title, systemImage: "info.circle")
         }
     }
 
@@ -408,18 +424,65 @@ struct LifeStageCard<Content: View>: View {
             var updated = pregnancySettings
             updated.dueDate = day
             savePregnancy(updated)
+            // Keep the profile's week in step so the calculator, pill
+            // and Insights all follow the same real date.
+            syncProfilePregnancyWeek(dueDate: day)
         case .babyBirthDate:
             var updated = nursingSettings
             updated.babyBirthDate = day
             saveNursing(updated)
+            syncProfileBabyAge(birthDate: day)
         }
         editingSheet = nil
+    }
+
+    private func syncProfilePregnancyWeek(dueDate: Date) {
+        guard let profile else { return }
+        profile.pregnancyWeek = PregnancyEngine.snapshot(now: .now, dueDate: dueDate).week
+        try? ProfileRepository(modelContext: modelContext).updateProfile(profile)
+    }
+
+    private func syncProfileBabyAge(birthDate: Date) {
+        guard let profile else { return }
+        let days = Calendar.current.dateComponents([.day], from: birthDate, to: .now).day ?? 0
+        profile.babyAgeMonths = max(0, Int((Double(days) / 30.44).rounded()))
+        try? ProfileRepository(modelContext: modelContext).updateProfile(profile)
     }
 
     private func shortDayString(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "MMM d"
         return formatter.string(from: date)
+    }
+
+    // MARK: - About these estimates
+
+    private var estimatesInfoSheet: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(LifeStageClinicalConfig.Estimates.title)
+                    .font(.homeSerif(.title2, .bold))
+                    .foregroundStyle(Theme.textPrimary)
+                Text(LifeStageClinicalConfig.Estimates.body)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 30)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Spacer(minLength: 0)
+
+            RafePrimaryButton(title: "Done") {
+                showingEstimatesInfo = false
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 18)
+        }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.hidden)
     }
 }
 

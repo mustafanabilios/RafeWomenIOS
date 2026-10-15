@@ -163,4 +163,27 @@ enum LifeStageClinicalConfig {
         /// Even later, any deficit stays gentle — at most this much.
         static let nursingMaxDeficitKcal = 300
     }
+
+    // MARK: - Target explanation sentences
+
+    /// The one-sentence rule shown wherever a target explanation lives.
+    enum TargetNotes {
+        static let stageMaintain = "While you are pregnant or nursing, Rafe keeps your goal at maintenance plus what your body needs."
+    }
+
+    // MARK: - Card menu copy
+
+    /// The "About these estimates" sheet shown from every card menu.
+    enum Estimates {
+        static let title = "About these estimates"
+        static let body = "Rafe shows typical averages to help you plan meals. Every body is different. Rafe is not medical advice. For questions about your cycle, pregnancy or feeding, talk to your doctor, midwife or lactation consultant."
+    }
+
+    /// The quiet inline card on Home when a due date has long passed.
+    enum ArrivalCard {
+        static let title = "Has your baby arrived?"
+        static let message = "If your baby is here, Rafe can switch your card to nursing — your logs stay safe."
+        static let yes = "Yes"
+        static let notYet = "Not yet"
+    }
 }

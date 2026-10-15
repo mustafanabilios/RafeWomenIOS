@@ -22,6 +22,9 @@ struct HomeDashboardView: View {
     /// day Home is currently showing. 0 = Today, 1 = Yesterday, 2 = 2
     /// days ago.
     @Binding var selectedDayOffset: Int
+    /// Opens the stage-switch flow (e.g. from the baby-arrival card).
+    /// The date defaults the new stage's missing-date ask.
+    var onRequestStageSwitch: (LifeStage, Date?) -> Void = { _, _ in }
 
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
@@ -87,8 +90,9 @@ struct HomeDashboardView: View {
         return nil
     }
 
-    /// The stage-adjusted target used only for the life-stage tab's
-    /// "kcal left" pill and note. Part 6 wires this into the whole app.
+    /// The stage-adjusted extra used for the life-stage tab's "kcal
+    /// left" pill and note; the ring, macros and Insights use the
+    /// adjusted target straight from the calculator.
     private var adjustedStageTarget: (total: Int, extra: Int)? {
         guard let profile else { return nil }
         let bmr = VersionedNutritionCalculator.mifflinStJeorBMR(
@@ -242,6 +246,12 @@ struct HomeDashboardView: View {
 
                 Group {
                     if isLifeStageTab {
+                        if showsBabyArrivalCard {
+                            babyArrivalCard
+                                .padding(.top, 18)
+                                .transition(.opacity)
+                        }
+
                         LifeStageCardContainer(stage: lifeStage, profile: profile)
                             .padding(.top, 6)
                             .transition(.opacity)
@@ -414,6 +424,77 @@ struct HomeDashboardView: View {
     private var stageRemainingText: String {
         let value = Int(abs(stageRemainingCalories).rounded()).formatted()
         return stageIsOverTarget ? "\(value) kcal over" : "\(value) kcal left"
+    }
+
+    // MARK: - Baby arrival card
+
+    /// The due date from the pregnancy card, if set.
+    private var pregnancyDueDate: Date? {
+        guard lifeStage == .pregnant else { return nil }
+        return lifeStageRepository.pregnancySettings().dueDate
+    }
+
+    /// Shown once the due date has passed by seven days or more, and
+    /// hidden for seven days after a "Not yet" tap. Never switches on
+    /// its own.
+    private var showsBabyArrivalCard: Bool {
+        guard lifeStage == .pregnant, let dueDate = pregnancyDueDate else { return false }
+        let snoozedUntil = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "babyArrivalCardSnoozedUntil"))
+        if Date.now < snoozedUntil { return false }
+        let duePlusSeven = Calendar.current.date(byAdding: .day, value: 7, to: dueDate) ?? dueDate
+        return Date.now >= duePlusSeven
+    }
+
+    private func snoozeBabyArrivalCard() {
+        let until = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
+        UserDefaults.standard.set(until.timeIntervalSince1970, forKey: "babyArrivalCardSnoozedUntil")
+    }
+
+    /// One quiet inline card. "Yes" opens the existing change flow with
+    /// nursing preselected and the birth date defaulting to the due
+    /// date; nothing switches automatically.
+    private var babyArrivalCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(LifeStageClinicalConfig.ArrivalCard.title)
+                .font(.homeSerif(.title3, .semibold))
+                .foregroundStyle(Theme.textPrimary)
+            Text(LifeStageClinicalConfig.ArrivalCard.message)
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button {
+                    onRequestStageSwitch(.breastfeeding, pregnancyDueDate)
+                } label: {
+                    Text(LifeStageClinicalConfig.ArrivalCard.yes)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Theme.onPrimary)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 34)
+                        .background(Theme.primaryFill, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    snoozeBabyArrivalCard()
+                } label: {
+                    Text(LifeStageClinicalConfig.ArrivalCard.notYet)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 34)
+                        .background(Theme.surface, in: Capsule())
+                        .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Theme.shadow, radius: 10, y: 4)
     }
 
     // MARK: - Stage context (kept for reuse outside Home)
@@ -601,12 +682,21 @@ struct HomeDashboardView: View {
     // MARK: - Target computation
 
     /// Computes today's target through the versioned calculator and
-    /// persists it. A changed profile (new onboarding run) recalculates
-    /// today's record; past days keep the version that produced them.
+    /// persists it. The snapshot carries the real pregnancy week and
+    /// baby age (from the card's due/birth dates) so the stage extras
+    /// and guardrails follow the true dates. A changed profile
+    /// recalculates today's record; past days keep what produced them.
     private func refreshTarget(for profile: WomanProfile?) {
         guard let profile else { return }
+        var snapshot = profile.makeSnapshot()
+        if lifeStage == .pregnant, let week = currentPregnancyWeek {
+            snapshot.pregnancyWeek = week
+        }
+        if lifeStage == .breastfeeding {
+            snapshot.babyAgeWeeks = currentNursingWeeks
+        }
         let calculated = VersionedNutritionCalculator()
-            .calculateTarget(for: profile.makeSnapshot(), date: .now)
+            .calculateTarget(for: snapshot, date: .now)
         do {
             try DailyTargetRepository(modelContext: modelContext).save(calculated)
         } catch {

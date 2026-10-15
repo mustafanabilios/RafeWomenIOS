@@ -37,6 +37,7 @@ struct RafeWomenApp: App {
             _ = await PregnancyEngineTests.runAll()
             _ = await PregnancyCardViewModelTests.runAll()
             _ = await NursingCardViewModelTests.runAll()
+            _ = await TargetWiringTests.runAll()
             _ = await NursingEngineTests.runAll()
             _ = await CalorieTargetAdjusterTests.runAll()
             _ = await LifeStageRepositoryTests.runAll()

@@ -29,6 +29,11 @@ struct MainShellView: View {
     /// ago), owned here so the floating Add button knows it too.
     @State private var homeDayOffset = 0
 
+    /// Stage-switch request from Home (e.g. the baby-arrival card).
+    @State private var showsStageSwitch = false
+    @State private var stageSwitchStage: LifeStage?
+    @State private var stageSwitchBirthDate: Date?
+
     @Environment(\.modelContext) private var modelContext
     @Query private var profiles: [WomanProfile]
 
@@ -37,7 +42,12 @@ struct MainShellView: View {
             HomeDashboardView(
                 onOpenProfile: { selection = .profile },
                 onAddMeal: { isAddMealPresented = true },
-                selectedDayOffset: $homeDayOffset
+                selectedDayOffset: $homeDayOffset,
+                onRequestStageSwitch: { stage, birthDate in
+                    stageSwitchStage = stage
+                    stageSwitchBirthDate = birthDate
+                    showsStageSwitch = true
+                }
             )
             .tabItem {
                 Label("Home", systemImage: "house")
@@ -73,6 +83,15 @@ struct MainShellView: View {
                 initialMealType: MealDraft.guessedMealType(),
                 entryDate: addMealEntryDate
             )
+        }
+        .sheet(isPresented: $showsStageSwitch) {
+            if let profile = profiles.max(by: { $0.updatedAt < $1.updatedAt }) {
+                StageSwitchFlow(
+                    profile: profile,
+                    preselectedStage: stageSwitchStage,
+                    defaultBirthDate: stageSwitchBirthDate
+                )
+            }
         }
         .task {
             await SubscriptionCenter.shared.configure()
