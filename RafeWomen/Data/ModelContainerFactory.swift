@@ -27,23 +27,53 @@ enum ModelContainerFactory {
 
     private static let cloudContainerIdentifier = "iCloud.com.mustafanabil.rafe"
 
-    /// On-disk container for the running app. CloudKit sync is preferred;
-    /// when it cannot be set up (for example, an existing local store or
-    /// missing iCloud setup) the app falls back to the same local store so
-    /// nothing is lost and nothing crashes.
+    /// Models the user explicitly asked to keep in iCloud sync:
+    /// profile, meals, targets, water, meal reminders, weight.
+    private static var syncedSchema: Schema {
+        Schema([
+            WomanProfile.self, Meal.self, DailyTargetRecord.self,
+            WaterLog.self, MealReminder.self, WeightEntry.self
+        ])
+    }
+
+    /// Life-stage models (cycle, pregnancy, nursing) stay on this device
+    /// only: they never join the iCloud store, and their local store is
+    /// file-protected. Health-adjacent data does not belong in iCloud.
+    private static var privateSchema: Schema {
+        Schema([
+            PeriodLog.self, CycleSettings.self, PregnancySettings.self,
+            NursingSettings.self, DailyFlag.self
+        ])
+    }
+
+    /// On-disk container for the running app: one iCloud-synced store for
+    /// the data the user asked to sync, and one separate, file-protected,
+    /// on-device-only store for the private life-stage records. When
+    /// CloudKit cannot be set up, both stores simply stay local.
     static func makeShared() throws -> ModelContainer {
         do {
-            let cloud = ModelConfiguration(
-                "RafeWomen",
-                cloudKitDatabase: .private(cloudContainerIdentifier)
+            let container = try ModelContainer(configurations:
+                ModelConfiguration(
+                    "RafeSynced",
+                    schema: syncedSchema,
+                    cloudKitDatabase: .private(cloudContainerIdentifier)
+                ),
+                ModelConfiguration(
+                    "RafePrivate",
+                    schema: privateSchema,
+                    cloudKitDatabase: .none
+                )
             )
-            let container = try ModelContainer(for: schema, configurations: [cloud])
             isCloudSyncActive = true
+            applyFileProtection()
             return container
         } catch {
-            let local = ModelConfiguration("RafeWomen", isStoredInMemoryOnly: false)
-            let container = try ModelContainer(for: schema, configurations: [local])
+            let container = try ModelContainer(configurations:
+                ModelConfiguration("RafeSynced", schema: syncedSchema, isStoredInMemoryOnly: false),
+                ModelConfiguration("RafePrivate", schema: privateSchema, isStoredInMemoryOnly: false)
+            )
             isCloudSyncActive = false
+            applyFileProtection()
             return container
         }
     }
@@ -52,5 +82,22 @@ enum ModelContainerFactory {
     static func makeInMemory() throws -> ModelContainer {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
         return try ModelContainer(for: schema, configurations: [configuration])
+    }
+
+    /// Applies complete-until-first-unlock protection to both on-disk
+    /// stores, so the private life-stage records are unreadable before
+    /// the first unlock. Safe to call on every launch.
+    private static func applyFileProtection() {
+        let fileManager = FileManager.default
+        guard let directory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return
+        }
+        for name in ["RafeSynced.store", "RafePrivate.store"] {
+            let url = directory.appendingPathComponent(name)
+            try? fileManager.setAttributes(
+                [FileAttributeKey.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                ofItemAtPath: url.path
+            )
+        }
     }
 }

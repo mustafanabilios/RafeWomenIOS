@@ -70,6 +70,9 @@ init(
         try? waterRepository.add(LifeStageClinicalConfig.Nursing.waterGlassMilliliters, on: now)
         refresh()
         waterFeedbackCounter += 1
+        // Lets the card shell refresh the water reminder window (the
+        // "skip if the goal is already reached" rule).
+        NotificationCenter.default.post(name: .lifeStageDataDidChange, object: nil)
     }
 
     /// Removes the day's most recent hydration entry, the same undo the
@@ -78,6 +81,7 @@ init(
         guard let waterRepository else { return }
         try? waterRepository.deleteLatest(on: now)
         refresh()
+        NotificationCenter.default.post(name: .lifeStageDataDidChange, object: nil)
     }
 
     /// VoiceOver announcement after adding a glass.

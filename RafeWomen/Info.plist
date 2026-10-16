@@ -18,6 +18,10 @@
 	<string>Rafe uses the camera only when you choose to snap your plate, so the meal can be estimated for your review. The photo is analyzed just for that estimate and stays on this device.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Rafe reads a photo only when you choose one from your library, so the meal can be estimated for your review. The photo is analyzed just for that estimate and stays on this device.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Rafe reads your period dates from Apple Health so you do not have to enter them twice. Nothing is read except your cycle records, and they are only used in your own cards in the app.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Rafe writes the period starts you log in the app to Apple Health so your records agree in both places. Nothing is written except the dates you logged yourself.</string>
 	<key>UIDeviceFamily</key>
 	<array>
 		<integer>1</integer>

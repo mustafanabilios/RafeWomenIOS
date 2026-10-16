@@ -9,6 +9,7 @@
 
 import SwiftUI
 import SwiftData
+import UserNotifications
 
 @main
 struct RafeWomenApp: App {
@@ -21,6 +22,9 @@ struct RafeWomenApp: App {
         // storage cannot be opened.
         self.container = (try? ModelContainerFactory.makeShared())
             ?? (try! ModelContainerFactory.makeInMemory())
+        // Notification taps open the app on the life-stage tab (the
+        // router posts to the shell; the notifications carry no detail).
+        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
         #if DEBUG
         // No standalone test bundle in this environment, so the
         // calculator, add-meal and barcode suites run on every debug
@@ -38,6 +42,7 @@ struct RafeWomenApp: App {
             _ = await PregnancyCardViewModelTests.runAll()
             _ = await NursingCardViewModelTests.runAll()
             _ = await TargetWiringTests.runAll()
+            _ = await LifeStageReminderSchedulerTests.runAll()
             _ = await NursingEngineTests.runAll()
             _ = await CalorieTargetAdjusterTests.runAll()
             _ = await LifeStageRepositoryTests.runAll()

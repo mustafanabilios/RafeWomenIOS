@@ -32,6 +32,7 @@ struct ProfileView: View {
     @State private var isClinicianTargetPresented = false
     @State private var isExplanationPresented = false
     @State private var isDeleteConfirmPresented = false
+    @State private var isDeleteLifeStageConfirmPresented = false
     @State private var isRemindersPresented = false
 
     private var profile: WomanProfile? {
@@ -117,6 +118,18 @@ struct ProfileView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This permanently removes your profile, meals, saved meals, water entries, targets and stored photos from this device.")
+        }
+        .confirmationDialog(
+            "Delete life-stage data?",
+            isPresented: $isDeleteLifeStageConfirmPresented,
+            titleVisibility: .visible
+        ) {
+            Button("Delete life-stage data", role: .destructive) {
+                deleteLifeStageData()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes your period history, due date, baby's birth date, the stage settings and daily flags, and switches the stage back to normal. Your meals, water and body data stay.")
         }
     }
 
@@ -534,6 +547,17 @@ struct ProfileView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Button {
+                isDeleteLifeStageConfirmPresented = true
+            } label: {
+                Label("Delete life-stage data", systemImage: "heart.slash")
+                    .font(.rafeHeadline)
+                    .foregroundStyle(RafeColor.coral)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, RafeSpacing.m)
+                    .background(RafeColor.coralSoft)
+                    .clipShape(Capsule())
+            }
+            Button {
                 isDeleteConfirmPresented = true
             } label: {
                 Label("Delete all local data", systemImage: "trash")
@@ -622,6 +646,33 @@ struct ProfileView: View {
             // The estimate still displays even if persistence failed.
         }
         target = calculated
+    }
+
+    /// Removes only the cycle, pregnancy and nursing records (logs,
+    /// settings, daily flags and their reminders), then returns the
+    /// stage to normal. Meals, water and body data stay untouched.
+    private func deleteLifeStageData() {
+        do {
+            try modelContext.delete(model: PeriodLog.self)
+            try modelContext.delete(model: CycleSettings.self)
+            try modelContext.delete(model: PregnancySettings.self)
+            try modelContext.delete(model: NursingSettings.self)
+            try modelContext.delete(model: DailyFlag.self)
+            try modelContext.save()
+        } catch {
+            // Deletion failures leave data intact; the user can retry.
+        }
+        LifeStageReminderScheduler.cancelAll()
+        NotificationCenter.default.post(name: .lifeStageDataDidChange, object: nil)
+        if let profile {
+            profile.activeLifeStage = .normal
+            profile.cycleLengthDays = nil
+            profile.lastPeriodStartDate = nil
+            profile.pregnancyWeek = nil
+            profile.babyAgeMonths = nil
+            profile.breastfeedingMode = nil
+            persist(profile)
+        }
     }
 
     private func deleteAllData() {

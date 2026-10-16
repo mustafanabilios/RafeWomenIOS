@@ -38,6 +38,7 @@ struct LifeStageCard<Content: View>: View {
     }
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var cycleSettings = CycleSettingsRecord()
     @State private var pregnancySettings = PregnancySettingsRecord()
@@ -46,6 +47,17 @@ struct LifeStageCard<Content: View>: View {
     @State private var showingStageSwitch = false
     @State private var showingEstimatesInfo = false
     @State private var draftDate = Date.now
+    @State private var pendingReminderKind: ReminderKind?
+    @State private var reminderPromptPresented = false
+    @State private var notificationDeniedPresented = false
+    @State private var healthImportPromptPresented = false
+    @State private var healthDeniedPresented = false
+
+    private enum ReminderKind {
+        case cycle, pregnancyTips, nursingWater
+    }
+
+    private let healthImportPromptKey = "rafe.health.cycle.importPrompted"
 
     private var repository: LifeStageRepository {
         PersistentLifeStageRepository(modelContext: modelContext)
@@ -65,9 +77,8 @@ struct LifeStageCard<Content: View>: View {
             .shadow(color: Theme.shadow, radius: 28, y: 8)
             .onAppear {
                 reloadSettings()
+                syncRemindersForStage()
             }
-            .onChange(of: stage) { _, _ in reloadSettings() }
-            .onChange(of: profile?.activeLifeStage) { _, _ in reloadSettings() }
             .onReceive(NotificationCenter.default.publisher(for: .lifeStageRequestDueDateEdit)) { _ in
                 guard stage == .pregnant else { return }
                 editingSheet = .dueDate
@@ -80,6 +91,23 @@ struct LifeStageCard<Content: View>: View {
                 guard stage == .breastfeeding else { return }
                 editingSheet = .babyBirthDate
             }
+            .onReceive(NotificationCenter.default.publisher(for: .lifeStageDataDidChange)) { _ in
+                syncRemindersForStage()
+                syncLatestPeriodToHealthIfEnabled()
+            }
+            .onChange(of: profile?.activeLifeStage) { oldValue, newValue in
+                reloadSettings()
+                if oldValue != newValue {
+                    // A stage change cancels every family, then the new
+                    // stage schedules what it needs. Nothing is deleted.
+                    LifeStageReminderScheduler.cancelAll()
+                }
+                syncRemindersForStage()
+            }
+            .onChange(of: stage) { _, _ in
+                reloadSettings()
+                syncRemindersForStage()
+            }
             .sheet(item: $editingSheet) { sheet in
                 dateEditSheet(sheet)
                     .presentationDetents([.medium])
@@ -91,6 +119,53 @@ struct LifeStageCard<Content: View>: View {
             }
             .sheet(isPresented: $showingEstimatesInfo) {
                 estimatesInfoSheet
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                // Foreground refresh keeps the daily water-skip rule and
+                // the cycle date honest after midnight, time zone or DST
+                // changes.
+                if newPhase == .active {
+                    syncRemindersForStage()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+                syncRemindersForStage()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+                syncRemindersForStage()
+            }
+            .alert("Enable gentle reminders?", isPresented: $reminderPromptPresented) {
+                Button("Enable") {
+                    Task { await confirmReminderAfterPrompt() }
+                }
+                Button("Not now", role: .cancel) {
+                    revertPendingReminder()
+                }
+            } message: {
+                Text("Rafe can send soft check-ins like \u{201C}Your Rafe check-in\u{201D}. They never mention dates, weeks or any health detail.")
+            }
+            .alert("Reminders are turned off in Settings", isPresented: $notificationDeniedPresented) {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Everything still works in the app. You can turn the reminders on later in iOS Settings.")
+            }
+            .alert("Import past periods from Health?", isPresented: $healthImportPromptPresented) {
+                Button("Import") {
+                    Task { await importPeriodHistoryFromHealth() }
+                }
+                Button("Skip", role: .cancel) {}
+            } message: {
+                Text("Rafe will copy the period start dates it finds in Health into your history here.")
+            }
+            .alert("Health sync is not enabled", isPresented: $healthDeniedPresented) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Access was not granted. You can change it later in the Health app under Sharing → Apps.")
             }
     }
 
@@ -160,20 +235,12 @@ struct LifeStageCard<Content: View>: View {
             }
             Toggle("Reminders", isOn: Binding(
                 get: { cycleSettings.remindersOn },
-                set: { newValue in
-                    var updated = cycleSettings
-                    updated.remindersOn = newValue
-                    saveCycle(updated)
-                }
+                set: { newValue in cycleRemindersChanged(newValue) }
             ))
             if FeatureFlags.healthSyncEnabled {
                 Toggle("Sync with Apple Health", isOn: Binding(
                     get: { cycleSettings.healthSyncOn },
-                    set: { newValue in
-                        var updated = cycleSettings
-                        updated.healthSyncOn = newValue
-                        saveCycle(updated)
-                    }
+                    set: { newValue in cycleHealthSyncChanged(newValue) }
                 ))
             }
             Divider()
@@ -191,22 +258,8 @@ struct LifeStageCard<Content: View>: View {
             }
             Toggle("Weekly tips", isOn: Binding(
                 get: { pregnancySettings.weeklyTipsOn },
-                set: { newValue in
-                    var updated = pregnancySettings
-                    updated.weeklyTipsOn = newValue
-                    savePregnancy(updated)
-                }
+                set: { newValue in pregnancyTipsChanged(newValue) }
             ))
-            if FeatureFlags.healthSyncEnabled {
-                Toggle("Sync with Apple Health", isOn: Binding(
-                    get: { pregnancySettings.healthSyncOn },
-                    set: { newValue in
-                        var updated = pregnancySettings
-                        updated.healthSyncOn = newValue
-                        savePregnancy(updated)
-                    }
-                ))
-            }
             Divider()
             aboutEstimatesButton
             changeStageButton
@@ -235,11 +288,7 @@ struct LifeStageCard<Content: View>: View {
             }
             Toggle("Reminders", isOn: Binding(
                 get: { nursingSettings.remindersOn },
-                set: { newValue in
-                    var updated = nursingSettings
-                    updated.remindersOn = newValue
-                    saveNursing(updated)
-                }
+                set: { newValue in nursingRemindersChanged(newValue) }
             ))
             Divider()
             aboutEstimatesButton
@@ -294,12 +343,207 @@ struct LifeStageCard<Content: View>: View {
     private func saveNursing(_ record: NursingSettingsRecord) {
         repository.saveNursingSettings(record)
         nursingSettings = repository.nursingSettings()
+        // Water-goal changes reshape the reminder window.
+        NotificationCenter.default.post(name: .lifeStageDataDidChange, object: nil)
+    }
+
+    // MARK: - Scheduling refresh
+
+    private func syncRemindersForStage() {
+        switch stage {
+        case .cycle:
+            rescheduleCycleReminder()
+        case .pregnant:
+            if pregnancySettings.weeklyTipsOn {
+                LifeStageReminderScheduler.reschedulePregnancy()
+            } else {
+                // While pregnant the weekly tips are the only family.
+                LifeStageReminderScheduler.cancelAll()
+            }
+        case .breastfeeding:
+            rescheduleNursingReminders()
+        case .normal:
+            LifeStageReminderScheduler.cancelAll()
+        }
+    }
+
+    /// One notification the day before the estimated next period start.
+    private func rescheduleCycleReminder() {
+        guard stage == .cycle, cycleSettings.remindersOn,
+              let last = repository.periodLogs().last?.startDate else {
+            LifeStageReminderScheduler.rescheduleCycle(dayBeforeNextPeriod: nil)
+            return
+        }
+        let next = Calendar.current.date(
+            byAdding: .day,
+            value: cycleSettings.typicalCycleLength,
+            to: Calendar.current.startOfDay(for: last)
+        )
+        LifeStageReminderScheduler.rescheduleCycle(dayBeforeNextPeriod: next)
+    }
+
+    /// Two gentle water reminders per day; today is skipped when the
+    /// water goal was already reached.
+    private func rescheduleNursingReminders() {
+        guard stage == .breastfeeding, nursingSettings.remindersOn else {
+            LifeStageReminderScheduler.cancelAll()
+            return
+        }
+        let waterRepository = WaterRepository(modelContext: modelContext)
+        let glasses = Int((
+            waterRepository.totalMilliliters(on: .now)
+            / LifeStageClinicalConfig.Nursing.waterGlassMilliliters
+        ).rounded(.down))
+        let goalReached = glasses >= nursingSettings.waterGoalGlasses
+        LifeStageReminderScheduler.rescheduleNursing(waterGoalReachedToday: goalReached)
+    }
+
+    // MARK: - Apple Health (cycle)
+
+    private func cycleHealthSyncChanged(_ newValue: Bool) {
+        guard newValue else {
+            var updated = cycleSettings
+            updated.healthSyncOn = false
+            saveCycle(updated)
+            return
+        }
+        Task {
+            let granted = await CycleHealthSync().requestAuthorization()
+            await MainActor.run {
+                if granted {
+                    var updated = cycleSettings
+                    updated.healthSyncOn = true
+                    saveCycle(updated)
+                    // One-time history import choice, remembered.
+                    if !UserDefaults.standard.bool(forKey: healthImportPromptKey) {
+                        UserDefaults.standard.set(true, forKey: healthImportPromptKey)
+                        healthImportPromptPresented = true
+                    }
+                } else {
+                    cycleSettings.healthSyncOn = false
+                    healthDeniedPresented = true
+                }
+            }
+        }
+    }
+
+    /// Writes the most recent logged period to Health, only when the
+    /// sync toggle is on. Fire-and-forget: a failure leaves both sides
+    /// unchanged.
+    private func syncLatestPeriodToHealthIfEnabled() {
+        guard stage == .cycle, cycleSettings.healthSyncOn,
+              let last = repository.periodLogs().last else { return }
+        let start = Calendar.current.startOfDay(for: last.startDate)
+        let days = cycleSettings.typicalPeriodLength
+        Task {
+            try? await CycleHealthSync().writePeriod(start: start, days: days)
+        }
+    }
+
+    private func importPeriodHistoryFromHealth() async {
+        let starts = await CycleHealthSync().readPeriodStarts()
+        let existing = Set(repository.periodLogs().map {
+            Calendar.current.startOfDay(for: $0.startDate)
+        })
+        var added = 0
+        for start in starts {
+            let day = Calendar.current.startOfDay(for: start)
+            guard !existing.contains(day) else { continue }
+            repository.logPeriodStart(on: day)
+            added += 1
+        }
+        guard added > 0 else { return }
+        await MainActor.run {
+            NotificationCenter.default.post(name: .lifeStageDataDidChange, object: nil)
+            rescheduleCycleReminder()
+        }
     }
 
     private func reloadSettings() {
         cycleSettings = repository.cycleSettings()
         pregnancySettings = repository.pregnancySettings()
         nursingSettings = repository.nursingSettings()
+    }
+
+    // MARK: - Reminders & health (Part 7)
+
+    /// Toggles route through here: the in-app explanation comes before
+    /// the system prompt, a denial turns the toggle back off and offers
+    /// the Settings shortcut, and a commit schedules the real family.
+    private func cycleRemindersChanged(_ newValue: Bool) {
+        handleReminderToggle(newValue, kind: .cycle)
+    }
+
+    private func pregnancyTipsChanged(_ newValue: Bool) {
+        handleReminderToggle(newValue, kind: .pregnancyTips)
+    }
+
+    private func nursingRemindersChanged(_ newValue: Bool) {
+        handleReminderToggle(newValue, kind: .nursingWater)
+    }
+
+    private func handleReminderToggle(_ newValue: Bool, kind: ReminderKind) {
+        guard newValue else {
+            commitReminder(kind, turningOn: false)
+            return
+        }
+        Task {
+            let status = await ReminderScheduler.authorizationStatus()
+            await MainActor.run {
+                switch status {
+                case .denied:
+                    notificationDeniedPresented = true
+                case .notDetermined:
+                    pendingReminderKind = kind
+                    reminderPromptPresented = true
+                default:
+                    commitReminder(kind, turningOn: true)
+                }
+            }
+        }
+    }
+
+    private func confirmReminderAfterPrompt() async {
+        guard let kind = pendingReminderKind else { return }
+        let granted = await ReminderScheduler.requestAuthorization()
+        await MainActor.run {
+            if granted {
+                commitReminder(kind, turningOn: true)
+            } else {
+                pendingReminderKind = nil
+                notificationDeniedPresented = true
+            }
+        }
+    }
+
+    private func revertPendingReminder() {
+        pendingReminderKind = nil
+    }
+
+    private func commitReminder(_ kind: ReminderKind, turningOn: Bool) {
+        switch kind {
+        case .cycle:
+            var updated = cycleSettings
+            updated.remindersOn = turningOn
+            saveCycle(updated)
+            rescheduleCycleReminder()
+        case .pregnancyTips:
+            var updated = pregnancySettings
+            updated.weeklyTipsOn = turningOn
+            savePregnancy(updated)
+            if turningOn {
+                LifeStageReminderScheduler.reschedulePregnancy()
+            } else {
+                // While pregnant the weekly tips are the only family.
+                LifeStageReminderScheduler.cancelAll()
+            }
+        case .nursingWater:
+            var updated = nursingSettings
+            updated.remindersOn = turningOn
+            saveNursing(updated)
+            rescheduleNursingReminders()
+        }
+        pendingReminderKind = nil
     }
 
     // MARK: - Date edit sheets

@@ -96,6 +96,14 @@ struct MainShellView: View {
         .task {
             await SubscriptionCenter.shared.configure()
         }
+        // A tapped life-stage notification lands on Home with the
+        // life-stage tab selected (only when a stage is actually active).
+        .onReceive(NotificationCenter.default.publisher(for: NotificationRouter.openLifeStageTab)) { _ in
+            let stage = profiles.max { $0.updatedAt < $1.updatedAt }?.activeLifeStage ?? .normal
+            guard stage != .normal else { return }
+            homeDayOffset = 2
+            selection = .home
+        }
     }
 
     /// Meals opened while Home shows a past day are logged for that day;
