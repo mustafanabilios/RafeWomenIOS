@@ -26,38 +26,20 @@ enum ModelContainerFactory {
     }
 
     /// True when the running container is backed by CloudKit, so the
-    /// Profile screen can show an accurate sync status.
+    /// Profile screen can show an accurate sync status. Launch is always
+    /// local, so this is false until sync ships as a deliberate feature.
     static private(set) var isCloudSyncActive = false
-
-    private static let cloudContainerIdentifier = "iCloud.com.mustafanabil.rafe"
 
     /// The container the app launches with. Never throws, never aborts.
     ///
-    /// One single configuration, the shape the app ran with all along.
-    /// CloudKit is attempted only when an iCloud account is actually
-    /// signed in on the device (verified with a cheap FileManager call,
-    /// never a CloudKit API), because SwiftData's sync setup can abort
-    /// the process when it cannot complete. Every attempt is caught, and
-    /// the last resort is a memory-only container, so the app always
-    /// opens — even on a device with damaged storage.
+    /// One single local configuration covering all models. CloudKit is
+    /// never touched at launch: its background sync setup starts about a
+    /// second after the first frame and aborts the whole process when it
+    /// cannot complete (schema not yet initialized in iCloud, a model
+    /// type it cannot mirror, or a store created without it) — which is
+    /// exactly the "welcome screen, then crash" signature. Sync becomes
+    /// a deliberate, separately shipped feature; launch always wins.
     static func makeShared() -> ModelContainer {
-        let signedIn = FileManager.default.ubiquityIdentityToken != nil
-        if signedIn {
-            do {
-                let configuration = ModelConfiguration(
-                    schema: schema,
-                    cloudKitDatabase: .private(cloudContainerIdentifier)
-                )
-                let container = try ModelContainer(
-                    for: schema, configurations: [configuration]
-                )
-                isCloudSyncActive = true
-                applyFileProtection()
-                return container
-            } catch {
-                // iCloud-backed store failed to open — fall through.
-            }
-        }
         do {
             let configuration = ModelConfiguration(
                 schema: schema,
