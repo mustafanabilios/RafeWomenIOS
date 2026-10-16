@@ -21,8 +21,6 @@ struct RootView: View {
     /// in UserDefaults and applied at the root.
     @AppStorage("appearance") private var appearanceRaw = AppearanceOption.system.rawValue
 
-    @Environment(AuthService.self) private var authService
-
     private var appearance: AppearanceOption {
         AppearanceOption(rawValue: appearanceRaw) ?? .system
     }
@@ -47,11 +45,5 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.25), value: hasOnboarded)
         .tint(Theme.accent)
         .preferredColorScheme(appearance.colorScheme)
-        .task {
-            // Re-validate any stored Apple session and refresh the
-            // iCloud account status shown on Profile.
-            await authService.refreshCredentialState()
-            await authService.refreshICloudStatus()
-        }
     }
 }
