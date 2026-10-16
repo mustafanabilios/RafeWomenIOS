@@ -46,34 +46,13 @@ enum ModelContainerFactory {
         ])
     }
 
-    /// The container the app launches with. Never throws, never aborts:
-    /// it tries the iCloud-synced stores only when an iCloud account is
-    /// actually signed in on this device (the SwiftData CloudKit setup
-    /// is not safe to attempt without one), then falls back to plain
-    /// local stores, then to a memory-only container as the last resort.
-    /// The app must always launch, even with broken storage.
+    /// The container the app launches with. Never throws, never aborts,
+    /// and never touches CloudKit: the sync setup can abort the process
+    /// on devices where it cannot complete, and the app must always open.
+    /// The chain is two local stores (user data + private life-stage
+    /// records), then one plain local store, then memory as last resort.
+    /// iCloud sync returns once launch stability is confirmed.
     static func makeShared() -> ModelContainer {
-        if iCloudAccountAvailable() {
-            do {
-                let container = try ModelContainer(configurations:
-                    ModelConfiguration(
-                        "RafeSynced",
-                        schema: syncedSchema,
-                        cloudKitDatabase: .private(cloudContainerIdentifier)
-                    ),
-                    ModelConfiguration(
-                        "RafePrivate",
-                        schema: privateSchema,
-                        cloudKitDatabase: .none
-                    )
-                )
-                isCloudSyncActive = true
-                applyFileProtection()
-                return container
-            } catch {
-                // Fall through to the local-only attempt.
-            }
-        }
         do {
             let container = try ModelContainer(configurations:
                 ModelConfiguration("RafeSynced", schema: syncedSchema, isStoredInMemoryOnly: false),
@@ -83,20 +62,24 @@ enum ModelContainerFactory {
             applyFileProtection()
             return container
         } catch {
+            // The two-store layout failed to open (e.g. a damaged store
+            // file from an interrupted launch) — try the single-store shape.
+        }
+        do {
+            let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+            let container = try ModelContainer(for: schema, configurations: [configuration])
+            isCloudSyncActive = false
+            applyFileProtection()
+            return container
+        } catch {
             // Last resort: memory-only container so the app still runs.
-            let memoryContainer = try! ModelContainer(configurations:
-                ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            let memoryContainer = try! ModelContainer(
+                for: schema,
+                configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
             )
             isCloudSyncActive = false
             return memoryContainer
         }
-    }
-
-    /// Synchronous, cheap iCloud account check. Nil token = signed out
-    /// or iCloud unavailable, and SwiftData's CloudKit setup must not be
-    /// attempted in that state.
-    private static func iCloudAccountAvailable() -> Bool {
-        FileManager.default.ubiquityIdentityToken != nil
     }
 
     /// Ephemeral container for SwiftUI previews and tests.
