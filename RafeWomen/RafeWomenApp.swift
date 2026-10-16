@@ -18,10 +18,10 @@ struct RafeWomenApp: App {
     private let authService = AuthService()
 
     init() {
-        // The in-memory fallback keeps the app launchable even if disk
-        // storage cannot be opened.
-        self.container = (try? ModelContainerFactory.makeShared())
-            ?? (try! ModelContainerFactory.makeInMemory())
+        // The launch container never throws and never aborts: iCloud
+        // stores when signed in, plain local stores otherwise, memory
+        // as the last resort. The app must always launch.
+        self.container = ModelContainerFactory.makeShared()
         // Notification taps open the app on the life-stage tab (the
         // router posts to the shell; the notifications carry no detail).
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
