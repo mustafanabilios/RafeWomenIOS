@@ -25,13 +25,11 @@ struct RafeWomenApp: App {
         // Notification taps open the app on the life-stage tab (the
         // router posts to the shell; the notifications carry no detail).
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
-        #if DEBUG
-        // No standalone test bundle in this environment, so the
-        // calculator, add-meal and barcode suites run on every debug
-        // launch. They report; they never crash the app. They are
-        // scheduled off the launch path so the first frame always
-        // renders immediately — the barcode suite in particular waits
-        // on async work and must never block the main thread at launch.
+        #if targetEnvironment(simulator)
+        // Dev-only self-checks: run in the Simulator where they can be
+        // inspected directly. They never run on real devices — they are
+        // a development tool, and anything unexpected in them must never
+        // take a customer's app down.
         Task.detached(priority: .utility) {
             _ = await NutritionCalculatorTests.runAll()
             _ = await AddMealModelTests.runAll()

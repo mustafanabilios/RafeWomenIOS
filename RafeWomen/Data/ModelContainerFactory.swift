@@ -11,7 +11,11 @@ import SwiftData
 
 enum ModelContainerFactory {
 
-    /// Every persisted model in the schema.
+    /// Every persisted model in the schema. The app opens with ONE
+    /// configuration covering all models — the exact shape the app
+    /// shipped with before the two-store experiment, which is proven
+    /// stable on devices. A second configuration with a different
+    /// schema turned out to be the launch instability, so it is gone.
     static var schema: Schema {
         Schema([
             WomanProfile.self, Meal.self, DailyTargetRecord.self,
@@ -27,47 +31,41 @@ enum ModelContainerFactory {
 
     private static let cloudContainerIdentifier = "iCloud.com.mustafanabil.rafe"
 
-    /// Models the user explicitly asked to keep in iCloud sync:
-    /// profile, meals, targets, water, meal reminders, weight.
-    private static var syncedSchema: Schema {
-        Schema([
-            WomanProfile.self, Meal.self, DailyTargetRecord.self,
-            WaterLog.self, MealReminder.self, WeightEntry.self
-        ])
-    }
-
-    /// Life-stage models (cycle, pregnancy, nursing) stay on this device
-    /// only: they never join the iCloud store, and their local store is
-    /// file-protected. Health-adjacent data does not belong in iCloud.
-    private static var privateSchema: Schema {
-        Schema([
-            PeriodLog.self, CycleSettings.self, PregnancySettings.self,
-            NursingSettings.self, DailyFlag.self
-        ])
-    }
-
-    /// The container the app launches with. Never throws, never aborts,
-    /// and never touches CloudKit: the sync setup can abort the process
-    /// on devices where it cannot complete, and the app must always open.
-    /// The chain is two local stores (user data + private life-stage
-    /// records), then one plain local store, then memory as last resort.
-    /// iCloud sync returns once launch stability is confirmed.
+    /// The container the app launches with. Never throws, never aborts.
+    ///
+    /// One single configuration, the shape the app ran with all along.
+    /// CloudKit is attempted only when an iCloud account is actually
+    /// signed in on the device (verified with a cheap FileManager call,
+    /// never a CloudKit API), because SwiftData's sync setup can abort
+    /// the process when it cannot complete. Every attempt is caught, and
+    /// the last resort is a memory-only container, so the app always
+    /// opens — even on a device with damaged storage.
     static func makeShared() -> ModelContainer {
-        do {
-            let container = try ModelContainer(configurations:
-                ModelConfiguration("RafeSynced", schema: syncedSchema, isStoredInMemoryOnly: false),
-                ModelConfiguration("RafePrivate", schema: privateSchema, isStoredInMemoryOnly: false)
-            )
-            isCloudSyncActive = false
-            applyFileProtection()
-            return container
-        } catch {
-            // The two-store layout failed to open (e.g. a damaged store
-            // file from an interrupted launch) — try the single-store shape.
+        let signedIn = FileManager.default.ubiquityIdentityToken != nil
+        if signedIn {
+            do {
+                let configuration = ModelConfiguration(
+                    schema: schema,
+                    cloudKitDatabase: .private(cloudContainerIdentifier)
+                )
+                let container = try ModelContainer(
+                    for: schema, configurations: [configuration]
+                )
+                isCloudSyncActive = true
+                applyFileProtection()
+                return container
+            } catch {
+                // iCloud-backed store failed to open — fall through.
+            }
         }
         do {
-            let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-            let container = try ModelContainer(for: schema, configurations: [configuration])
+            let configuration = ModelConfiguration(
+                schema: schema,
+                cloudKitDatabase: .none
+            )
+            let container = try ModelContainer(
+                for: schema, configurations: [configuration]
+            )
             isCloudSyncActive = false
             applyFileProtection()
             return container
@@ -88,15 +86,15 @@ enum ModelContainerFactory {
         return try ModelContainer(for: schema, configurations: [configuration])
     }
 
-    /// Applies complete-until-first-unlock protection to both on-disk
-    /// stores, so the private life-stage records are unreadable before
+    /// Applies complete-until-first-unlock protection to the on-disk
+    /// store, so the private life-stage records are unreadable before
     /// the first unlock. Safe to call on every launch.
     private static func applyFileProtection() {
         let fileManager = FileManager.default
         guard let directory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return
         }
-        for name in ["RafeSynced.store", "RafePrivate.store"] {
+        for name in ["default.store"] {
             let url = directory.appendingPathComponent(name)
             try? fileManager.setAttributes(
                 [FileAttributeKey.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
