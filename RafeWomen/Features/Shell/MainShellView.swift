@@ -93,9 +93,6 @@ struct MainShellView: View {
                 )
             }
         }
-        .task {
-            await SubscriptionCenter.shared.configure()
-        }
         // A tapped life-stage notification lands on Home with the
         // life-stage tab selected (only when a stage is actually active).
         .onReceive(NotificationCenter.default.publisher(for: NotificationRouter.openLifeStageTab)) { _ in

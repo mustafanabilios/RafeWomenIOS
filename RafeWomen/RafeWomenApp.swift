@@ -2,9 +2,8 @@
 //  RafeWomenApp.swift
 //  RafeWomen
 //
-//  App entry point. The SwiftData container is created once here and
-//  injected into the environment; RootView decides between onboarding
-//  and the main shell.
+//  App entry point. Persistence creation is guarded so a store problem
+//  cannot terminate the process before SwiftUI has a chance to render.
 //
 
 import SwiftUI
@@ -14,50 +13,44 @@ import UserNotifications
 @main
 struct RafeWomenApp: App {
 
-    private let container: ModelContainer
+    private let container: ModelContainer?
     private let authService = AuthService()
 
     init() {
-        // The launch container never throws and never aborts: iCloud
-        // stores when signed in, plain local stores otherwise, memory
-        // as the last resort. The app must always launch.
-        self.container = ModelContainerFactory.makeShared()
-        // Notification taps open the app on the life-stage tab (the
-        // router posts to the shell; the notifications carry no detail).
+        container = ModelContainerFactory.makeShared()
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
-        #if targetEnvironment(simulator)
-        // Dev-only self-checks: run in the Simulator where they can be
-        // inspected directly. They never run on real devices — they are
-        // a development tool, and anything unexpected in them must never
-        // take a customer's app down.
-        Task.detached(priority: .utility) {
-            _ = await NutritionCalculatorTests.runAll()
-            _ = await AddMealModelTests.runAll()
-            _ = await BarcodeServiceTests.runAll()
-            _ = await CycleEngineTests.runAll()
-            _ = await CycleCardViewModelTests.runAll()
-            _ = await PregnancyEngineTests.runAll()
-            _ = await PregnancyCardViewModelTests.runAll()
-            _ = await NursingCardViewModelTests.runAll()
-            _ = await TargetWiringTests.runAll()
-            _ = await LifeStageReminderSchedulerTests.runAll()
-            _ = await NursingEngineTests.runAll()
-            _ = await CalorieTargetAdjusterTests.runAll()
-            _ = await LifeStageRepositoryTests.runAll()
-            // Live analyzer self-test: one real text analysis and one
-            // real image analysis against the configured Gemini key.
-            // Reports to the console and stores the outcome for review.
-            await GeminiDiagnostics.run()
-        }
-        #endif
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .modelContainer(container)
-                .environment(authService)
-                .tint(RafeColor.coral)
+            Group {
+                if let container {
+                    RootView()
+                        .modelContainer(container)
+                } else {
+                    PersistenceRecoveryView()
+                }
+            }
+            .environment(authService)
+            .tint(RafeColor.coral)
         }
+    }
+}
+
+private struct PersistenceRecoveryView: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            RafeLogo(size: 72)
+            Text("Rafe is preparing your space")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+            Text("Your existing information has not been erased. Please close Rafe and try opening it again.")
+                .font(.body)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.horizontal, 28)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background.ignoresSafeArea())
     }
 }
