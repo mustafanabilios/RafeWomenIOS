@@ -63,7 +63,7 @@ struct FirstBloomStory: View {
                 if phase >= 4 {
                     endCard
                         .padding(.horizontal, 28)
-                        .padding(.bottom, 24)
+                        .padding(.bottom, 104)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
