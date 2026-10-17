@@ -105,15 +105,15 @@ private struct WelcomeLogoOrbit: View {
             Button { replayID = UUID() } label: {
                 RafeLogoAnimated(size: 110, autoPlay: firstPlay ? .full : .short)
                     .id(replayID)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Replay Rafe logo animation")
             .onAppear {
                 if firstPlay { UserDefaults.standard.set(true, forKey: "rafe.logo.welcomePlayed") }
             }
         }
         .frame(width: 112, height: 112)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Rafe")
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.linear(duration: 16).repeatForever(autoreverses: false)) {
