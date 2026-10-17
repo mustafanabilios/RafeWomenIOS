@@ -14,6 +14,16 @@ enum MeadowMotion {
     static let duskDelay: Double = 9.0
     static let fireflyDelay: Double = 2.0
     static let parallaxFactor: CGFloat = 0.06
+    static let butterflyFlight: Double = 2.2
+    static let butterflyRest: Double = 2.4
+    static let butterflyDeparture: Double = 1.6
+    static let butterflyWingBeat: Double = 0.25
+    static let breezeAnimation = Animation.easeInOut(duration: breezePeriod / 2)
+    static let breatheAnimation = Animation.easeInOut(duration: breathePeriod / 2)
+    static let tideAnimation = Animation.easeInOut(duration: tidePulsePeriod / 2)
+    static let butterflyFlightAnimation = Animation.easeInOut(duration: butterflyFlight)
+    static let butterflyDepartureAnimation = Animation.easeInOut(duration: butterflyDeparture)
+    static let butterflyWingAnimation = Animation.easeInOut(duration: butterflyWingBeat).repeatForever(autoreverses: true)
     // Reactive
     static let tapSquash: CGFloat = 0.92
     static let holdDelay: Double = 0.32

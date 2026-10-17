@@ -36,6 +36,12 @@ struct MainShellView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Query private var profiles: [WomanProfile]
+    @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
+    private var mealsForBadge: [Meal]
+
+    private var mealsTodayCount: Int {
+        mealsForBadge.filter { Calendar.current.isDate($0.createdAt, inSameDayAs: .now) }.count
+    }
 
     var body: some View {
         TabView(selection: $selection) {
@@ -70,9 +76,11 @@ struct MainShellView: View {
                 .toolbar(.hidden, for: .tabBar)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            LiquidGlassBar(selection: rafeTabBinding) {
-                isAddMealPresented = true
-            }
+            LiquidGlassBar(
+                selection: rafeTabBinding,
+                onAdd: { isAddMealPresented = true },
+                mealsToday: mealsTodayCount
+            )
             .padding(.bottom, 6)
         }
         .sheet(isPresented: $isAddMealPresented) {

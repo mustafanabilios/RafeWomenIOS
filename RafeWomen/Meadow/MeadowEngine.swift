@@ -14,6 +14,9 @@ struct MeadowDay: Identifiable {
     let cycleDay: Int
     let kcal: Int
     let petals: Int
+    let proteinGrams: Double
+    let carbohydrateGrams: Double
+    let fatGrams: Double
     let bloom: CGFloat          // 0.4 ... 1.2
     let color: Color
     let isOver: Bool
@@ -42,6 +45,9 @@ enum MeadowEngine {
             cycleDay: cycleDay,
             kcal: input.kcal,
             petals: min(max(input.meals, 3), 6),
+            proteinGrams: input.protein,
+            carbohydrateGrams: input.carbs,
+            fatGrams: input.fat,
             bloom: bloom,
             color: mix(input.protein, input.carbs, input.fat),
             isOver: Double(input.kcal) > Double(target) * 1.08,

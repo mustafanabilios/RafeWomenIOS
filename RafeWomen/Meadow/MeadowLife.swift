@@ -67,7 +67,7 @@ final class MeadowLife: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(MeadowMotion.breezePeriod / 2))
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: MeadowMotion.breezePeriod / 2)) {
+                withAnimation(MeadowMotion.breezeAnimation) {
                     self.breeze.toggle()
                     self.motionTick &+= 1
                 }
@@ -79,7 +79,7 @@ final class MeadowLife: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(MeadowMotion.breathePeriod / 2))
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: MeadowMotion.breathePeriod / 2)) {
+                withAnimation(MeadowMotion.breatheAnimation) {
                     self.breathing.toggle()
                 }
             }
@@ -90,7 +90,7 @@ final class MeadowLife: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(MeadowMotion.tidePulsePeriod / 2))
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: MeadowMotion.tidePulsePeriod / 2)) {
+                withAnimation(MeadowMotion.tideAnimation) {
                     self.tideBreathing.toggle()
                 }
             }

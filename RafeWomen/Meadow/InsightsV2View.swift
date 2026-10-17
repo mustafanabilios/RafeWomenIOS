@@ -20,9 +20,43 @@ struct InsightsV2View: View {
     @State private var holding = false
     @State private var noteIndex = 0
     @State private var showDrawer = false
+    @State private var showCeremony = false
+    @State private var showVisitor = false
+    @State private var meadowSize: CGSize = .zero
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
+    }
+
+    private var todayMeals: Int {
+        let calendar = Calendar.current
+        return allMeals.filter { calendar.isDate($0.createdAt, inSameDayAs: .now) }.count
+    }
+
+    private var yesterdayDay: MeadowDay {
+        let calendar = Calendar.current
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: .now),
+           let day = days.first(where: { calendar.isDate($0.date, inSameDayAs: yesterday) }) {
+            return day
+        }
+        return days.last ?? MeadowEngine.day(
+            from: MeadowInputDay(date: .now, kcal: 0, meals: 0, protein: 0, carbs: 0, fat: 0,
+                                 water: false, topMeal: nil),
+            target: targetCalories,
+            cycleDay: ringDay(for: .now)
+        )
+    }
+
+    private var thisWeekStems: [Bool] {
+        let calendar = Calendar(identifier: .iso8601)
+        var stems = Array(repeating: false, count: 7)
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: .now) else { return stems }
+        for day in days where week.contains(day.date) {
+            let weekday = calendar.component(.weekday, from: day.date)
+            let mondayFirstIndex = (weekday + 5) % 7
+            stems[mondayFirstIndex] = !day.isFallow
+        }
+        return stems
     }
 
     private var cycleSettings: CycleSettingsRecord {
@@ -131,6 +165,8 @@ struct InsightsV2View: View {
                     .offset(y: life.parallax(life.scrollOffset))
                 gardenerNote
                     .padding(.top, 14)
+                BouquetShelf(weekStems: thisWeekStems)
+                    .padding(.top, 18)
                 peekButton
                     .padding(.top, 18)
                 Spacer(minLength: 20)
@@ -149,8 +185,24 @@ struct InsightsV2View: View {
                 .presentationDetents([.large])
                 .presentationBackground(Theme.surface)
         }
+        .overlay {
+            if showCeremony {
+                BloomCeremony(day: yesterdayDay) {
+                    showCeremony = false
+                    showVisitor = ButterflyRitual.shouldShow()
+                }
+                .zIndex(10)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { _ in
+            guard BloomRitual.shouldShow() else { return }
+            showCeremony = true
+        }
         .onAppear {
             life.start(reduceMotion: reduceMotion) { appeared = true }
+            if BloomRitual.shouldShow() && todayMeals > 0 {
+                showCeremony = true
+            }
         }
         .onDisappear { life.stop() }
     }
@@ -221,9 +273,23 @@ struct InsightsV2View: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+
+                if showVisitor {
+                    ButterflyVisitor(
+                        target: MeadowEngine.ringPosition(
+                            cycleDay: yesterdayDay.cycleDay,
+                            in: meadowSize.width > 0 ? meadowSize.width : side
+                        ),
+                        onFinish: { showVisitor = false }
+                    )
+                    .frame(width: side, height: side)
+                    .zIndex(5)
+                }
             }
             .frame(width: side, height: side)
             .frame(maxWidth: .infinity)
+            .onAppear { meadowSize = CGSize(width: side, height: side) }
+            .onChange(of: side) { _, updatedSide in meadowSize = CGSize(width: updatedSide, height: updatedSide) }
             .background(life.duskTint())
             .contentShape(Rectangle())
             .simultaneousGesture(
@@ -255,7 +321,7 @@ struct InsightsV2View: View {
                     .frame(width: side * 0.31, height: side * 0.31)
                     .scaleEffect(life.tideScale())
                     .animation(
-                        .easeInOut(duration: MeadowMotion.tidePulsePeriod / 2),
+                        MeadowMotion.tideAnimation,
                         value: life.tideBreathing
                     )
             }
@@ -375,7 +441,7 @@ struct InsightsV2View: View {
         withAnimation(MeadowMotion.slow) { holding = true }
         Task {
             try? await Task.sleep(for: .seconds(MeadowMotion.bloomTotal))
-            withAnimation(.rafeFade) { holding = false }
+            withAnimation(MeadowMotion.slow) { holding = false }
         }
     }
 

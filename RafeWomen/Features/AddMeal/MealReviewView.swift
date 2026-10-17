@@ -142,6 +142,7 @@ struct MealReviewView: View {
     private func save() {
         do {
             try MealRepository(modelContext: modelContext).add(draft.makeMeal())
+            NotificationCenter.default.post(name: .rafeMealLogged, object: nil)
         } catch {
             // Persistence failures surface through the disabled save
             // state staying available; the draft is not lost.

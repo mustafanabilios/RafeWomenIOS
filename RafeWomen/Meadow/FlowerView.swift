@@ -50,12 +50,12 @@ struct FlowerView: View {
         }
         .rotationEffect(.degrees(life.breezeAngle(index: day.cycleDay)))
         .animation(
-            .easeInOut(duration: MeadowMotion.breezePeriod / 2)
+            MeadowMotion.breezeAnimation
                 .delay(Double(day.cycleDay) * MeadowMotion.gustDelayPerIndex),
             value: life.motionTick
         )
         .scaleEffect(life.breatheScale())
-        .animation(.easeInOut(duration: MeadowMotion.breathePeriod / 2), value: life.breathing)
+        .animation(MeadowMotion.breatheAnimation, value: life.breathing)
         .frame(width: day.size * 2.4, height: day.size * 2.4)
         .scaleEffect(appeared ? 1 : 0.2)
         .opacity(appeared ? 1 : 0)
