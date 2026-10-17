@@ -9,9 +9,16 @@ struct RafeLogo: View {
                 .frame(width: size, height: size)
                 .accessibilityLabel("Rafe")
         } else {
-            Text("rafe")
-                .font(.system(size: size * 0.5, weight: .heavy, design: .serif))
-                .foregroundStyle(Color.rafeBrand)
+            ZStack {
+                Circle()
+                    .fill(Color.rafeBrand)
+                Image(systemName: "leaf.fill")
+                    .font(.system(size: size * 0.42, weight: .medium))
+                    .foregroundStyle(Color.rafeOnBrand)
+                    .rotationEffect(.degrees(-35))
+            }
+            .frame(width: size, height: size)
+            .accessibilityLabel("Rafe logo")
         }
     }
 }

@@ -22,7 +22,8 @@ struct WelcomeV2View: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 Spacer()
-                RafeLogo(size: 110)
+                WelcomeLogoOrbit()
+                    .padding(.bottom, 8)
                 HStack(spacing: 1) {
                     ForEach(Array("Rafe".enumerated()), id: \.offset) { _, character in
                         Text(String(character))
@@ -65,6 +66,49 @@ struct WelcomeV2View: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 9)
                 Spacer()
+            }
+        }
+    }
+}
+
+private struct WelcomeLogoOrbit: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isOrbiting = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.rafeBrand.opacity(0.20), lineWidth: 1)
+                .frame(width: 104, height: 104)
+            Circle()
+                .stroke(
+                    Color.rafeAccent.opacity(0.55),
+                    style: StrokeStyle(lineWidth: 1, dash: [2, 6])
+                )
+                .frame(width: 88, height: 88)
+
+            ZStack {
+                Circle()
+                    .fill(Color.rafeAccent)
+                    .frame(width: 8, height: 8)
+                    .offset(y: -52)
+                Circle()
+                    .fill(Color.rafeBrand.opacity(0.55))
+                    .frame(width: 5, height: 5)
+                    .offset(y: 52)
+            }
+            .frame(width: 108, height: 108)
+            .rotationEffect(.degrees(isOrbiting ? 360 : 0))
+
+            RafeLogo(size: 68)
+        }
+        .frame(width: 112, height: 112)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Rafe")
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 16).repeatForever(autoreverses: false)) {
+                isOrbiting = true
             }
         }
     }
