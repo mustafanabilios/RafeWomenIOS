@@ -23,6 +23,9 @@ struct InsightsV2View: View {
     @State private var showCeremony = false
     @State private var showVisitor = false
     @State private var meadowSize: CGSize = .zero
+    @State private var showFirstBloomStory = false
+    @State private var showPictureBook = false
+    @State private var currentWhisper: MeadowWhisper?
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
@@ -135,6 +138,24 @@ struct InsightsV2View: View {
         }
     }
 
+    private var target: Int { targetCalories }
+
+    private var whisperCtx: WhisperContext {
+        let logged = days.filter { !$0.isFallow }
+        let yesterday = days.dropLast().last
+        let today = days.last
+        return WhisperContext(
+            loggedDays: logged.count,
+            yesterdayFallow: yesterday?.isFallow ?? false,
+            todayOverOrUnder: today.map { abs(Double($0.kcal - target)) > Double(target) * 0.08 } ?? false,
+            waterToday: today?.water ?? false)
+    }
+
+    private var storyDay: MeadowDay {
+        if !yesterdayDay.isFallow { return yesterdayDay }
+        return days.first(where: { !$0.isFallow }) ?? yesterdayDay
+    }
+
     private var notes: [String] {
         MeadowEngine.notes(days: days, target: targetCalories)
     }
@@ -152,9 +173,22 @@ struct InsightsV2View: View {
                 .opacity(0)
                 .accessibilityHidden(true)
 
-                Text("Your meadow")
-                    .font(.system(size: 30, weight: .bold, design: .serif))
-                    .foregroundStyle(Theme.textPrimary)
+                HStack(alignment: .center) {
+                    Text("Your meadow")
+                        .font(.system(size: 30, weight: .bold, design: .serif))
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer()
+                    Button { showPictureBook = true } label: {
+                        Image(systemName: "leaf")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 40, height: 40)
+                            .background(Theme.surface, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open the meadow picture book")
+                }
                 Text("Every logged day grows a flower on your cycle ring.")
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(Theme.textSecondary)
@@ -165,6 +199,8 @@ struct InsightsV2View: View {
                     .offset(y: life.parallax(life.scrollOffset))
                 gardenerNote
                     .padding(.top, 14)
+                whisperCard
+                    .padding(.top, 12)
                 BouquetShelf(weekStems: thisWeekStems)
                     .padding(.top, 18)
                 peekButton
@@ -186,23 +222,52 @@ struct InsightsV2View: View {
                 .presentationBackground(Theme.surface)
         }
         .overlay {
-            if showCeremony {
-                BloomCeremony(day: yesterdayDay) {
-                    showCeremony = false
-                    showVisitor = ButterflyRitual.shouldShow()
+            ZStack {
+                if showFirstBloomStory {
+                    FirstBloomStory(
+                        day: storyDay,
+                        onSeeMeadow: {
+                            BloomStory.markSeen()
+                            showFirstBloomStory = false
+                        },
+                        onOpenBook: {
+                            BloomStory.markSeen()
+                            showFirstBloomStory = false
+                            showPictureBook = true
+                        }
+                    )
+                    .zIndex(20)
+                } else if showCeremony {
+                    BloomCeremony(day: yesterdayDay) {
+                        showCeremony = false
+                        showVisitor = ButterflyRitual.shouldShow()
+                    }
+                    .zIndex(10)
                 }
-                .zIndex(10)
+
+                if showPictureBook {
+                    PictureBook(
+                        onClose: { showPictureBook = false },
+                        onReplayStory: {
+                            showPictureBook = false
+                            BloomStory.reset()
+                            showFirstBloomStory = true
+                        }
+                    )
+                    .zIndex(30)
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { _ in
+            if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
             guard BloomRitual.shouldShow() else { return }
             showCeremony = true
         }
         .onAppear {
             life.start(reduceMotion: reduceMotion) { appeared = true }
-            if BloomRitual.shouldShow() && todayMeals > 0 {
-                showCeremony = true
-            }
+            if BloomStory.shouldShow() { showFirstBloomStory = true }
+            if BloomRitual.shouldShow() && todayMeals > 0 { showCeremony = true }
+            if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
         }
         .onDisappear { life.stop() }
     }
@@ -325,6 +390,45 @@ struct InsightsV2View: View {
                         value: life.tideBreathing
                     )
             }
+        }
+    }
+
+    @ViewBuilder
+    private var whisperCard: some View {
+        if let whisper = currentWhisper {
+            HStack(alignment: .top, spacing: 11) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 30, height: 30)
+                    .background(Theme.petal.opacity(0.35), in: Circle())
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("A little meadow whisper")
+                        .font(.system(size: 13, weight: .bold, design: .serif))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(whisper.message)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 2)
+                Button {
+                    withAnimation(MeadowMotion.spring) { currentWhisper = nil }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss lesson")
+            }
+            .padding(13)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Theme.hairline, lineWidth: 1))
+            .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
 
