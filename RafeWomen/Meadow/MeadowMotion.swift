@@ -11,6 +11,9 @@ enum MeadowMotion {
     static let gustDelayPerIndex: Double = 0.06       // wave travels by ring angle
     static let glintCheckEvery: Double = 3.0
     static let tidePulsePeriod: Double = 5.0
+    static let duskDelay: Double = 9.0
+    static let fireflyDelay: Double = 2.0
+    static let parallaxFactor: CGFloat = 0.06
     // Reactive
     static let tapSquash: CGFloat = 0.92
     static let holdDelay: Double = 0.32

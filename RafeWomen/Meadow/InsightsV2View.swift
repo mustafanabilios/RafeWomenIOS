@@ -3,6 +3,7 @@ import SwiftData
 
 struct InsightsV2View: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var life = MeadowLife()
 
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
@@ -107,6 +108,16 @@ struct InsightsV2View: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: MeadowScrollOffsetPreferenceKey.self,
+                        value: proxy.frame(in: .named("meadowScroll")).minY
+                    )
+                }
+                .frame(height: 1)
+                .opacity(0)
+                .accessibilityHidden(true)
+
                 Text("Your meadow")
                     .font(.system(size: 30, weight: .bold, design: .serif))
                     .foregroundStyle(Theme.textPrimary)
@@ -117,6 +128,7 @@ struct InsightsV2View: View {
 
                 meadow
                     .padding(.top, 8)
+                    .offset(y: life.parallax(life.scrollOffset))
                 gardenerNote
                     .padding(.top, 14)
                 peekButton
@@ -128,6 +140,9 @@ struct InsightsV2View: View {
             .padding(.bottom, 130)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .coordinateSpace(name: "meadowScroll")
+        .onPreferenceChange(MeadowScrollOffsetPreferenceKey.self) { life.updateScrollOffset($0) }
+        .onChange(of: reduceMotion) { _, newValue in life.setReduceMotion(newValue) }
         .background(Theme.background.ignoresSafeArea())
         .sheet(isPresented: $showDrawer) {
             MeadowDrawerView(days: days, target: targetCalories)
@@ -135,8 +150,9 @@ struct InsightsV2View: View {
                 .presentationBackground(Theme.surface)
         }
         .onAppear {
-            appeared = true
+            life.start(reduceMotion: reduceMotion) { appeared = true }
         }
+        .onDisappear { life.stop() }
     }
 
     private var meadow: some View {
@@ -175,7 +191,7 @@ struct InsightsV2View: View {
                     Button {
                         withAnimation(MeadowMotion.spring) { selected = day }
                     } label: {
-                        FlowerView(day: day, appeared: appeared || reduceMotion)
+                        FlowerView(day: day, life: life, appeared: appeared || reduceMotion)
                             .animation(
                                 reduceMotion ? nil : MeadowMotion.grow.delay(
                                     Double(index) * MeadowMotion.bloomPetalStagger
@@ -198,9 +214,17 @@ struct InsightsV2View: View {
                     .accessibilityLabel(flowerAccessibility(day))
                     .accessibilityHint("Shows this day's meadow detail")
                 }
+
+                if life.showFireflies {
+                    MeadowFireflyField(life: life)
+                        .frame(width: side, height: side)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(width: side, height: side)
             .frame(maxWidth: .infinity)
+            .background(life.duskTint())
             .contentShape(Rectangle())
             .simultaneousGesture(
                 LongPressGesture(minimumDuration: MeadowMotion.holdDelay)
@@ -229,6 +253,11 @@ struct InsightsV2View: View {
                     )
                     .rotationEffect(.degrees(-90))
                     .frame(width: side * 0.31, height: side * 0.31)
+                    .scaleEffect(life.tideScale())
+                    .animation(
+                        .easeInOut(duration: MeadowMotion.tidePulsePeriod / 2),
+                        value: life.tideBreathing
+                    )
             }
         }
     }
@@ -237,7 +266,7 @@ struct InsightsV2View: View {
     private var leafCard: some View {
         if let day = selected {
             HStack(spacing: 11) {
-                FlowerView(day: day)
+                FlowerView(day: day, life: life)
                     .frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(day.isFallow ? "Resting soil" : "\(day.kcal.formatted()) kcal · \(day.date.formatted(.dateTime.month(.abbreviated).day()))")
@@ -354,5 +383,44 @@ struct InsightsV2View: View {
         let date = day.date.formatted(date: .complete, time: .omitted)
         if day.isFallow { return "Resting soil, \(date)" }
         return "\(day.kcal) calories, \(date), \(day.petals) petals"
+    }
+}
+
+
+
+private struct MeadowScrollOffsetPreferenceKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+private struct MeadowFireflyField: View {
+    @ObservedObject var life: MeadowLife
+
+    private let locations: [(CGFloat, CGFloat)] = [
+        (0.17, 0.29), (0.79, 0.20), (0.88, 0.49),
+        (0.71, 0.79), (0.21, 0.77), (0.10, 0.52), (0.42, 0.12)
+    ]
+
+    var body: some View {
+        GeometryReader { geometry in
+            Canvas { context, size in
+                for (index, location) in locations.enumerated() {
+                    let phase = life.fireflyPhase * 2 * .pi + Double(index) * 0.9
+                    let driftX = CGFloat(sin(phase)) * 4
+                    let driftY = CGFloat(cos(phase * 0.8)) * 4
+                    let center = CGPoint(
+                        x: geometry.size.width * location.0 + driftX,
+                        y: geometry.size.height * location.1 + driftY
+                    )
+                    let glow = CGRect(x: center.x - 4, y: center.y - 4, width: 8, height: 8)
+                    let core = CGRect(x: center.x - 1.3, y: center.y - 1.3, width: 2.6, height: 2.6)
+                    context.fill(Path(ellipseIn: glow), with: .color(Theme.butter.opacity(0.18)))
+                    context.fill(Path(ellipseIn: core), with: .color(Theme.butter.opacity(0.85)))
+                }
+            }
+        }
     }
 }
