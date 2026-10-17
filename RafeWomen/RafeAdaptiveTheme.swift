@@ -31,4 +31,13 @@ extension Color {
     static let rafeBerry   = Color(hex: 0xB3365A)   // errors only, never calories/macros
     static let rafeRing1   = Color.rafeBrand
     static let rafeRing2   = Color.rafeAqua
+
+    // Rafe vector logo palette
+    static let rafePlum  = Color(hex: 0x3E2130)
+    static let rafeSage  = Color(hex: 0xA9BBA0)
+    static let rafeCoral = Color(hex: 0xE4695E)
+    static let rafeLogoR  = Color(UIColor { $0.userInterfaceStyle == .dark ? rgb(0xF2EEE6) : rgb(0x3E2130) })
+    static let rafeLogoWave = Color(UIColor { $0.userInterfaceStyle == .dark ? rgb(0x24342E) : rgb(0xE7DCCD) })
+    static let rafeLogoOutline = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? rgb(0xF2EEE6).withAlphaComponent(0.38) : rgb(0x1F3A34).withAlphaComponent(0.38) })
 }
