@@ -1,7 +1,9 @@
 import SwiftUI
+import AuthenticationServices
 
 struct WelcomeV2View: View {
     var onNext: () -> Void
+    @Environment(AuthService.self) private var authService
 
     var body: some View {
         ZStack {
@@ -47,14 +49,14 @@ struct WelcomeV2View: View {
                 }
                 .padding(.top, 30)
 
-                Button {} label: {
-                    Text("Sign in with Apple · optional")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.rafeSub)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .background(Capsule().fill(Color.rafeOat))
+                SignInWithAppleButton(.signIn) { request in
+                    request.requestedScopes = [.fullName, .email]
+                } onCompletion: { result in
+                    authService.handleAuthorization(result)
                 }
+                .signInWithAppleButtonStyle(.black)
+                .frame(height: 50)
+                .cornerRadius(25)
                 .padding(.top, 12)
 
                 Text("Everything stays on your device unless you choose to sync.")
