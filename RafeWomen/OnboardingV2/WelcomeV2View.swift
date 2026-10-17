@@ -74,6 +74,8 @@ struct WelcomeV2View: View {
 private struct WelcomeLogoOrbit: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isOrbiting = false
+    @State private var firstPlay = !UserDefaults.standard.bool(forKey: "rafe.logo.welcomePlayed")
+    @State private var replayID = UUID()
 
     var body: some View {
         ZStack {
@@ -100,7 +102,14 @@ private struct WelcomeLogoOrbit: View {
             .frame(width: 108, height: 108)
             .rotationEffect(.degrees(isOrbiting ? 360 : 0))
 
-            RafeLogo(size: 68)
+            Button { replayID = UUID() } label: {
+                RafeLogoAnimated(size: 110, autoPlay: firstPlay ? .full : .short)
+                    .id(replayID)
+            }
+            .buttonStyle(.plain)
+            .onAppear {
+                if firstPlay { UserDefaults.standard.set(true, forKey: "rafe.logo.welcomePlayed") }
+            }
         }
         .frame(width: 112, height: 112)
         .accessibilityElement(children: .ignore)

@@ -784,14 +784,17 @@ struct BottomActions: View {
     private var analyzeButton: some View {
         if canAnalyze || isAnalyzing {
             if isAnalyzing {
-                FillingAnalysisButton(
-                    title: "Analyze meal",
-                    analyzingTitle: "Analyzing…",
-                    isAnalyzing: true,
-                    startedAt: analysisStartedAt,
-                    budget: 75,
-                    action: onAnalyze
-                )
+                HStack(spacing: 10) {
+                    RafeLogoAnimated(size: 44, autoPlay: .spinner)
+                    Text("Analyzing…")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Theme.onPrimary)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 64)
+                .background(Capsule().fill(Theme.primaryFill))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Analyzing meal"))
             } else {
                 Button(action: onAnalyze) {
                     analyzeLabel

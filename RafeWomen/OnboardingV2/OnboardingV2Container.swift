@@ -49,7 +49,7 @@ struct OnboardingV2Container: View {
                         .background(Circle().fill(Color.rafeOat))
                 }
                 Spacer()
-                RafeLogo(size: 30)
+                RafeLogoStatic(variant: .mono, size: 30)
                 Spacer()
                 Text(step.stepLabel ?? "")
                     .font(.system(size: 11, weight: .semibold))

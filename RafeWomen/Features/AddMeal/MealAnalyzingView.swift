@@ -20,8 +20,6 @@ struct MealAnalyzingView: View {
     /// explained rather than stuck. Never shown otherwise.
     var busyNotice: String? = nil
 
-    @State private var pulse = false
-    @State private var spin = false
     @State private var messageIndex = 0
 
     private let messages = [
@@ -39,39 +37,8 @@ struct MealAnalyzingView: View {
 
     var body: some View {
         VStack(spacing: RafeSpacing.l) {
-            ZStack {
-                // Soft breathing halo behind the spark.
-                Circle()
-                    .fill(dark ? Color.white.opacity(0.08) : RafeColor.coralSoft)
-                    .frame(width: 128, height: 128)
-                    .scaleEffect(pulse ? 1.18 : 0.92)
-                    .animation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true), value: pulse)
-
-                Circle()
-                    .fill(dark ? Color.white.opacity(0.05) : RafeColor.plumSoft)
-                    .frame(width: 96, height: 96)
-                    .scaleEffect(pulse ? 0.9 : 1.12)
-                    .animation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true), value: pulse)
-
-                // Three dots orbiting the spark.
-                ZStack {
-                    ForEach(0..<3, id: \.self) { index in
-                        Circle()
-                            .fill(dotColor)
-                            .frame(width: 7, height: 7)
-                            .offset(y: -52)
-                            .rotationEffect(.degrees(Double(index) * 120 + (spin ? 360 : 0)))
-                            .animation(.linear(duration: 2.6).repeatForever(autoreverses: false), value: spin)
-                    }
-
-                    Image(systemName: "sparkles")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(dark ? Color.white : RafeColor.coral)
-                        .scaleEffect(pulse ? 1.08 : 0.98)
-                        .animation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true), value: pulse)
-                }
-            }
-            .frame(width: 150, height: 150)
+            RafeLogoAnimated(size: 44, autoPlay: .spinner)
+                .frame(width: 150, height: 150)
 
             VStack(spacing: RafeSpacing.xs) {
                 Text(headline)
@@ -119,10 +86,6 @@ struct MealAnalyzingView: View {
                 }
             }
         )
-        .onAppear {
-            pulse = true
-            spin = true
-        }
         .onReceive(messageTimer) { _ in
             withAnimation(.easeInOut(duration: 0.4)) {
                 messageIndex = (messageIndex + 1) % messages.count

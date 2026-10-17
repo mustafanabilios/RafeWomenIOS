@@ -45,5 +45,6 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.25), value: hasOnboarded)
         .tint(Theme.accent)
         .preferredColorScheme(appearance.colorScheme)
+        .launchCurtain()
     }
 }
