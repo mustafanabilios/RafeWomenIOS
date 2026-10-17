@@ -109,6 +109,9 @@ struct MainShellView: View {
             homeDayOffset = 2
             selection = .home
         }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeOpenInsights)) { _ in
+            selection = .insights
+        }
     }
 
     /// Meals opened while Home shows a past day are logged for that day;

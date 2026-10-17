@@ -18,7 +18,8 @@ struct RafeWomenApp: App {
 
     init() {
         container = ModelContainerFactory.makeShared()
-        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+        UNUserNotificationCenter.current().delegate = BloomNotificationDelegate.shared
+        BloomNotifications.reschedule()
     }
 
     var body: some Scene {

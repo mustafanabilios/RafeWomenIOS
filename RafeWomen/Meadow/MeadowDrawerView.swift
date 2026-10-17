@@ -72,6 +72,7 @@ struct MeadowDrawerView: View {
                 tideCard
                 waveCard
                 macroCard
+                bloomTimeCard
 
                 Text("Computed on your device. Nothing leaves Rafe.")
                     .font(.system(size: 10.5, weight: .medium))
@@ -83,6 +84,44 @@ struct MeadowDrawerView: View {
             .padding(.horizontal, 20)
         }
         .background(Theme.background.ignoresSafeArea())
+    }
+
+    private var bloomTimeCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(isOn: Binding(
+                get: { BloomNotifications.isEnabled },
+                set: { enabled in
+                    if enabled {
+                        Task { await BloomNotifications.enableFromDrawer() }
+                    } else {
+                        BloomNotifications.setEnabled(false)
+                    }
+                }
+            )) {
+                Text("Morning bloom note")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+            }
+            .tint(Theme.accent)
+
+            HStack {
+                Text("Bloom time")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Theme.textSecondary)
+                Spacer()
+                DatePicker("Bloom time", selection: Binding(
+                    get: { BloomNotifications.preferredTime },
+                    set: { BloomNotifications.preferredTime = $0 }
+                ), displayedComponents: .hourAndMinute)
+                .labelsHidden()
+                .tint(Theme.accent)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .strokeBorder(Theme.hairline, lineWidth: 1))
     }
 
     private var tideCard: some View {

@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UserNotifications
 
 struct InsightsV2View: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,6 +27,7 @@ struct InsightsV2View: View {
     @State private var showFirstBloomStory = false
     @State private var showPictureBook = false
     @State private var currentWhisper: MeadowWhisper?
+    @State private var showPermCard = false
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
@@ -156,6 +158,39 @@ struct InsightsV2View: View {
         return days.first(where: { !$0.isFallow }) ?? yesterdayDay
     }
 
+    private var bloomNotifyContext: BloomNotifyContext {
+        let calendar = Calendar.current
+        let yesterday = days.dropLast().last
+        let todayDate = calendar.startOfDay(for: .now)
+        let yesterdayDate = calendar.date(byAdding: .day, value: -1, to: todayDate)
+        let shifted: Bool
+        if let yesterdayDate,
+           let previousPhase = cyclePhaseName(on: yesterdayDate),
+           let currentPhase = cyclePhaseName(on: todayDate) {
+            shifted = previousPhase != currentPhase
+        } else {
+            shifted = false
+        }
+        return BloomNotifyContext(
+            weekStems: thisWeekStems.filter { $0 }.count,
+            yesterdayFallow: yesterday?.isFallow ?? false,
+            phaseShifted: shifted
+        )
+    }
+
+    private func cyclePhaseName(on date: Date) -> String? {
+        guard profile?.activeLifeStage == .cycle else { return nil }
+        let records = periodRecords.filter { $0.startDate <= date }
+        guard !records.isEmpty else { return nil }
+        switch CycleEngine.snapshot(now: date, logs: records, settings: cycleSettings).phase {
+        case .menstrual: return "menstrual"
+        case .follicular: return "follicular"
+        case .midCycle: return "midCycle"
+        case .luteal: return "luteal"
+        case nil: return nil
+        }
+    }
+
     private var notes: [String] {
         MeadowEngine.notes(days: days, target: targetCalories)
     }
@@ -239,8 +274,16 @@ struct InsightsV2View: View {
                     .zIndex(20)
                 } else if showCeremony {
                     BloomCeremony(day: yesterdayDay) {
+                        BloomRitual.markShown()
                         showCeremony = false
                         showVisitor = ButterflyRitual.shouldShow()
+                        UNUserNotificationCenter.current().getNotificationSettings { settings in
+                            guard !BloomNotifications.hasAsked,
+                                  settings.authorizationStatus == .notDetermined else { return }
+                            DispatchQueue.main.async {
+                                withAnimation(.rafeSpring) { showPermCard = true }
+                            }
+                        }
                     }
                     .zIndex(10)
                 }
@@ -256,15 +299,28 @@ struct InsightsV2View: View {
                     )
                     .zIndex(30)
                 }
+
+                if showPermCard {
+                    Theme.scrim.opacity(0.34)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture { }
+                    BloomPermissionCard {
+                        withAnimation(.rafeSpring) { showPermCard = false }
+                    }
+                    .zIndex(40)
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { _ in
+            BloomNotifications.reschedule(context: bloomNotifyContext)
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
             guard BloomRitual.shouldShow() else { return }
             showCeremony = true
         }
         .onAppear {
             life.start(reduceMotion: reduceMotion) { appeared = true }
+            BloomNotifications.reschedule(context: bloomNotifyContext)
             if BloomStory.shouldShow() { showFirstBloomStory = true }
             if BloomRitual.shouldShow() && todayMeals > 0 { showCeremony = true }
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
