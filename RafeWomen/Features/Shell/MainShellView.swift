@@ -55,7 +55,7 @@ struct MainShellView: View {
             .tag(Destination.home)
             .toolbar(.hidden, for: .tabBar)
 
-            InsightsView()
+            InsightsV2View()
                 .tabItem {
                     Label("Insights", systemImage: "chart.bar")
                 }

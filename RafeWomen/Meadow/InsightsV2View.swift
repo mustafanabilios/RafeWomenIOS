@@ -1,0 +1,358 @@
+import SwiftUI
+import SwiftData
+
+struct InsightsV2View: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @Query private var profiles: [WomanProfile]
+    @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
+    private var allMeals: [Meal]
+    @Query(sort: [SortDescriptor<WaterLog>(\WaterLog.loggedAt, order: .reverse)])
+    private var allWaterLogs: [WaterLog]
+    @Query private var periodLogModels: [PeriodLog]
+    @Query private var cycleSettingsModels: [CycleSettings]
+    @Query(sort: [SortDescriptor<DailyTargetRecord>(\DailyTargetRecord.date, order: .reverse)])
+    private var targetRecords: [DailyTargetRecord]
+
+    @State private var appeared = false
+    @State private var selected: MeadowDay?
+    @State private var holding = false
+    @State private var noteIndex = 0
+    @State private var showDrawer = false
+
+    private var profile: WomanProfile? {
+        profiles.max { $0.updatedAt < $1.updatedAt }
+    }
+
+    private var cycleSettings: CycleSettingsRecord {
+        let stored = cycleSettingsModels.first
+        return CycleSettingsRecord(
+            typicalCycleLength: stored?.typicalCycleLength ?? profile?.cycleLengthDays ?? 28,
+            typicalPeriodLength: stored?.typicalPeriodLength ?? 5,
+            remindersOn: stored?.remindersOn ?? true,
+            healthSyncOn: stored?.healthSyncOn ?? false
+        )
+    }
+
+    private var periodRecords: [PeriodLogRecord] {
+        let stored = periodLogModels.map {
+            PeriodLogRecord(id: $0.id, startDate: $0.startDate, endDate: $0.endDate)
+        }
+        if !stored.isEmpty { return stored }
+        guard let start = profile?.lastPeriodStartDate else { return [] }
+        return [PeriodLogRecord(id: UUID(), startDate: start, endDate: nil)]
+    }
+
+    private var currentCycleSnapshot: CycleSnapshot? {
+        guard profile?.activeLifeStage == .cycle else { return nil }
+        let records = periodRecords.filter { $0.startDate <= .now }
+        guard !records.isEmpty else { return nil }
+        return CycleEngine.snapshot(now: .now, logs: records, settings: cycleSettings)
+    }
+
+    private var targetCalories: Int {
+        let today = Calendar.current.startOfDay(for: .now)
+        if let stored = targetRecords.first(where: {
+            Calendar.current.isDate($0.date, inSameDayAs: today)
+        }), stored.estimatedCalories > 0 {
+            return Int(stored.estimatedCalories.rounded())
+        }
+        guard let profile else { return 0 }
+        let computed = VersionedNutritionCalculator()
+            .calculateTarget(for: profile.makeSnapshot(), date: .now)
+        return Int(computed.estimatedCalories.rounded())
+    }
+
+    private var inputDays: [MeadowInputDay] {
+        let calendar = Calendar.current
+        let mealsByDate = Dictionary(grouping: allMeals) {
+            calendar.startOfDay(for: $0.createdAt)
+        }
+        let waterByDate = Dictionary(grouping: allWaterLogs) {
+            calendar.startOfDay(for: $0.loggedAt)
+        }
+
+        return (0..<14).reversed().compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: -offset,
+                                           to: calendar.startOfDay(for: .now)) else { return nil }
+            let dayMeals = mealsByDate[date] ?? []
+            let dayWater = waterByDate[date] ?? []
+            return MeadowInputDay(
+                date: date,
+                kcal: Int(dayMeals.reduce(0) { $0 + $1.calories }.rounded()),
+                meals: dayMeals.count,
+                protein: dayMeals.reduce(0) { $0 + $1.proteinGrams },
+                carbs: dayMeals.reduce(0) { $0 + $1.carbohydrateGrams },
+                fat: dayMeals.reduce(0) { $0 + $1.fatGrams },
+                water: dayWater.contains { $0.amountMilliliters > 0 },
+                topMeal: dayMeals.max(by: { $0.calories < $1.calories })?.title
+            )
+        }
+    }
+
+    private var days: [MeadowDay] {
+        inputDays.map { input in
+            MeadowEngine.day(
+                from: input,
+                target: targetCalories,
+                cycleDay: ringDay(for: input.date)
+            )
+        }
+    }
+
+    private var notes: [String] {
+        MeadowEngine.notes(days: days, target: targetCalories)
+    }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Your meadow")
+                    .font(.system(size: 30, weight: .bold, design: .serif))
+                    .foregroundStyle(Theme.textPrimary)
+                Text("Every logged day grows a flower on your cycle ring.")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.top, 4)
+
+                meadow
+                    .padding(.top, 8)
+                gardenerNote
+                    .padding(.top, 14)
+                peekButton
+                    .padding(.top, 18)
+                Spacer(minLength: 20)
+            }
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 12)
+            .padding(.bottom, 130)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Theme.background.ignoresSafeArea())
+        .sheet(isPresented: $showDrawer) {
+            MeadowDrawerView(days: days, target: targetCalories)
+                .presentationDetents([.large])
+                .presentationBackground(Theme.surface)
+        }
+        .onAppear {
+            appeared = true
+        }
+    }
+
+    private var meadow: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, 340)
+            ZStack {
+                tideArcs(side: side)
+
+                VStack(spacing: 2) {
+                    if let cycleDay = currentCycleSnapshot?.dayOfCycle {
+                        Text("\(cycleDay)")
+                            .font(.system(size: 26, weight: .heavy, design: .serif))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.textPrimary)
+                        Text(phaseTitle.uppercased())
+                            .font(.system(size: 9, weight: .semibold))
+                            .tracking(1.5)
+                            .foregroundStyle(Theme.textSecondary)
+                    } else {
+                        Image(systemName: "leaf")
+                            .font(.system(size: 23, weight: .medium))
+                            .foregroundStyle(Theme.accent)
+                        Text("YOUR MEADOW")
+                            .font(.system(size: 9, weight: .semibold))
+                            .tracking(1.5)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(currentCycleSnapshot.map {
+                    "Cycle day \($0.dayOfCycle), \(phaseTitle) phase"
+                } ?? "Your nutrition meadow")
+
+                ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
+                    let position = MeadowEngine.ringPosition(cycleDay: day.cycleDay, in: side)
+                    Button {
+                        withAnimation(MeadowMotion.spring) { selected = day }
+                    } label: {
+                        FlowerView(day: day, appeared: appeared || reduceMotion)
+                            .animation(
+                                reduceMotion ? nil : MeadowMotion.grow.delay(
+                                    Double(index) * MeadowMotion.bloomPetalStagger
+                                ),
+                                value: appeared
+                            )
+                            .overlay(alignment: .top) {
+                                if holding && !day.isFallow {
+                                    Text("\(day.kcal.formatted())")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(Theme.textSecondary)
+                                        .offset(y: -day.size - 10)
+                                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: day.size * 2.4, height: day.size * 2.4)
+                    .position(position)
+                    .accessibilityLabel(flowerAccessibility(day))
+                    .accessibilityHint("Shows this day's meadow detail")
+                }
+            }
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: MeadowMotion.holdDelay)
+                    .onEnded { _ in revealDew() }
+            )
+        }
+        .frame(height: 340)
+        .overlay(alignment: .bottom) { leafCard }
+    }
+
+    private func tideArcs(side: CGFloat) -> some View {
+        let spans: [(Int, Int, Color)] = [
+            (1, 5, Theme.periwinkle),
+            (6, 13, Theme.aquaMist),
+            (14, 16, Theme.petal),
+            (17, 28, Theme.butter)
+        ]
+        return ZStack {
+            ForEach(spans.indices, id: \.self) { index in
+                Circle()
+                    .trim(from: CGFloat(spans[index].0 - 1) / 28,
+                          to: CGFloat(spans[index].1) / 28)
+                    .stroke(
+                        spans[index].2.opacity(index == 3 ? 0.30 : 0.22),
+                        style: StrokeStyle(lineWidth: 11, lineCap: .butt)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: side * 0.31, height: side * 0.31)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var leafCard: some View {
+        if let day = selected {
+            HStack(spacing: 11) {
+                FlowerView(day: day)
+                    .frame(width: 40, height: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(day.isFallow ? "Resting soil" : "\(day.kcal.formatted()) kcal · \(day.date.formatted(.dateTime.month(.abbreviated).day()))")
+                        .font(.system(size: 14.5, weight: .bold, design: .serif))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(day.isFallow
+                         ? "Gardens rest — then they bloom again."
+                         : "Top: \(day.topMeal ?? "Meal") · \(day.petals) petals")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Spacer(minLength: 4)
+                if !day.isFallow {
+                    Text(day.isOver ? "wide bloom" : "full bloom")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(day.isOver ? Theme.coralClay : Theme.accent)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(day.isOver
+                            ? Theme.coralClay.opacity(0.15)
+                            : Theme.accent.opacity(0.14)))
+                }
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(.ultraThinMaterial))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Theme.surface.opacity(0.75), lineWidth: 1))
+            .padding(.horizontal, 14)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    private var gardenerNote: some View {
+        let currentNote = notes[min(noteIndex, max(notes.count - 1, 0))]
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "quote.opening")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.petal)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(currentNote)
+                    .font(.system(size: 15.5, weight: .semibold, design: .serif).italic())
+                    .foregroundStyle(Theme.textPrimary)
+                    .id(noteIndex)
+                    .transition(.opacity)
+                Button {
+                    withAnimation(MeadowMotion.slow) {
+                        noteIndex = notes.isEmpty ? 0 : (noteIndex + 1) % notes.count
+                    }
+                } label: {
+                    Text("the gardener’s note · tap for another")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary.opacity(0.75))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var peekButton: some View {
+        Button {
+            showDrawer = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "chart.xyaxis.line")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Peek deeper")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundStyle(Theme.textPrimary)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 50)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Theme.hairline, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var phaseTitle: String {
+        switch currentCycleSnapshot?.phase {
+        case .menstrual: return "Menstrual"
+        case .follicular: return "Follicular"
+        case .midCycle: return "Mid-cycle"
+        case .luteal: return "Luteal"
+        case nil: return "Cycle"
+        }
+    }
+
+    private func ringDay(for date: Date) -> Int {
+        if profile?.activeLifeStage == .cycle {
+            let applicableRecords = periodRecords.filter { $0.startDate <= date }
+            if !applicableRecords.isEmpty {
+                return CycleEngine.snapshot(now: date, logs: applicableRecords,
+                                            settings: cycleSettings).dayOfCycle
+            }
+        }
+        let ordinal = Calendar.current.ordinality(of: .day, in: .era, for: date) ?? 1
+        return ((ordinal - 1) % 28) + 1
+    }
+
+    private func revealDew() {
+        withAnimation(MeadowMotion.slow) { holding = true }
+        Task {
+            try? await Task.sleep(for: .seconds(MeadowMotion.bloomTotal))
+            withAnimation(.rafeFade) { holding = false }
+        }
+    }
+
+    private func flowerAccessibility(_ day: MeadowDay) -> String {
+        let date = day.date.formatted(date: .complete, time: .omitted)
+        if day.isFallow { return "Resting soil, \(date)" }
+        return "\(day.kcal) calories, \(date), \(day.petals) petals"
+    }
+}

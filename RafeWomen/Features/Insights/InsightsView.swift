@@ -11,7 +11,7 @@
 import SwiftUI
 import SwiftData
 
-struct InsightsView: View {
+struct InsightsLegacyView: View {
 
     @Environment(\.modelContext) private var modelContext
 
@@ -516,12 +516,12 @@ private struct InsightCard: View {
 }
 
 #Preview {
-    InsightsView()
+    InsightsLegacyView()
         .modelContainer(try! SampleData.makePreviewContainer())
 }
 
 #Preview("Insights, dark") {
-    InsightsView()
+    InsightsLegacyView()
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(\.colorScheme, .dark)
 }
