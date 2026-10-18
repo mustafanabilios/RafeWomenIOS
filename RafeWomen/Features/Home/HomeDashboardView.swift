@@ -22,9 +22,13 @@ struct HomeDashboardView: View {
     /// day Home is currently showing. 0 = Today, 1 = Yesterday, 2 = 2
     /// days ago.
     @Binding var selectedDayOffset: Int
+    /// Opens the stage-switch flow (e.g. from the baby-arrival card).
+    /// The date defaults the new stage's missing-date ask.
+    var onRequestStageSwitch: (LifeStage, Date?) -> Void = { _, _ in }
 
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor(\Meal.createdAt, order: .reverse)])
@@ -32,6 +36,8 @@ struct HomeDashboardView: View {
 
     @Query(sort: [SortDescriptor(\WaterLog.loggedAt, order: .reverse)])
     private var allWaterLogs: [WaterLog]
+
+    @Query private var periodLogModels: [PeriodLog]
 
     @State private var todaysTarget: DailyTarget?
     @State private var pastTarget: DailyTarget?
@@ -43,8 +49,150 @@ struct HomeDashboardView: View {
         profiles.max { $0.updatedAt < $1.updatedAt }
     }
 
+    private var lifeStage: LifeStage {
+        profile?.activeLifeStage ?? .normal
+    }
+
+    /// True when the third slot is the life-stage mini-app tab and it
+    /// is the one showing. Normal users never see this.
+    private var isLifeStageTab: Bool {
+        selectedDayOffset == 2 && lifeStage != .normal
+    }
+
+    private var dayTabs: [HomeDayTabOption] {
+        HomePresenter.dayTabOptions(for: lifeStage, now: .now)
+    }
+
+    private var lifeStageRepository: LifeStageRepository {
+        PersistentLifeStageRepository(modelContext: modelContext)
+    }
+
+    /// The real current pregnancy week: from the card's due date when
+    /// the user has set one, otherwise the stored onboarding week.
+    private var currentPregnancyWeek: Int? {
+        guard lifeStage == .pregnant else { return nil }
+        if let dueDate = lifeStageRepository.pregnancySettings().dueDate {
+            return PregnancyEngine.snapshot(now: .now, dueDate: dueDate).week
+        }
+        return profile?.pregnancyWeek
+    }
+
+    /// The baby's real age in weeks: from the card's birth date when
+    /// set, otherwise derived from the stored onboarding month estimate.
+    private var currentNursingWeeks: Int? {
+        guard lifeStage == .breastfeeding else { return nil }
+        if let birthDate = lifeStageRepository.nursingSettings().babyBirthDate {
+            return NursingEngine.snapshot(now: .now, birthDate: birthDate).ageWeeks
+        }
+        if let months = profile?.babyAgeMonths {
+            return Int((Double(months) * 30.44 / 7.0).rounded(.down))
+        }
+        return nil
+    }
+
+    /// The stage-adjusted extra used for the life-stage tab's "kcal
+    /// left" pill and note; the ring, macros and Insights use the
+    /// adjusted target straight from the calculator.
+    private var adjustedStageTarget: (total: Int, extra: Int)? {
+        guard let profile else { return nil }
+        let bmr = VersionedNutritionCalculator.mifflinStJeorBMR(
+            weightKilograms: profile.currentWeightKilograms,
+            heightCentimeters: profile.heightCentimeters,
+            ageYears: profile.age
+        )
+        let maintenance = Int((bmr * profile.activityLevel.factor).rounded())
+        let goalAdjustment = VersionedNutritionCalculator.ConservativeAdjustments()
+            .goalCalorieAdjustments[profile.nutritionGoal] ?? 0
+        var trimester: PregnancyTrimester?
+        if lifeStage == .pregnant, let week = currentPregnancyWeek {
+            trimester = LifeStageClinicalConfig.Pregnancy.trimester(forWeek: week)
+        }
+        let result = CalorieTargetAdjuster().adjust(
+            baseTarget: maintenance,
+            goalDeficit: goalAdjustment < 0 ? Int((-goalAdjustment).rounded()) : 0,
+            stage: lifeStage,
+            trimester: trimester,
+            babyAgeWeeks: currentNursingWeeks
+        )
+        // A clinician-provided target always takes precedence over the
+        // estimate; the adjuster only ever adds on top of maintenance.
+        if let clinicianTarget = profile.clinicianProvidedTarget, clinicianTarget > 0 {
+            return (Int(clinicianTarget.rounded()), result.extra)
+        }
+        return (result.total, result.extra)
+    }
+
+    /// The cycle day the card shows — recomputed from the logged
+    /// period starts, so the pill matches the card the moment a period
+    /// is logged or edited. Nil when nothing is logged yet.
+    private var currentCycleDay: Int? {
+        guard lifeStage == .cycle else { return nil }
+        let logs = periodLogModels.map {
+            PeriodLogRecord(id: $0.id, startDate: $0.startDate, endDate: $0.endDate)
+        }
+        guard !logs.isEmpty else { return nil }
+        return CycleEngine.snapshot(
+            now: .now,
+            logs: logs,
+            settings: lifeStageRepository.cycleSettings()
+        ).dayOfCycle
+    }
+
     private var selectedDate: Date {
         HomePresenter.date(forDayOffset: selectedDayOffset)
+    }
+
+    /// The meals and totals the life-stage tab's section shows —
+    /// always today's, regardless of which slot is selected.
+    private var todaysMeals: [Meal] {
+        HomePresenter.meals(on: HomePresenter.date(forDayOffset: 0), from: allMeals)
+    }
+
+    private var todaysMealTotals: HomeDayTotals {
+        HomePresenter.totals(for: todaysMeals)
+    }
+
+    private var todaysMealRows: [HomeMealRowModel] {
+        HomePresenter.rows(
+            for: todaysMeals,
+            isToday: true,
+            currentMealType: HomePresenter.currentMealType()
+        )
+    }
+
+    private var stageRemainingCalories: Double {
+        guard let adjusted = adjustedStageTarget else { return 0 }
+        return Double(adjusted.total) - todaysMealTotals.calories
+    }
+
+    private var stageIsOverTarget: Bool {
+        stageRemainingCalories < 0
+    }
+
+    private var trimesterOrdinal: String {
+        guard let week = currentPregnancyWeek else { return "first" }
+        switch LifeStageClinicalConfig.Pregnancy.trimester(forWeek: week) {
+        case .first: return "first"
+        case .second: return "second"
+        case .third: return "third"
+        }
+    }
+
+    private var stageMealsNote: String {
+        switch lifeStage {
+        case .pregnant:
+            if let extra = adjustedStageTarget?.extra, extra > 0 {
+                return "Includes +\(extra) kcal for your \(trimesterOrdinal) trimester"
+            }
+            return "Meals for today"
+        case .breastfeeding:
+            if let extra = adjustedStageTarget?.extra, extra > 0 {
+                return "Includes +\(extra) kcal for nursing"
+            }
+            return "Meals for today"
+        case .normal, .cycle:
+            return "Meals for today"
+        }
     }
 
     private var isToday: Bool {
@@ -82,24 +230,51 @@ struct HomeDashboardView: View {
                 )
 
                 LifeStagePill(
-                    model: HomePresenter.stagePill(for: profile, on: selectedDate),
+                    model: HomePresenter.stagePill(
+                        for: profile,
+                        on: selectedDate,
+                        pregnancyWeek: currentPregnancyWeek,
+                        nursingWeeks: currentNursingWeeks,
+                        cycleDayOverride: currentCycleDay
+                    ),
                     action: onOpenProfile
                 )
                 .padding(.top, 14)
 
-                DaySwitcher(selection: $selectedDayOffset)
+                DaySwitcher(selection: $selectedDayOffset, options: dayTabs)
                     .padding(.top, 22)
 
-                DailySummaryCard(
-                    totals: dayTotals,
-                    target: displayTarget,
-                    onInfo: { isExplanationPresented = true },
-                    isInfoEnabled: displayTarget != nil
-                )
-                .padding(.top, 18)
+                Group {
+                    if isLifeStageTab {
+                        if showsBabyArrivalCard {
+                            babyArrivalCard
+                                .padding(.top, 18)
+                                .transition(.opacity)
+                        }
 
-                mealsList
-                    .padding(.top, 24)
+                        LifeStageCardContainer(stage: lifeStage, profile: profile)
+                            .padding(.top, 6)
+                            .transition(.opacity)
+
+                        stageMealsSection
+                            .padding(.top, 24)
+                            .transition(.opacity)
+                    } else {
+                        DailySummaryCard(
+                            totals: dayTotals,
+                            target: displayTarget,
+                            onInfo: { isExplanationPresented = true },
+                            isInfoEnabled: displayTarget != nil
+                        )
+                        .padding(.top, 18)
+                        .transition(.opacity)
+
+                        mealsList
+                            .padding(.top, 24)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isLifeStageTab)
 
                 hydrationCard
                     .padding(.top, 24)
@@ -144,6 +319,18 @@ struct HomeDashboardView: View {
         .task(id: selectedDayOffset) {
             loadTargetForSelectedDay()
         }
+        .onChange(of: lifeStage) { _, newStage in
+            // The stage tab only exists for cycle, pregnancy and
+            // nursing; switching to normal returns Home to Today.
+            guard newStage == .normal, selectedDayOffset == 2 else { return }
+            if reduceMotion {
+                selectedDayOffset = 0
+            } else {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    selectedDayOffset = 0
+                }
+            }
+        }
     }
 
     /// Display name from the Apple ID session, when there is one.
@@ -172,6 +359,142 @@ struct HomeDashboardView: View {
                 )
             }
         }
+    }
+
+    // MARK: - Life-stage tab section
+
+    /// The section shown under the stage card: "Today's meals" header
+    /// with the stage calorie note, the adjusted-target pill, then the
+    /// same meal rows as Today — always today's data.
+    private var stageMealsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Today's meals")
+                        .font(.homeSerif(.title2, .bold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(stageMealsNote)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                stageRemainingPill
+            }
+
+            VStack(spacing: 10) {
+                ForEach(todaysMealRows) { row in
+                    MealRow(
+                        row: row,
+                        onOpen: {
+                            if let meal = row.meals.first {
+                                editingMeal = meal
+                            } else {
+                                onAddMeal()
+                            }
+                        },
+                        onEdit: { editingMeal = $0 },
+                        onDelete: { mealPendingDeletion = $0 }
+                    )
+                }
+            }
+        }
+    }
+
+    /// A small surface pill with today's calories against the
+    /// stage-adjusted target. Calm in both directions.
+    private var stageRemainingPill: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "target")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(stageIsOverTarget ? Theme.coralClay : Theme.accent)
+            Text(stageRemainingText)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .monospacedDigit()
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 30)
+        .background(Theme.surface, in: Capsule())
+        .shadow(color: Theme.shadow, radius: 8, y: 3)
+    }
+
+    private var stageRemainingText: String {
+        let value = Int(abs(stageRemainingCalories).rounded()).formatted()
+        return stageIsOverTarget ? "\(value) kcal over" : "\(value) kcal left"
+    }
+
+    // MARK: - Baby arrival card
+
+    /// The due date from the pregnancy card, if set.
+    private var pregnancyDueDate: Date? {
+        guard lifeStage == .pregnant else { return nil }
+        return lifeStageRepository.pregnancySettings().dueDate
+    }
+
+    /// Shown once the due date has passed by seven days or more, and
+    /// hidden for seven days after a "Not yet" tap. Never switches on
+    /// its own.
+    private var showsBabyArrivalCard: Bool {
+        guard lifeStage == .pregnant, let dueDate = pregnancyDueDate else { return false }
+        let snoozedUntil = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "babyArrivalCardSnoozedUntil"))
+        if Date.now < snoozedUntil { return false }
+        let duePlusSeven = Calendar.current.date(byAdding: .day, value: 7, to: dueDate) ?? dueDate
+        return Date.now >= duePlusSeven
+    }
+
+    private func snoozeBabyArrivalCard() {
+        let until = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
+        UserDefaults.standard.set(until.timeIntervalSince1970, forKey: "babyArrivalCardSnoozedUntil")
+    }
+
+    /// One quiet inline card. "Yes" opens the existing change flow with
+    /// nursing preselected and the birth date defaulting to the due
+    /// date; nothing switches automatically.
+    private var babyArrivalCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(LifeStageClinicalConfig.ArrivalCard.title)
+                .font(.homeSerif(.title3, .semibold))
+                .foregroundStyle(Theme.textPrimary)
+            Text(LifeStageClinicalConfig.ArrivalCard.message)
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button {
+                    onRequestStageSwitch(.breastfeeding, pregnancyDueDate)
+                } label: {
+                    Text(LifeStageClinicalConfig.ArrivalCard.yes)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Theme.onPrimary)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 34)
+                        .background(Theme.primaryFill, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    snoozeBabyArrivalCard()
+                } label: {
+                    Text(LifeStageClinicalConfig.ArrivalCard.notYet)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 34)
+                        .background(Theme.surface, in: Capsule())
+                        .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Theme.shadow, radius: 10, y: 4)
     }
 
     // MARK: - Stage context (kept for reuse outside Home)
@@ -359,12 +682,21 @@ struct HomeDashboardView: View {
     // MARK: - Target computation
 
     /// Computes today's target through the versioned calculator and
-    /// persists it. A changed profile (new onboarding run) recalculates
-    /// today's record; past days keep the version that produced them.
+    /// persists it. The snapshot carries the real pregnancy week and
+    /// baby age (from the card's due/birth dates) so the stage extras
+    /// and guardrails follow the true dates. A changed profile
+    /// recalculates today's record; past days keep what produced them.
     private func refreshTarget(for profile: WomanProfile?) {
         guard let profile else { return }
+        var snapshot = profile.makeSnapshot()
+        if lifeStage == .pregnant, let week = currentPregnancyWeek {
+            snapshot.pregnancyWeek = week
+        }
+        if lifeStage == .breastfeeding {
+            snapshot.babyAgeWeeks = currentNursingWeeks
+        }
         let calculated = VersionedNutritionCalculator()
-            .calculateTarget(for: profile.makeSnapshot(), date: .now)
+            .calculateTarget(for: snapshot, date: .now)
         do {
             try DailyTargetRepository(modelContext: modelContext).save(calculated)
         } catch {
@@ -467,22 +799,18 @@ struct LifeStagePill: View {
 
 // MARK: - Day switcher
 
-/// Today / Yesterday / 2 days ago, with a light haptic. The selected
-/// day is a Petal capsule with bold onPetal text; unselected days are
-/// quiet textSecondary. Labels stay on one line, scaling down slightly
-/// under width pressure instead of wrapping.
+/// Today / Yesterday / and the stage-resolved third slot, with a light
+/// haptic on selection. The selected day is a Petal capsule with bold
+/// onPetal text; unselected days are quiet textSecondary (never Moss).
+/// The life-stage slot carries a small leading icon. Labels stay on one
+/// line, scaling down slightly under width pressure instead of wrapping.
 struct DaySwitcher: View {
     @Binding var selection: Int
-
-    private let options: [(offset: Int, title: String)] = [
-        (0, "Today"),
-        (1, "Yesterday"),
-        (2, "2 days ago")
-    ]
+    let options: [HomeDayTabOption]
 
     var body: some View {
         HStack(spacing: 20) {
-            ForEach(options, id: \.offset) { option in
+            ForEach(options) { option in
                 dayButton(option)
             }
             Spacer()
@@ -490,32 +818,38 @@ struct DaySwitcher: View {
         .sensoryFeedback(.impact(weight: .light), trigger: selection)
     }
 
-    private func dayButton(_ option: (offset: Int, title: String)) -> some View {
-        let isSelected = selection == option.offset
+    private func dayButton(_ option: HomeDayTabOption) -> some View {
+        let isSelected = selection == option.dayOffset
         return Button {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                selection = option.offset
+                selection = option.dayOffset
             }
         } label: {
-            Text(option.title)
-                .font(isSelected ? .body.weight(.bold) : .body.weight(.medium))
-                // One line, always: scale down slightly instead of
-                // wrapping ("Yester-day").
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(isSelected ? Theme.onPetal : Theme.textSecondary)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 34)
-                .background {
-                    if isSelected {
-                        Capsule().fill(Theme.petal)
-                    }
+            HStack(spacing: 6) {
+                if let iconName = option.iconName {
+                    Image(systemName: iconName)
+                        .font(.system(size: 15, weight: .semibold))
                 }
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+                Text(option.title)
+                    .font(.callout.weight(isSelected ? .bold : .medium))
+                    // One line, always: scale down slightly instead of
+                    // wrapping ("Yester-day").
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(isSelected ? Theme.onPetal : Theme.textSecondary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 34)
+            .background {
+                if isSelected {
+                    Capsule().fill(Theme.petal)
+                }
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(option.title))
+        .accessibilityLabel(Text(option.accessibilityLabel))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [.isButton])
     }
 }
@@ -1204,9 +1538,15 @@ private struct TargetExplanationSheet: View {
 
 #Preview("Day switcher, light and dark") {
     VStack(spacing: 20) {
-        DaySwitcher(selection: .constant(0))
-        DaySwitcher(selection: .constant(0))
-            .environment(\.colorScheme, .dark)
+        DaySwitcher(
+            selection: .constant(0),
+            options: HomePresenter.dayTabOptions(for: .normal, now: .now)
+        )
+        DaySwitcher(
+            selection: .constant(2),
+            options: HomePresenter.dayTabOptions(for: .cycle, now: .now)
+        )
+        .environment(\.colorScheme, .dark)
     }
     .padding(Theme.screenPadding)
     .background(Theme.background)

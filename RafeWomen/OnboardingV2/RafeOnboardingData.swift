@@ -52,4 +52,30 @@ final class RafeOnboardingData: ObservableObject {
                      (32,"butternut squash"),(36,"romaine lettuce"),(40,"small pumpkin")]
         return table.last { week >= $0.0 }?.1 ?? "poppy seed"
     }
+
+    private let key = "rafe.onboarding.v2.snapshot"
+    func persist() {
+        let snap = Snapshot(stage: stage?.rawValue ?? "normal",
+                            name: name, age: age, height: height, weight: weight,
+                            activity: activity, goal: goal,
+                            cycleStart: cycleStart, week: week,
+                            babyAge: babyAge, feed: feed)
+        if let d = try? JSONEncoder().encode(snap) {
+            UserDefaults.standard.set(d, forKey: key)
+        }
+    }
+    func restore() {
+        guard let d = UserDefaults.standard.data(forKey: key),
+              let snap = try? JSONDecoder().decode(Snapshot.self, from: d) else { return }
+        stage = RafeOnboardingData.Stage(rawValue: snap.stage)
+        name = snap.name; age = snap.age; height = snap.height; weight = snap.weight
+        activity = snap.activity; goal = snap.goal
+        cycleStart = snap.cycleStart; week = snap.week
+        babyAge = snap.babyAge; feed = snap.feed
+    }
+    struct Snapshot: Codable {
+        var stage: String; var name: String; var age: Double; var height: Double
+        var weight: Double; var activity: Int; var goal: Int?
+        var cycleStart: Date?; var week: Double; var babyAge: String; var feed: String
+    }
 }

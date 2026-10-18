@@ -154,6 +154,10 @@ struct WomanProfileSnapshot: Equatable, Sendable {
     var babyAgeMonths: Int?
     var breastfeedingMode: BreastfeedingMode?
     var clinicianProvidedTarget: Double?
+    /// The baby's real age in weeks when known from the nursing card's
+    /// birth date; callers may pass it so the calculator's nursing
+    /// guardrails use the actual age instead of the onboarding estimate.
+    var babyAgeWeeks: Int? = nil
 }
 
 /// In-progress onboarding answers. Fields the user has not reached yet

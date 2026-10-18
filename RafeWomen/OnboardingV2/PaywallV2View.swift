@@ -26,7 +26,7 @@ struct PaywallV2View: View {
             Button("Maybe later") { onFinish() }
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.rafeSub)
-            RafeLogo(size: 96)
+            RafeLogoStatic(variant: .full, size: 96)
                 .frame(maxWidth: .infinity).padding(.top, 4)
             Text("Your whole journey,")
                 .font(.system(size: 29, weight: .bold, design: .serif))

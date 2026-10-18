@@ -185,8 +185,16 @@ enum HomePresenter {
 
     /// "<life stage> · <goal>" with the stage's own details. Cycle days
     /// are computed for the displayed day and only when the stored data
-    /// allows it — a missing last-period date is never invented.
-    static func stagePill(for profile: WomanProfile?, on date: Date, calendar: Calendar = .current) -> HomeStagePillModel {
+    /// allows it — a missing last-period date is never invented. The
+    /// normal stage keeps its previous pill exactly.
+    static func stagePill(
+        for profile: WomanProfile?,
+        on date: Date,
+        pregnancyWeek: Int? = nil,
+        nursingWeeks: Int? = nil,
+        cycleDayOverride: Int? = nil,
+        calendar: Calendar = .current
+    ) -> HomeStagePillModel {
         let stage = profile?.activeLifeStage ?? .normal
         let goal = profile?.nutritionGoal.title ?? NutritionGoal.maintainHealth.title
 
@@ -194,29 +202,40 @@ enum HomePresenter {
         case .normal:
             return HomeStagePillModel(text: "\(stage.title) · \(goal)", iconName: stage.iconName)
         case .cycle:
+            // A live override comes from the card's own period logs, so
+            // the pill matches the cycle card right after a log or an
+            // edit from the card menu.
+            if let cycleDayOverride {
+                return HomeStagePillModel(
+                    text: "Cycle day \(cycleDayOverride) · \(goal)",
+                    iconName: "arrow.2.circlepath"
+                )
+            }
             if let start = profile?.lastPeriodStartDate,
                let length = profile?.cycleLengthDays, length > 0 {
                 let day = cycleDay(from: start, on: date, length: length, calendar: calendar)
                 return HomeStagePillModel(
                     text: "Cycle day \(day) · \(goal)",
-                    iconName: stage.iconName
+                    iconName: "arrow.2.circlepath"
                 )
             }
             return HomeStagePillModel(
                 text: "Cycle · \(goal)",
-                iconName: stage.iconName,
+                iconName: "arrow.2.circlepath",
                 isCycleDayUnknown: true
             )
         case .pregnant:
-            let week = profile?.pregnancyWeek ?? 1
+            // The pill always shows the real current week, never a
+            // slider preview or a week the user typed in earlier.
+            let week = pregnancyWeek ?? profile?.pregnancyWeek ?? 1
             return HomeStagePillModel(
-                text: "Pregnant · week \(week) · \(goal)",
-                iconName: stage.iconName
+                text: "Pregnancy · Week \(week)",
+                iconName: "heart"
             )
         case .breastfeeding:
             return HomeStagePillModel(
-                text: "Breastfeeding · \(goal)",
-                iconName: stage.iconName
+                text: "Nursing · \(nursingWeeks ?? 0) weeks",
+                iconName: "leaf"
             )
         }
     }

@@ -33,6 +33,7 @@ extension View {
 struct LiquidGlassBar: View {
     @Binding var selection: RafeTab
     var onAdd: () -> Void
+    var mealsToday: Int = 0
     @Namespace private var pillNS
 
     var body: some View {
@@ -46,6 +47,12 @@ struct LiquidGlassBar: View {
                     } label: {
                         VStack(spacing: 3) {
                             RafeTabIcon(tab: tab, active: selection == tab)
+                                .overlay(alignment: .topTrailing) {
+                                    if tab == .insights {
+                                        PetalBadge(count: mealsToday)
+                                            .offset(x: 5, y: -4)
+                                    }
+                                }
                             Text(tab.rawValue)
                                 .font(.system(size: 11, weight: selection == tab ? .bold : .medium))
                         }

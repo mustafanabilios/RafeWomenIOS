@@ -412,10 +412,9 @@ private struct ScannerScreenChrome: View {
 
     private var waitingCard: some View {
         VStack(spacing: 12) {
-            BarcodeSkeletonCard(
-                reduceMotion: reduceMotion,
-                reduceTransparency: reduceTransparency
-            )
+            RafeLogoAnimated(size: 44, autoPlay: .spinner)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
             if showStageLine {
                 Text(busyAnalyzerNotice ?? "Reading your plate…")
                     .font(.footnote.weight(.medium))

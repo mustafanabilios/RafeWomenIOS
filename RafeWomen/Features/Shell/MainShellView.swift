@@ -29,14 +29,31 @@ struct MainShellView: View {
     /// ago), owned here so the floating Add button knows it too.
     @State private var homeDayOffset = 0
 
+    /// Stage-switch request from Home (e.g. the baby-arrival card).
+    @State private var showsStageSwitch = false
+    @State private var stageSwitchStage: LifeStage?
+    @State private var stageSwitchBirthDate: Date?
+
     @Environment(\.modelContext) private var modelContext
+    @Query private var profiles: [WomanProfile]
+    @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
+    private var mealsForBadge: [Meal]
+
+    private var mealsTodayCount: Int {
+        mealsForBadge.filter { Calendar.current.isDate($0.createdAt, inSameDayAs: .now) }.count
+    }
 
     var body: some View {
         TabView(selection: $selection) {
             HomeDashboardView(
                 onOpenProfile: { selection = .profile },
                 onAddMeal: { isAddMealPresented = true },
-                selectedDayOffset: $homeDayOffset
+                selectedDayOffset: $homeDayOffset,
+                onRequestStageSwitch: { stage, birthDate in
+                    stageSwitchStage = stage
+                    stageSwitchBirthDate = birthDate
+                    showsStageSwitch = true
+                }
             )
             .tabItem {
                 Label("Home", systemImage: "house")
@@ -44,7 +61,7 @@ struct MainShellView: View {
             .tag(Destination.home)
             .toolbar(.hidden, for: .tabBar)
 
-            InsightsView()
+            InsightsV2View()
                 .tabItem {
                     Label("Insights", systemImage: "chart.bar")
                 }
@@ -59,9 +76,11 @@ struct MainShellView: View {
                 .toolbar(.hidden, for: .tabBar)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            LiquidGlassBar(selection: rafeTabBinding) {
-                isAddMealPresented = true
-            }
+            LiquidGlassBar(
+                selection: rafeTabBinding,
+                onAdd: { isAddMealPresented = true },
+                mealsToday: mealsTodayCount
+            )
             .padding(.bottom, 6)
         }
         .sheet(isPresented: $isAddMealPresented) {
@@ -73,15 +92,39 @@ struct MainShellView: View {
                 entryDate: addMealEntryDate
             )
         }
-        .task {
-            await SubscriptionCenter.shared.configure()
+        .sheet(isPresented: $showsStageSwitch) {
+            if let profile = profiles.max(by: { $0.updatedAt < $1.updatedAt }) {
+                StageSwitchFlow(
+                    profile: profile,
+                    preselectedStage: stageSwitchStage,
+                    defaultBirthDate: stageSwitchBirthDate
+                )
+            }
+        }
+        // A tapped life-stage notification lands on Home with the
+        // life-stage tab selected (only when a stage is actually active).
+        .onReceive(NotificationCenter.default.publisher(for: NotificationRouter.openLifeStageTab)) { _ in
+            let stage = profiles.max { $0.updatedAt < $1.updatedAt }?.activeLifeStage ?? .normal
+            guard stage != .normal else { return }
+            homeDayOffset = 2
+            selection = .home
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeOpenInsights)) { _ in
+            selection = .insights
         }
     }
 
     /// Meals opened while Home shows a past day are logged for that day;
-    /// Today keeps the previous "now" behavior exactly.
+    /// Today keeps the previous "now" behavior exactly. Offset 2 is the
+    /// life-stage tab for cycle, pregnancy and nursing, so meals added
+    /// there belong to today.
     private var addMealEntryDate: Date? {
-        homeDayOffset == 0 ? nil : HomePresenter.date(forDayOffset: homeDayOffset)
+        guard homeDayOffset != 0 else { return nil }
+        let stage = profiles.max { $0.updatedAt < $1.updatedAt }?.activeLifeStage ?? .normal
+        if homeDayOffset == 2 && stage != .normal {
+            return nil
+        }
+        return HomePresenter.date(forDayOffset: homeDayOffset)
     }
 
     /// Maps the shell's existing destination state onto the glass bar's

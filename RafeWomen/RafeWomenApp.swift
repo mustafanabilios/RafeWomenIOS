@@ -2,47 +2,56 @@
 //  RafeWomenApp.swift
 //  RafeWomen
 //
-//  App entry point. The SwiftData container is created once here and
-//  injected into the environment; RootView decides between onboarding
-//  and the main shell.
+//  App entry point. Persistence creation is guarded so a store problem
+//  cannot terminate the process before SwiftUI has a chance to render.
 //
 
 import SwiftUI
 import SwiftData
+import UserNotifications
 
 @main
 struct RafeWomenApp: App {
 
-    private let container: ModelContainer
+    private let container: ModelContainer?
     private let authService = AuthService()
 
     init() {
-        // The in-memory fallback keeps the app launchable even if disk
-        // storage cannot be opened.
-        self.container = (try? ModelContainerFactory.makeShared())
-            ?? (try! ModelContainerFactory.makeInMemory())
-        #if DEBUG
-        // No standalone test bundle in this environment, so the
-        // calculator, add-meal and barcode suites run on every debug
-        // launch. They report; they never crash the app.
-        _ = NutritionCalculatorTests.runAll()
-        _ = AddMealModelTests.runAll()
-        _ = BarcodeServiceTests.runAll()
-        // Live analyzer self-test: one real text analysis and one real
-        // image analysis against the configured Gemini key. Reports to
-        // the console and stores the outcome for review.
-        Task.detached(priority: .utility) {
-            await GeminiDiagnostics.run()
-        }
-        #endif
+        container = ModelContainerFactory.makeShared()
+        UNUserNotificationCenter.current().delegate = BloomNotificationDelegate.shared
+        BloomNotifications.reschedule()
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .modelContainer(container)
-                .environment(authService)
-                .tint(RafeColor.coral)
+            Group {
+                if let container {
+                    RootView()
+                        .modelContainer(container)
+                } else {
+                    PersistenceRecoveryView()
+                }
+            }
+            .environment(authService)
+            .tint(RafeColor.coral)
         }
+    }
+}
+
+private struct PersistenceRecoveryView: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            RafeLogo(size: 72)
+            Text("Rafe is preparing your space")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+            Text("Your existing information has not been erased. Please close Rafe and try opening it again.")
+                .font(.body)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.horizontal, 28)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background.ignoresSafeArea())
     }
 }

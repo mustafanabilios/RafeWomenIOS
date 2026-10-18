@@ -9,7 +9,6 @@
 //
 
 import AuthenticationServices
-import CloudKit
 import SwiftUI
 
 /// The persisted Apple ID session. Only non-sensitive identity fields
@@ -90,9 +89,11 @@ final class AuthService {
         }
     }
 
-    func refreshICloudStatus() async {
-        let status = try? await CKContainer.default().accountStatus()
-        isICloudAvailable = (status == .available)
+    /// Pure FileManager check: no CloudKit API is ever touched, so the
+    /// status refresh can never take the app down regardless of what the
+    /// device or the provisioning profile supports.
+    func refreshICloudStatus() {
+        isICloudAvailable = FileManager.default.ubiquityIdentityToken != nil
     }
 
     // MARK: - Persistence

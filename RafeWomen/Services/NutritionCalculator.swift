@@ -18,7 +18,7 @@ struct VersionedNutritionCalculator: NutritionCalculating {
 
     /// Bumped whenever the formula or its constants change, so stored
     /// targets keep the version that produced them.
-    static let calculationVersion = "1.0.0"
+    static let calculationVersion = "1.1.0"
 
     /// Conservative, configurable adjustments. Replacing these with
     /// clinician-reviewed values later requires no call-site changes.
@@ -71,49 +71,55 @@ struct VersionedNutritionCalculator: NutritionCalculating {
         calories *= factor
         notes.append("Activity (\(profile.activityLevel.title.lowercased())) multiplies this by \(String(format: "%.2f", factor)).")
 
-        // 3. Goal. No weight-loss deficit during pregnancy or breastfeeding.
+        // 3. Goal. Weight loss never applies while pregnant or nursing;
+        // normal and cycle behave exactly as they always have.
         let isCarryingOrFeeding = profile.activeLifeStage == .pregnant || profile.activeLifeStage == .breastfeeding
-        if isCarryingOrFeeding {
-            notes.append("No weight-loss adjustment is applied during pregnancy or breastfeeding.")
-        } else if let goalAdjustment = adjustments.goalCalorieAdjustments[profile.nutritionGoal], goalAdjustment != 0 {
+        let goalAdjustment = adjustments.goalCalorieAdjustments[profile.nutritionGoal] ?? 0
+        let goalDeficit = max(-Int(goalAdjustment.rounded()), 0)
+        if !isCarryingOrFeeding, let goalAdjustment = adjustments.goalCalorieAdjustments[profile.nutritionGoal], goalAdjustment != 0 {
             calories += goalAdjustment
             notes.append("Your goal (\(profile.nutritionGoal.title.lowercased())) adjusts this by \(Self.signedCalories(goalAdjustment)).")
         }
 
-        // 4. Conservative life-stage adjustments.
+        // 4. Stage adjustments. Pregnancy and nursing route through the
+        // config-driven CalorieTargetAdjuster (the same extras and
+        // guardrails every screen shows); normal and cycle are unchanged.
         switch profile.activeLifeStage {
         case .normal:
             break
         case .cycle:
             notes.append("Your cycle is kept as context; the base target stays steady across your cycle in this version.")
         case .pregnant:
-            let week = profile.pregnancyWeek ?? 1
-            let addition: Double
-            if week >= 28 {
-                addition = adjustments.thirdTrimesterAdditionalCalories
-            } else if week >= 14 {
-                addition = adjustments.secondTrimesterAdditionalCalories
-            } else {
-                addition = 0
+            let trimester = LifeStageClinicalConfig.Pregnancy.trimester(forWeek: profile.pregnancyWeek ?? 1)
+            let adjusted = CalorieTargetAdjuster().adjust(
+                baseTarget: Int(calories.rounded()),
+                goalDeficit: 0,
+                stage: .pregnant,
+                trimester: trimester,
+                babyAgeWeeks: nil
+            )
+            calories = Double(adjusted.total)
+            notes.append(Self.pregnancyExtraNote(trimester: trimester, extra: adjusted.extra))
+            if goalDeficit > 0 {
+                notes.append("Weight loss is paused while you are pregnant.")
             }
-            calories += addition
-            if addition > 0 {
-                notes.append("Pregnancy (week \(week)) adds a conservative +\(Self.calories(addition)) kcal for your stage.")
-            } else {
-                notes.append("In the first trimester no additional energy is needed; your base target stands.")
-            }
+            notes.append(LifeStageClinicalConfig.TargetNotes.stageMaintain)
         case .breastfeeding:
-            let mode = profile.breastfeedingMode ?? .combination
-            var addition = adjustments.breastfeedingAdditionalCalories[mode] ?? 300
-            if let months = profile.babyAgeMonths, months >= 6 {
-                addition = max(addition - adjustments.breastfeedingReductionAfterSixMonths, 100)
-            }
-            calories += addition
-            if let months = profile.babyAgeMonths {
-                notes.append("Breastfeeding (\(mode.title.lowercased()), baby \(months) months) adds a conservative +\(Self.calories(addition)) kcal.")
-            } else {
-                notes.append("Breastfeeding (\(mode.title.lowercased())) adds a conservative +\(Self.calories(addition)) kcal.")
-            }
+            let babyAgeWeeks = profile.babyAgeWeeks
+                ?? profile.babyAgeMonths.map { months in
+                    Int((Double(months) * 30.44 / 7.0).rounded(.down))
+                }
+            let adjusted = CalorieTargetAdjuster().adjust(
+                baseTarget: Int(calories.rounded()),
+                goalDeficit: goalDeficit,
+                stage: .breastfeeding,
+                trimester: nil,
+                babyAgeWeeks: babyAgeWeeks
+            )
+            calories = Double(adjusted.total)
+            notes.append("+\(LifeStageClinicalConfig.Calories.nursingAdditionalCalories) kcal for nursing.")
+            notes.append(contentsOf: Self.nursingGuardrailNotes(noteKey: adjusted.noteKey))
+            notes.append(LifeStageClinicalConfig.TargetNotes.stageMaintain)
         }
 
         // 5. Supportive floor, then clinician precedence.
@@ -149,6 +155,34 @@ struct VersionedNutritionCalculator: NutritionCalculating {
             isEducationalEstimate: true,
             calculationVersion: Self.calculationVersion
         )
+    }
+
+    /// The trimester extra, phrased the way the cards show it.
+    private static func pregnancyExtraNote(trimester: PregnancyTrimester, extra: Int) -> String {
+        switch trimester {
+        case .first:
+            return "In the first trimester no additional energy is needed; your base target stands."
+        case .second:
+            return "+\(LifeStageClinicalConfig.Calories.pregnancyAdditionalCalories(for: trimester)) kcal for your 2nd trimester."
+        case .third:
+            return "+\(LifeStageClinicalConfig.Calories.pregnancyAdditionalCalories(for: trimester)) kcal for your 3rd trimester."
+        }
+    }
+
+    /// Plain-words guardrail copy per adjuster outcome. The at-floor
+    /// outcome has already said how much was added; the floor note
+    /// explains the safety net itself.
+    private static func nursingGuardrailNotes(noteKey: String) -> [String] {
+        let floor = LifeStageClinicalConfig.Guardrails.nursingFloorKcal
+        let maxDeficit = LifeStageClinicalConfig.Guardrails.nursingMaxDeficitKcal
+        switch noteKey {
+        case CalorieTargetAdjuster.NoteKey.nursingAtFloor:
+            return ["Your target was gently raised to a supportive \(calories(Double(floor))) kcal floor."]
+        case CalorieTargetAdjuster.NoteKey.nursingWithDeficit:
+            return ["Your weight-loss goal is applied gently — at most \(calories(Double(maxDeficit))) kcal — and your target never goes below \(calories(Double(floor))) kcal."]
+        default:
+            return ["Weight loss is paused for now to protect your milk supply."]
+        }
     }
 
     /// Female Mifflin-St Jeor resting energy equation.
