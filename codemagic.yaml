@@ -32,8 +32,10 @@ workflows:
             -scheme "$XCODE_SCHEME"
       - name: Set build number
         script: |
-          LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID")
-          NEXT=$((${LATEST:-0} + 1))
+          TF=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          AS=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          NEXT=$(( ${TF:-0} > ${AS:-0} ? ${TF:-0} + 1 : ${AS:-0} + 1 ))
+          if [ "$NEXT" -le "${BUILD_NUMBER:-0}" ]; then NEXT=$BUILD_NUMBER; fi
           echo "Next build number: $NEXT"
           agvtool new-version -all $NEXT
       - name: Build IPA
