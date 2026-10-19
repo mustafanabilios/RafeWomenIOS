@@ -35,6 +35,14 @@ final class RafeOnboardingData: ObservableObject {
     @Published var activity: Int = 0
     @Published var goal: Int? = nil
 
+    // Settings-page storage, persisted with the onboarding snapshot.
+    @Published var avatarData: Data? = nil
+    @Published var weights: [YouLogic.WeightEntry] = []
+    @Published var clinicianTarget: Int? = nil
+    @Published var remindersEnabled: Bool = false
+    @Published var reminderTimes: [Date] = []
+    @Published var appleID: String? = nil
+
     // Live estimate math (kcal/day). Educational only — never medical advice.
     var bmr: Double { 10 * weight + 6.25 * height - 5 * age - 161 }
     var multiplier: Double { [1.2, 1.375, 1.55, 1.725][min(max(activity, 0), 3)] }
@@ -59,7 +67,11 @@ final class RafeOnboardingData: ObservableObject {
                             name: name, age: age, height: height, weight: weight,
                             activity: activity, goal: goal,
                             cycleStart: cycleStart, week: week,
-                            babyAge: babyAge, feed: feed)
+                            babyAge: babyAge, feed: feed,
+                            avatarData: avatarData, weights: weights,
+                            clinicianTarget: clinicianTarget,
+                            remindersEnabled: remindersEnabled,
+                            reminderTimes: reminderTimes, appleID: appleID)
         if let d = try? JSONEncoder().encode(snap) {
             UserDefaults.standard.set(d, forKey: key)
         }
@@ -72,10 +84,22 @@ final class RafeOnboardingData: ObservableObject {
         activity = snap.activity; goal = snap.goal
         cycleStart = snap.cycleStart; week = snap.week
         babyAge = snap.babyAge; feed = snap.feed
+        avatarData = snap.avatarData
+        weights = snap.weights ?? []
+        clinicianTarget = snap.clinicianTarget
+        remindersEnabled = snap.remindersEnabled ?? false
+        reminderTimes = snap.reminderTimes ?? []
+        appleID = snap.appleID
     }
     struct Snapshot: Codable {
         var stage: String; var name: String; var age: Double; var height: Double
         var weight: Double; var activity: Int; var goal: Int?
         var cycleStart: Date?; var week: Double; var babyAge: String; var feed: String
+        var avatarData: Data? = nil
+        var weights: [YouLogic.WeightEntry]? = nil
+        var clinicianTarget: Int? = nil
+        var remindersEnabled: Bool? = nil
+        var reminderTimes: [Date]? = nil
+        var appleID: String? = nil
     }
 }
