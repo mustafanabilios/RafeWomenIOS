@@ -14,7 +14,7 @@ import UserNotifications
 struct RafeWomenApp: App {
 
     private let container: ModelContainer?
-    private let authService = AuthService()
+    private let authService = AuthService.shared
 
     init() {
         container = ModelContainerFactory.makeShared()

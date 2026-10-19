@@ -22,18 +22,22 @@ struct AppleSession: Codable, Equatable {
 
 @MainActor
 @Observable
-final class AuthService {
+final class AuthService: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
 
     private static let sessionDefaultsKey = "rafe.apple.session.v1"
+    static let shared = AuthService()
 
     private(set) var session: AppleSession?
+    private var authorizationController: ASAuthorizationController?
+    private var pendingIDCallback: ((String) -> Void)?
 
     /// nil means "not checked yet".
     private(set) var isICloudAvailable: Bool?
 
     var isSignedIn: Bool { session != nil }
 
-    init() {
+    override init() {
+        super.init()
         if let data = UserDefaults.standard.data(forKey: Self.sessionDefaultsKey),
            let stored = try? JSONDecoder().decode(AppleSession.self, from: data) {
             session = stored
@@ -41,6 +45,46 @@ final class AuthService {
     }
 
     // MARK: - Sign in / sign out
+
+    /// Uses the app's existing AuthService for Apple's stable user identifier.
+    func signInWithApple(onID: @escaping (String) -> Void) {
+        pendingIDCallback = onID
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        request.requestedScopes = [.fullName, .email]
+        let controller = ASAuthorizationController(authorizationRequests: [request])
+        controller.delegate = self
+        controller.presentationContextProvider = self
+        authorizationController = controller
+        controller.performRequests()
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow } ?? UIWindow()
+    }
+
+    func authorizationController(controller: ASAuthorizationController,
+                                 didCompleteWithAuthorization authorization: ASAuthorization) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.handleAuthorization(.success(authorization))
+            if let credential = authorization.credential as? ASAuthorizationAppleIDCredential {
+                let completion = self.pendingIDCallback
+                self.pendingIDCallback = nil
+                completion?(credential.user)
+            }
+            self.authorizationController = nil
+        }
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        DispatchQueue.main.async { [weak self] in
+            self?.pendingIDCallback = nil
+            self?.authorizationController = nil
+        }
+    }
 
     func handleAuthorization(_ result: Result<ASAuthorization, Error>) {
         switch result {

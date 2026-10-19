@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum YouRoute: String, Identifiable {
-    case card, numbers, logWeight, clinician, activity, goal, reminders, premium, stage
+    case card, numbers, logWeight, clinician, activity, goal, reminders, premium, stage, account
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -14,6 +14,7 @@ enum YouRoute: String, Identifiable {
         case .reminders: "Meal reminders"
         case .premium: "Rafe Premium"
         case .stage: "Switch life stage"
+        case .account: "Account"
         }
     }
 }
@@ -24,6 +25,8 @@ struct YouView: View {
     @State private var route: YouRoute? = nil
     @State private var calcOpen = false
     @State private var asking: String? = nil
+    @State private var shareURL: ExportShareItem? = nil
+    @AppStorage("rafe.you.appleIDMigration.v1") private var appleIDMigrationDone = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -40,6 +43,14 @@ struct YouView: View {
                 .padding(.bottom, 8)
         }
         .background(Color.rafeLinen.ignoresSafeArea())
+        .onAppear {
+            guard !appleIDMigrationDone else { return }
+            if data.appleID == nil, let legacyID = AuthService.shared.session?.appleUserID {
+                data.appleID = legacyID
+                data.persist()
+            }
+            appleIDMigrationDone = true
+        }
         .sheet(item: $route) { selectedRoute in
             Group {
                 switch selectedRoute {
@@ -51,12 +62,17 @@ struct YouView: View {
                 case .goal: GoalSheet()
                 case .reminders: RemindersSheet()
                 case .stage: StageSheet()
-                case .premium: PaywallV2View(onBack: { route = nil }, onFinish: { route = nil })
+                case .premium: PremiumGate(onClose: { route = nil })
+                case .account: AccountSheet()
                 }
             }
             .environmentObject(data)
             .presentationDetents(selectedRoute == .premium ? [.large] : [.medium, .large])
             .presentationBackground(Color.rafeSurf)
+        }
+        .sheet(item: $shareURL) { item in
+            ActivityView(url: item.url)
+                .presentationDetents([.medium, .large])
         }
     }
 
@@ -241,7 +257,7 @@ struct YouView: View {
             prow("🎯", "Goal", value: goalName) { route = .goal }
             prow("🔔", "Meal reminders", value: data.remindersEnabled ? "On" : nil) { route = .reminders }
             prow("✦", "Rafe Premium", value: nil) { route = .premium }
-            prow("", "Sign in with Apple", value: data.appleID == nil ? nil : "Synced") { route = .premium }
+            prow("", "Account", value: data.appleID == nil ? nil : "Synced") { route = .account }
         }
     }
 
@@ -251,7 +267,11 @@ struct YouView: View {
                 .font(.system(size: 18, weight: .bold, design: .serif))
                 .foregroundStyle(Color.rafeStroke)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            drow("⬇ Export my data (JSON)", danger: false, key: nil) { }
+            drow("⬇ Export my data (JSON)", danger: false, key: nil) {
+                if let url = ExportKit.fileURL(data) {
+                    shareURL = ExportShareItem(url: url)
+                }
+            }
             drow("🚫 Delete life-stage data", danger: true, key: "stage") {
                 YouLogic.resetStageData(data)
             }

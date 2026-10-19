@@ -18,6 +18,7 @@ struct ProfileLegacyView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
+    @StateObject private var settingsData = RafeOnboardingData()
 
     @Query private var profiles: [WomanProfile]
 
@@ -361,12 +362,20 @@ struct ProfileLegacyView: View {
                     .foregroundStyle(RafeColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                SignInWithAppleButton(.signIn) { request in
-                    request.requestedScopes = [.fullName, .email]
-                } onCompletion: { result in
-                    authService.handleAuthorization(result)
+                Button {
+                    signInApple { userID in
+                        settingsData.appleID = userID
+                        settingsData.persist()
+                    }
+                } label: {
+                    Label("Sign in with Apple", systemImage: "apple.logo")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.black))
                 }
-                .frame(height: 52)
+                .buttonStyle(.plain)
             }
         }
         .rafeCard()

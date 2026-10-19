@@ -64,6 +64,7 @@ struct OnboardingV2Container: View {
         switch step {
         case .welcome:
             WelcomeV2View { go(back: false) }
+                .environmentObject(data)
         case .season:
             SeasonV2View(onNext: { go(back: false) }, onBack: { go(back: true) })
                 .environmentObject(data)

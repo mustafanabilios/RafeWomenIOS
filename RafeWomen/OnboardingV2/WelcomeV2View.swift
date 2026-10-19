@@ -1,9 +1,8 @@
 import SwiftUI
-import AuthenticationServices
 
 struct WelcomeV2View: View {
     var onNext: () -> Void
-    @Environment(AuthService.self) private var authService
+    @EnvironmentObject private var data: RafeOnboardingData
 
     var body: some View {
         ZStack {
@@ -50,14 +49,24 @@ struct WelcomeV2View: View {
                 }
                 .padding(.top, 30)
 
-                SignInWithAppleButton(.signIn) { request in
-                    request.requestedScopes = [.fullName, .email]
-                } onCompletion: { result in
-                    authService.handleAuthorization(result)
+                Button {
+                    signInApple { userID in
+                        data.appleID = userID
+                        data.persist()
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "apple.logo")
+                        Text("Sign in with Apple")
+                    }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(Capsule().fill(Color.black))
                 }
-                .signInWithAppleButtonStyle(.black)
-                .frame(height: 50)
-                .cornerRadius(25)
+                .buttonStyle(.plain)
+                .clipShape(Capsule())
                 .padding(.top, 12)
 
                 Text("Everything stays on your device unless you choose to sync.")
