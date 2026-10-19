@@ -3,12 +3,20 @@ import SwiftUI
 struct PaywallV2View: View {
     var onBack: () -> Void
     var onFinish: () -> Void
+    @StateObject private var store = RafeStore()
     @EnvironmentObject private var data: RafeOnboardingData
     @State private var plan: Plan = .yearly
     @State private var entered = false
 
     enum Plan: String, CaseIterable {
         case weekly, monthly, yearly
+        var storeProductId: String {
+            switch self {
+            case .weekly: "rafe.weekly"
+            case .monthly: "rafe.monthly"
+            case .yearly: "rafe.yearly"
+            }
+        }
         var price: String { switch self { case .weekly: "$4.99"; case .monthly: "$9.99"; case .yearly: "$59.99" } }
         var per: String { switch self { case .weekly: "per week"; case .monthly: "per month"; case .yearly: "per year" } }
         var cta: String { self == .yearly ? "Start my 7-day free trial" : "Continue with \(rawValue)" }
@@ -148,19 +156,39 @@ private func planRow(_ p: Plan, eq: String, badge: String? = nil, save: Bool = f
     }
 private var ctaBlock: some View {
         VStack(spacing: 9) {
-            Button { onFinish() } label: {          // TODO: StoreKit purchase flow
+            Button {
+                Task {
+                    await store.purchase(plan.storeProductId)
+                    if store.isSubscribed { onFinish() }
+                }
+            } label: {
                 Text(plan.cta).font(.system(size: 16.5, weight: .semibold))
                     .foregroundStyle(Color.rafeOnBrand)
                     .frame(maxWidth: .infinity).padding(.vertical, 18)
                     .background(Capsule().fill(Color.rafeBrand))
             }
-            Text(plan.micro).font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.rafeSub.opacity(0.8))
-                .multilineTextAlignment(.center)
-                .id(plan)
-                .transition(.opacity)
+            Group {
+                if let error = store.lastError {
+                    Text(error)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.rafeBerry)
+                        .multilineTextAlignment(.center)
+                } else {
+                    Text(plan.micro)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.rafeSub.opacity(0.8))
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .id(plan)
+            .transition(.opacity)
             HStack(spacing: 14) {
-                Button("Restore") { /* TODO: StoreKit restore */ }
+                Button("Restore") {
+                    Task {
+                        await store.restore()
+                        if store.isSubscribed { onFinish() }
+                    }
+                }
                 Text("·"); Button("Terms") { }
                 Text("·"); Button("Privacy") { }
             }
@@ -169,6 +197,7 @@ private var ctaBlock: some View {
             .padding(.bottom, 20)
         }
         .animation(.rafeFade, value: plan)
+        .animation(.rafeFade, value: store.lastError)
     }
 }
 private struct CheckSmall: Shape {
