@@ -43,6 +43,9 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: hasOnboarded)
+        .onReceive(NotificationCenter.default.publisher(for: .rafeReset)) { _ in
+            profiles.first?.isOnboardingComplete = false
+        }
         .tint(Theme.accent)
         .preferredColorScheme(appearance.colorScheme)
         .launchCurtain()

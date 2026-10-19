@@ -14,7 +14,7 @@ import SwiftUI
 import SwiftData
 import AuthenticationServices
 
-struct ProfileView: View {
+struct ProfileLegacyView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
@@ -794,7 +794,7 @@ struct TargetExplanationDetailView: View {
 }
 
 #Preview {
-    ProfileView()
+    ProfileLegacyView()
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(AuthService())
 }

@@ -25,6 +25,7 @@ struct MainShellView: View {
 
     @State private var selection: Destination = .home
     @State private var isAddMealPresented = false
+    @StateObject private var settingsData = RafeOnboardingData()
     /// The day Home is showing (0 = Today, 1 = Yesterday, 2 = 2 days
     /// ago), owned here so the floating Add button knows it too.
     @State private var homeDayOffset = 0
@@ -68,13 +69,15 @@ struct MainShellView: View {
                 .tag(Destination.insights)
                 .toolbar(.hidden, for: .tabBar)
 
-            ProfileView()
+            YouView()
+                .environmentObject(settingsData)
                 .tabItem {
                     Label("You", systemImage: "person")
                 }
                 .tag(Destination.profile)
                 .toolbar(.hidden, for: .tabBar)
         }
+        .onAppear { settingsData.restore() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             LiquidGlassBar(
                 selection: rafeTabBinding,
