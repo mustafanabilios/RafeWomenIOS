@@ -1,0 +1,118 @@
+import SwiftUI
+import StoreKit
+
+enum GateID: String, CaseIterable, Codable, Identifiable {
+    case camera, barcode, savedMeals, ceremony, gardenerNotes, herbariumShare, tideInsights, bloomNotify
+    var id: String { rawValue }
+}
+
+enum GateConfig {
+    /// 3 = taste-then-gate (recommended). 0 = full lock from day one.
+    static let tasteScans = 3
+    static let savedMeals = 10
+    static let ceremonyGiftDay = 2          // the one free "soul taste"
+    static let knocksPerDayBeforeChip = 3   // anti-annoyance for pulled gates
+}
+
+struct GateSpec {
+    let icon: String, title: String, value: String
+    static func spec(_ id: GateID) -> GateSpec {
+        switch id {
+        case .camera:         return .init(icon: "camera.fill", title: "The camera gate",
+            value: "Three taste scans are yours free — after that, Premium sees every plate with you.")
+        case .barcode:        return .init(icon: "barcode.viewfinder", title: "The scanner gate",
+            value: "Point, beep, done — taste it three times, then it’s a Premium hand.")
+        case .savedMeals:     return .init(icon: "bookmark.fill", title: "Your ten are safe",
+            value: "Unlimited saves live behind the gate. Nothing you saved is ever held hostage.")
+        case .ceremony:       return .init(icon: "sun.max.fill", title: "The bloom ceremony",
+            value: "Every morning, yesterday’s flower opens for you — a Premium ritual.")
+        case .gardenerNotes:  return .init(icon: "quote.opening", title: "The gardener’s notes",
+            value: "Rafe reads your patterns and writes you one line a day — Premium ink.")
+        case .herbariumShare: return .init(icon: "square.and.arrow.up", title: "Pressed pages",
+            value: "Press your month into a keepsake and share it — a Premium press.")
+        case .tideInsights:   return .init(icon: "waveform.path.ecg", title: "Cycle tide insights",
+            value: "See your nutrition tides across your cycle — Premium depth.")
+        case .bloomNotify:    return .init(icon: "bell.badge.fill", title: "Morning bloom note",
+            value: "One gentle note when yesterday’s flower opens — Premium mornings.")
+        }
+    }
+}
+
+enum GateState: Equatable {
+    case open, openGift, tasteLeft(Int), limitedLeft(Int), locked
+}
+enum GateAnswer { case card, chip }
+struct GateStats { var flowers = 0, bouquets = 0, knocks = 0 }
+
+@MainActor
+final class Gatekeeper: ObservableObject {
+    static let shared = Gatekeeper()
+    @Published var premium = false
+    private let d = UserDefaults.standard
+    private var listener: Task<Void, Never>?
+
+    private init() {
+        if d.object(forKey: "rafe.seed.start") == nil { d.set(Date(), forKey: "rafe.seed.start") }
+        listener = Task { [weak self] in
+            for await _ in Transaction.updates { await self?.refresh() }
+        }
+        Task { await refresh() }
+    }
+    deinit { listener?.cancel() }
+    func refresh() async { premium = await PremiumStatus.isSubscribed() }
+
+    var seedDay: Int {
+        guard let s = d.object(forKey: "rafe.seed.start") as? Date else { return 1 }
+        return max(1, (Calendar.current.dateComponents([.day], from: s, to: Date()).day ?? 0) + 1)
+    }
+
+    func state(_ id: GateID) -> GateState {
+        if premium { return .open }
+        switch id {
+        case .camera, .barcode:
+            let left = GateConfig.tasteScans - used(id)
+            return left > 0 ? .tasteLeft(left) : .locked
+        case .savedMeals:
+            let left = GateConfig.savedMeals - used(id)
+            return left > 0 ? .limitedLeft(left) : .locked
+        case .ceremony:
+            if seedDay == GateConfig.ceremonyGiftDay,
+               !d.bool(forKey: "rafe.gate.ceremonyGift") { return .openGift }
+            return .locked
+        default:
+            return .locked
+        }
+    }
+
+    /// Pulled gates are never suppressed; repeated same-day knocks degrade to chip.
+    func knock(_ id: GateID) -> GateAnswer {
+        var log = knocksLog()
+        var hits = log[id.rawValue] ?? []
+        hits.append(Date().timeIntervalSince1970)
+        log[id.rawValue] = hits
+        d.set(log, forKey: "rafe.gate.knocks")
+        let today = hits.filter { Calendar.current.isDateInToday(Date(timeIntervalSince1970: $0)) }.count
+        return today > GateConfig.knocksPerDayBeforeChip ? .chip : .card
+    }
+
+    @discardableResult
+    func consume(_ id: GateID) -> Bool {
+        switch state(id) {
+        case .open:  return true
+        case .openGift:
+            d.set(true, forKey: "rafe.gate.ceremonyGift"); return true
+        case .tasteLeft, .limitedLeft:
+            d.set(used(id) + 1, forKey: key(id)); return true
+        case .locked: return false
+        }
+    }
+
+    // read models (Harvest & nudges will feast on these in Parts 3-4)
+    func used(_ id: GateID) -> Int { d.integer(forKey: key(id)) }
+    func knocksTotal(_ id: GateID) -> Int { (knocksLog()[id.rawValue] ?? []).count }
+    func knocksAll() -> Int { knocksLog().values.reduce(0) { $0 + $1.count } }
+    private func key(_ id: GateID) -> String { "rafe.gate.\(id.rawValue).used" }
+    private func knocksLog() -> [String: [Double]] {
+        d.dictionary(forKey: "rafe.gate.knocks") as? [String: [Double]] ?? [:]
+    }
+}
