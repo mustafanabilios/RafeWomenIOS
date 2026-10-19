@@ -41,9 +41,22 @@ struct YouView: View {
         }
         .background(Color.rafeLinen.ignoresSafeArea())
         .sheet(item: $route) { selectedRoute in
-            YouSheetPlaceholder(route: selectedRoute)
-                .presentationDetents([.medium])
-                .presentationBackground(Color.rafeSurf)
+            Group {
+                switch selectedRoute {
+                case .card: CardEditor()
+                case .numbers: NumbersEditor()
+                case .logWeight: LogWeightSheet()
+                case .clinician: ClinicianSheet()
+                case .activity: ActivitySheet()
+                case .goal: GoalSheet()
+                case .reminders: RemindersSheet()
+                case .stage: StageSheet()
+                case .premium: PaywallV2View(onBack: { route = nil }, onFinish: { route = nil })
+                }
+            }
+            .environmentObject(data)
+            .presentationDetents(selectedRoute == .premium ? [.large] : [.medium, .large])
+            .presentationBackground(Color.rafeSurf)
         }
     }
 
@@ -413,18 +426,3 @@ struct YouWeightSparkline: View {
     }
 }
 
-struct YouSheetPlaceholder: View {
-    let route: YouRoute
-
-    var body: some View {
-        VStack(spacing: 10) {
-            Text(route.title)
-                .font(.system(size: 24, weight: .bold, design: .serif))
-                .foregroundStyle(Color.rafeStroke)
-            Text("This editor arrives in Wiring Part 2.")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.rafeSub)
-        }
-        .padding(.top, 40)
-    }
-}
