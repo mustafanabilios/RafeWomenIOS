@@ -48,6 +48,9 @@ struct GateStats { var flowers = 0, bouquets = 0, knocks = 0 }
 final class Gatekeeper: ObservableObject {
     static let shared = Gatekeeper()
     @Published var premium = false
+    @Published var pendingGate: GateID? = nil
+    @Published var pendingChip: GateID? = nil
+    @Published private(set) var usageRevision = 0
     private let d = UserDefaults.standard
     private var listener: Task<Void, Never>?
 
@@ -100,10 +103,38 @@ final class Gatekeeper: ObservableObject {
         switch state(id) {
         case .open:  return true
         case .openGift:
-            d.set(true, forKey: "rafe.gate.ceremonyGift"); return true
+            d.set(true, forKey: "rafe.gate.ceremonyGift")
+            usageRevision &+= 1
+            return true
         case .tasteLeft, .limitedLeft:
-            d.set(used(id) + 1, forKey: key(id)); return true
+            d.set(used(id) + 1, forKey: key(id))
+            usageRevision &+= 1
+            return true
         case .locked: return false
+        }
+    }
+
+    /// Call this at every locked tap. Card vs chip is decided by knock().
+    func requestGate(_ id: GateID) {
+        switch knock(id) {
+        case .card: pendingGate = id
+        case .chip: pendingChip = id
+        }
+    }
+
+    /// THE single entry point for every gated feature action.
+    func gated(_ id: GateID, proceed: () -> Void) {
+        switch state(id) {
+        case .open:
+            proceed()
+        case .openGift:
+            consume(id)
+            proceed()
+        case .tasteLeft, .limitedLeft:
+            consume(id)
+            proceed()
+        case .locked:
+            requestGate(id)
         }
     }
 

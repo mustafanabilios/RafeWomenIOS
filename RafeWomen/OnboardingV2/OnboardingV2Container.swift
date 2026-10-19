@@ -17,6 +17,7 @@ struct OnboardingV2Container: View {
     @StateObject private var data = RafeOnboardingData()
     @State private var step: OnboardingStep = .welcome
     @State private var forward = true
+    @State private var showPlans = false
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -37,6 +38,19 @@ struct OnboardingV2Container: View {
             .padding(.top, step == .welcome ? 0 : 8)
         }
         .onAppear { data.restore() }
+        .sheet(isPresented: $showPlans) {
+            PaywallV2View(
+                onBack: { showPlans = false },
+                onFinish: {
+                    showPlans = false
+                    data.persist()
+                    markOnboarded()
+                }
+            )
+            .environmentObject(data)
+            .presentationDetents([.large])
+            .presentationBackground(Color.rafeSurf)
+        }
     }
     @ViewBuilder private func header(_ vine: Int) -> some View {
         VStack(spacing: 14) {
@@ -79,11 +93,13 @@ struct OnboardingV2Container: View {
                         onJump: { go(to: $0) })
                 .environmentObject(data)
         case .paywall:
-            PaywallV2View(onBack: { go(back: true) }, onFinish: {
-                data.persist()
-                markOnboarded()
-            })
-                .environmentObject(data)
+            SeedStartView(
+                onStart: {
+                    data.persist()
+                    markOnboarded()
+                },
+                onSeePlans: { showPlans = true }
+            )
         }
     }
     private func go(to step: OnboardingStep) {

@@ -4,6 +4,8 @@ struct MeadowDrawerView: View {
     let days: [MeadowDay]
     let target: Int
 
+    @ObservedObject private var gatekeeper = Gatekeeper.shared
+
     private struct TidePhase: Identifiable {
         let name: String
         let lowerDay: Int
@@ -86,7 +88,35 @@ struct MeadowDrawerView: View {
         .background(Theme.background.ignoresSafeArea())
     }
 
+    @ViewBuilder
     private var bloomTimeCard: some View {
+        if gatekeeper.premium {
+            bloomTimeControls
+        } else {
+            Button {
+                gatekeeper.requestGate(.bloomNotify)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Morning bloom note · Premium")
+                        .font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(Theme.textPrimary)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var bloomTimeControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle(isOn: Binding(
                 get: { BloomNotifications.isEnabled },
@@ -124,7 +154,43 @@ struct MeadowDrawerView: View {
             .strokeBorder(Theme.hairline, lineWidth: 1))
     }
 
+    @ViewBuilder
     private var tideCard: some View {
+        if gatekeeper.premium {
+            fullTideCard
+        } else {
+            Button {
+                gatekeeper.requestGate(.tideInsights)
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Cycle tide")
+                            .font(.system(size: 17, weight: .bold, design: .serif))
+                            .foregroundStyle(Theme.textPrimary)
+                        Spacer()
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Text("See your nutrition tides across your cycle —")
+                        .font(.system(size: 12, weight: .medium, design: .serif).italic())
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                    Text("Unlock cycle tide insights")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(Theme.accent)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var fullTideCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Cycle tide")
                 .font(.system(size: 17, weight: .bold, design: .serif))

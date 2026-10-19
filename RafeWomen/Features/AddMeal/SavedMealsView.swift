@@ -25,6 +25,8 @@ struct SavedMealsView: View {
                 title: "Saved meals",
                 subtitle: "Tap one to log it again — adjust anything before saving."
             )
+            SavedMealsMeter(used: savedMeals.count)
+                .padding(.horizontal, RafeSpacing.l)
 
             if loadError {
                 RafeInfoNote(
@@ -58,6 +60,7 @@ struct SavedMealsView: View {
         .task {
             do {
                 savedMeals = try MealRepository(modelContext: modelContext).savedMeals()
+                // Gate ready: this app currently has no action that creates a new saved-meal template; existing templates remain fully viewable and usable.
             } catch {
                 loadError = true
             }

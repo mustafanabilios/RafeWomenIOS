@@ -26,6 +26,8 @@ struct MainShellView: View {
     @State private var selection: Destination = .home
     @State private var isAddMealPresented = false
     @StateObject private var settingsData = RafeOnboardingData()
+    @StateObject private var gatekeeper = Gatekeeper.shared
+    @State private var showPaywall = false
     /// The day Home is showing (0 = Today, 1 = Yesterday, 2 = 2 days
     /// ago), owned here so the floating Add button knows it too.
     @State private var homeDayOffset = 0
@@ -39,6 +41,10 @@ struct MainShellView: View {
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
     private var mealsForBadge: [Meal]
+
+    private var loggedDayCount: Int {
+        Set(mealsForBadge.map { Calendar.current.startOfDay(for: $0.createdAt) }).count
+    }
 
     private var mealsTodayCount: Int {
         mealsForBadge.filter { Calendar.current.isDate($0.createdAt, inSameDayAs: .now) }.count
@@ -78,6 +84,46 @@ struct MainShellView: View {
                 .toolbar(.hidden, for: .tabBar)
         }
         .onAppear { settingsData.restore() }
+        .onChange(of: gatekeeper.premium) { _, isPremium in
+            if isPremium {
+                BloomNotifications.reschedule()
+            } else {
+                BloomNotifications.cancel()
+            }
+        }
+        .gateHost(
+            gate: $gatekeeper.pendingGate,
+            stats: GateStats(
+                flowers: loggedDayCount,
+                bouquets: loggedDayCount / 7,
+                knocks: gatekeeper.knocksAll()
+            )
+        ) { showPaywall = true }
+        .overlay(alignment: .top) {
+            if let chip = gatekeeper.pendingChip {
+                GateChipView(id: chip) {
+                    gatekeeper.pendingChip = nil
+                    gatekeeper.pendingGate = chip
+                }
+                .padding(.top, 60)
+                .onAppear {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                        if gatekeeper.pendingChip == chip {
+                            gatekeeper.pendingChip = nil
+                        }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallV2View(
+                onBack: { showPaywall = false },
+                onFinish: { showPaywall = false }
+            )
+            .environmentObject(settingsData)
+            .presentationDetents([.large])
+            .presentationBackground(Color.rafeSurf)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             LiquidGlassBar(
                 selection: rafeTabBinding,

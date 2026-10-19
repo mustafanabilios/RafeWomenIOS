@@ -188,8 +188,12 @@ struct AddMealSheet: View {
                     mealType: selectedMealType,
                     focus: $isInputFocused,
                     isRecentsOpen: $isRecentsOpen,
-                    onCamera: { openCamera() },
-                    onBarcode: { openBarcode() },
+                    onCamera: {
+                        Gatekeeper.shared.gated(.camera) { openCamera() }
+                    },
+                    onBarcode: {
+                        Gatekeeper.shared.gated(.barcode) { openBarcode() }
+                    },
                     onSavedMeals: { path.append(.savedMeals) }
                 )
 
@@ -485,12 +489,18 @@ struct MealInputCard: View {
 
             HStack(spacing: 0) {
                 actionButton(title: "Camera", icon: "camera", action: onCamera)
+                    .overlay(alignment: .topTrailing) {
+                        GateTasteChip(id: .camera)
+                            .fixedSize()
+                            .padding(.top, 1)
+                            .padding(.trailing, 2)
+                    }
                 Rectangle().fill(Theme.track).frame(width: 1)
                 actionButton(title: "Barcode", icon: "barcode.viewfinder", action: onBarcode)
                 Rectangle().fill(Theme.track).frame(width: 1)
                 actionButton(title: "Saved meal", icon: "bookmark", action: onSavedMeals)
             }
-            .frame(height: 56)
+            .frame(height: 64)
         }
         .background(
             RoundedRectangle(cornerRadius: Theme.summaryCardCornerRadius)

@@ -70,6 +70,69 @@ extension View {
     }
 }
 
+struct GateTasteChip: View {
+    let id: GateID
+    @ObservedObject private var gatekeeper = Gatekeeper.shared
+
+    var body: some View {
+        let s = gatekeeper.state(id)
+        if case .tasteLeft(let n) = s {
+            Text(n == 1 ? "last taste scan" : "\(n) taste scans left")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Color.rafeStroke)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.rafeButter.opacity(0.4)))
+        }
+    }
+}
+
+struct GateChipView: View {
+    let id: GateID
+    var onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 6) {
+                Image(systemName: "lock.fill").font(.system(size: 10, weight: .semibold))
+                Text(GateSpec.spec(id).title).font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(Color.rafeStroke)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(Color.rafeSurf))
+            .shadow(color: Color.rafeStroke.opacity(0.12), radius: 10, y: 4)
+        }
+        .buttonStyle(.plain)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+struct SavedMealsMeter: View {
+    var used: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                ForEach(0..<GateConfig.savedMeals, id: \.self) { index in
+                    Circle()
+                        .fill(index < used ? Color.rafeAccent : Color.rafeTrack)
+                        .frame(width: 12, height: 12)
+                }
+            }
+            Text("\(used) of \(GateConfig.savedMeals) free saves")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Color.rafeSub)
+            if used >= 8 && used < GateConfig.savedMeals {
+                let remaining = GateConfig.savedMeals - used
+                Text("\(remaining == 1 ? "one save" : "two saves") left — then the gate opens wider for Premium.")
+                    .font(.system(size: 11, weight: .medium, design: .serif).italic())
+                    .foregroundStyle(Color.rafeSub)
+            }
+        }
+    }
+}
+
 #Preview("Gate lab") {
     struct Lab: View {
         @State private var gate: GateID? = nil

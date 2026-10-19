@@ -21,6 +21,7 @@ enum BloomNotifications {
         UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? false
     }
 
+    @MainActor
     static func setEnabled(_ value: Bool) {
         UserDefaults.standard.set(value, forKey: enabledKey)
         if value { reschedule() } else { cancel() }
@@ -29,6 +30,7 @@ enum BloomNotifications {
     static var hasAsked: Bool { UserDefaults.standard.bool(forKey: askedKey) }
     static func markAsked() { UserDefaults.standard.set(true, forKey: askedKey) }
 
+    @MainActor
     static var preferredTime: Date {
         get {
             let stored = UserDefaults.standard.string(forKey: timeKey) ?? "07:00"
@@ -46,6 +48,7 @@ enum BloomNotifications {
         }
     }
 
+    @MainActor
     static func requestPermission() async -> Bool {
         markAsked()
         let granted = (try? await UNUserNotificationCenter.current()
@@ -61,6 +64,7 @@ enum BloomNotifications {
 
     /// Explicitly enabling from the drawer can request permission even if
     /// the user previously chose “Not now” on the in-app explanation card.
+    @MainActor
     static func enableFromDrawer() async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
@@ -89,7 +93,12 @@ enum BloomNotifications {
         return "Yesterday’s flower has bloomed. Come see its colors 🌸"
     }
 
+    @MainActor
     static func reschedule(context: BloomNotifyContext = BloomNotifyContext()) {
+        guard Gatekeeper.shared.premium else {
+            cancel()
+            return
+        }
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [id])
         guard isEnabled else { return }

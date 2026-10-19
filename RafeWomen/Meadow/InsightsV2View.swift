@@ -5,6 +5,7 @@ import UserNotifications
 struct InsightsV2View: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var life = MeadowLife()
+    @ObservedObject private var gatekeeper = Gatekeeper.shared
 
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
@@ -238,6 +239,7 @@ struct InsightsV2View: View {
                     .padding(.top, 12)
                 BouquetShelf(weekStems: thisWeekStems)
                     .padding(.top, 18)
+                // Gate ready: no ShareLink or activity-share entry exists in the Meadow screens yet.
                 peekButton
                     .padding(.top, 18)
                 Spacer(minLength: 20)
@@ -277,8 +279,10 @@ struct InsightsV2View: View {
                         BloomRitual.markShown()
                         showCeremony = false
                         showVisitor = ButterflyRitual.shouldShow()
+                        let canOfferBloomPermission = gatekeeper.premium
                         UNUserNotificationCenter.current().getNotificationSettings { settings in
-                            guard !BloomNotifications.hasAsked,
+                            guard canOfferBloomPermission,
+                                  !BloomNotifications.hasAsked,
                                   settings.authorizationStatus == .notDetermined else { return }
                             DispatchQueue.main.async {
                                 withAnimation(.rafeSpring) { showPermCard = true }
@@ -315,14 +319,13 @@ struct InsightsV2View: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { _ in
             BloomNotifications.reschedule(context: bloomNotifyContext)
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
-            guard BloomRitual.shouldShow() else { return }
-            showCeremony = true
+            presentCeremonyIfAllowed()
         }
         .onAppear {
             life.start(reduceMotion: reduceMotion) { appeared = true }
             BloomNotifications.reschedule(context: bloomNotifyContext)
             if BloomStory.shouldShow() { showFirstBloomStory = true }
-            if BloomRitual.shouldShow() && todayMeals > 0 { showCeremony = true }
+            if todayMeals > 0 { presentCeremonyIfAllowed() }
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
         }
         .onDisappear { life.stop() }
@@ -526,29 +529,64 @@ struct InsightsV2View: View {
         }
     }
 
+    private func presentCeremonyIfAllowed() {
+        guard BloomRitual.shouldShow() else { return }
+        switch gatekeeper.state(.ceremony) {
+        case .open, .openGift:
+            _ = gatekeeper.consume(.ceremony)
+            showCeremony = true
+        case .tasteLeft, .limitedLeft, .locked:
+            break
+        }
+    }
+
+    @ViewBuilder
     private var gardenerNote: some View {
-        let currentNote = notes[min(noteIndex, max(notes.count - 1, 0))]
-        return HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "quote.opening")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.petal)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(currentNote)
-                    .font(.system(size: 15.5, weight: .semibold, design: .serif).italic())
-                    .foregroundStyle(Theme.textPrimary)
-                    .id(noteIndex)
-                    .transition(.opacity)
-                Button {
-                    withAnimation(MeadowMotion.slow) {
-                        noteIndex = notes.isEmpty ? 0 : (noteIndex + 1) % notes.count
+        if gatekeeper.premium {
+            let currentNote = notes[min(noteIndex, max(notes.count - 1, 0))]
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "quote.opening")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.petal)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(currentNote)
+                        .font(.system(size: 15.5, weight: .semibold, design: .serif).italic())
+                        .foregroundStyle(Theme.textPrimary)
+                        .id(noteIndex)
+                        .transition(.opacity)
+                    Button {
+                        withAnimation(MeadowMotion.slow) {
+                            noteIndex = notes.isEmpty ? 0 : (noteIndex + 1) % notes.count
+                        }
+                    } label: {
+                        Text("the gardener’s note · tap for another")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary.opacity(0.75))
                     }
-                } label: {
-                    Text("the gardener’s note · tap for another")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(Theme.textSecondary.opacity(0.75))
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+        } else {
+            Button {
+                gatekeeper.requestGate(.gardenerNotes)
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                    Text("The gardener has a note for you — unlock to read.")
+                        .font(.system(size: 14, weight: .semibold, design: .serif).italic())
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .padding(13)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
         }
     }
 
