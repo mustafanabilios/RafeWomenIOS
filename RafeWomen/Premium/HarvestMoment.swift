@@ -56,7 +56,7 @@ struct HarvestMomentView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     ring.padding(.top, 40)
-                    Text("Your garden, after \(days) days")
+                    Text(verbatim: "Your garden, after \(days) days")
                         .font(.system(size: 27, weight: .bold, design: .serif))
                         .foregroundStyle(Color.rafeStroke).padding(.top, 18)
                     Text("grown from your own words").font(.system(size: 13, weight: .medium, design: .serif).italic())

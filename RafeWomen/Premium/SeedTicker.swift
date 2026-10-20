@@ -54,7 +54,7 @@ struct SeedTickerView: View {
             HStack(spacing: 8) {
                 Image(systemName: "leaf.fill").font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Color.rafeBrand)
-                Text("day \(seedDay) of 14").font(.system(size: 11.5, weight: .bold))
+                Text(verbatim: "day \(seedDay) of 14").font(.system(size: 11.5, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
                 HStack(spacing: 3) {
                     ForEach(1...14, id: \.self) { i in
@@ -70,7 +70,7 @@ struct SeedTickerView: View {
             HStack(spacing: 8) {
                 Image(systemName: "hourglass").font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Color.rafeClay)
-                Text("\(14 - seedDay) days to your harvest 🌾")
+                Text(verbatim: "\(14 - seedDay) days to your harvest 🌾")
                     .font(.system(size: 11.5, weight: .bold)).foregroundStyle(Color.rafeStroke)
                 Spacer()
                 Text("your summary is growing").font(.system(size: 10.5, weight: .medium))
@@ -111,7 +111,7 @@ struct CountUpText: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var shown = 0
     var body: some View {
-        Text("\(shown)")
+        Text(verbatim: "\(shown)")
             .onAppear {
                 guard !reduce else { shown = value; return }
                 let t0 = Date(); let dur = 0.6
