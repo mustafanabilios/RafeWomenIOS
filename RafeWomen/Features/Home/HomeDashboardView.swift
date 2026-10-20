@@ -383,7 +383,14 @@ struct HomeDashboardView: View {
         .sheet(isPresented: $showPlans) {
             PaywallV2View(
                 onBack: { showPlans = false },
-                onFinish: { showPlans = false }
+                onFinish: { showPlans = false },
+                stats: {
+                    GateStats(
+                        flowers: seedFlowerCount,
+                        bouquets: seedFlowerCount / 7,
+                        knocks: gatekeeper.knocksAll()
+                    )
+                }
             )
             .environmentObject(paywallData)
             .presentationDetents([.large])

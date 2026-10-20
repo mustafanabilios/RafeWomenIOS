@@ -123,7 +123,14 @@ struct MainShellView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallV2View(
                 onBack: { showPaywall = false },
-                onFinish: { showPaywall = false }
+                onFinish: { showPaywall = false },
+                stats: {
+                    GateStats(
+                        flowers: loggedDayCount,
+                        bouquets: loggedDayCount / 7,
+                        knocks: gatekeeper.knocksAll()
+                    )
+                }
             )
             .environmentObject(settingsData)
             .presentationDetents([.large])
