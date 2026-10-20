@@ -421,12 +421,15 @@ private struct MealSyncValue: Codable {
     var protein: Double; var carbohydrates: Double; var fat: Double; var fiber: Double?
     var source: String; var imageLocalIdentifier: String?; var analysisStatus: String
     var edited: Bool; var notes: String?
+    var isPantryTemplate: Bool?; var pantrySlotCounted: Bool?; var pantrySavedAt: Date?
     init(_ model: Meal) {
         id = model.id; createdAt = model.createdAt; mealType = model.mealType.rawValue; title = model.title
         calories = model.calories; protein = model.proteinGrams; carbohydrates = model.carbohydrateGrams
         fat = model.fatGrams; fiber = model.fiberGrams; source = model.source.rawValue
         imageLocalIdentifier = model.imageLocalIdentifier; analysisStatus = model.analysisStatus.rawValue
         edited = model.userEditedAfterAnalysis; notes = model.notes
+        isPantryTemplate = model.isPantryTemplate; pantrySlotCounted = model.pantrySlotCounted
+        pantrySavedAt = model.pantrySavedAt
     }
     func makeModel() -> Meal {
         Meal(id: id, createdAt: createdAt, mealType: MealType(rawValue: mealType) ?? .breakfast,
@@ -434,7 +437,9 @@ private struct MealSyncValue: Codable {
              fatGrams: fat, fiberGrams: fiber, source: MealSource(rawValue: source) ?? .manual,
              imageLocalIdentifier: imageLocalIdentifier,
              analysisStatus: AnalysisStatus(rawValue: analysisStatus) ?? .notAnalyzed,
-             userEditedAfterAnalysis: edited, notes: notes)
+             userEditedAfterAnalysis: edited, notes: notes,
+             isPantryTemplate: isPantryTemplate ?? false, pantrySlotCounted: pantrySlotCounted ?? false,
+             pantrySavedAt: pantrySavedAt)
     }
     func apply(to model: Meal) {
         model.createdAt = createdAt; model.mealType = MealType(rawValue: mealType) ?? .breakfast
@@ -443,6 +448,9 @@ private struct MealSyncValue: Codable {
         model.source = MealSource(rawValue: source) ?? .manual; model.imageLocalIdentifier = imageLocalIdentifier
         model.analysisStatus = AnalysisStatus(rawValue: analysisStatus) ?? .notAnalyzed
         model.userEditedAfterAnalysis = edited; model.notes = notes
+        model.isPantryTemplate = isPantryTemplate ?? false
+        model.pantrySlotCounted = pantrySlotCounted ?? false
+        model.pantrySavedAt = pantrySavedAt
     }
 }
 

@@ -140,6 +140,15 @@ final class Gatekeeper: ObservableObject {
 
     // read models (Harvest & nudges will feast on these in Parts 3-4)
     func used(_ id: GateID) -> Int { d.integer(forKey: key(id)) }
+
+    /// Return one saved-meal slot when a pantry item is released.
+    func releaseSavedMealSlot() {
+        let current = used(.savedMeals)
+        guard current > 0 else { return }
+        d.set(current - 1, forKey: key(.savedMeals))
+        usageRevision &+= 1
+    }
+
     func knocksTotal(_ id: GateID) -> Int { (knocksLog()[id.rawValue] ?? []).count }
     func knocksAll() -> Int { knocksLog().values.reduce(0) { $0 + $1.count } }
     private func key(_ id: GateID) -> String { "rafe.gate.\(id.rawValue).used" }

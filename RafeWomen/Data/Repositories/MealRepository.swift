@@ -38,16 +38,77 @@ struct MealRepository {
         )
     }
 
-    /// Meals saved as reusable templates (the "Saved Meals" input).
+    /// Meals saved as reusable templates. Existing saved-source rows are
+    /// migrated once so earlier pantry contents remain available.
     func savedMeals() throws -> [Meal] {
-        let source = MealSource.saved.rawValue
+        let migrationKey = "rafe.pantry.legacyTemplatesMigrated"
+        if !UserDefaults.standard.bool(forKey: migrationKey) {
+            let legacy = try modelContext.fetch(FetchDescriptor<Meal>())
+                .filter { $0.source == .saved && !$0.isPantryTemplate }
+            for meal in legacy { meal.isPantryTemplate = true }
+            if !legacy.isEmpty { try modelContext.save() }
+            UserDefaults.standard.set(true, forKey: migrationKey)
+        }
         let descriptor = FetchDescriptor<Meal>(
-            predicate: #Predicate<Meal> { meal in
-                meal.sourceRaw == source
-            },
+            predicate: #Predicate<Meal> { meal in meal.isPantryTemplate },
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
-        return try modelContext.fetch(descriptor)
+        return try modelContext.fetch(descriptor).sorted {
+            ($0.pantrySavedAt ?? $0.createdAt) > ($1.pantrySavedAt ?? $1.createdAt)
+        }
+    }
+
+    /// Find the reusable pantry template that matches a reviewed meal.
+    func savedMeal(matching draft: MealDraft) -> Meal? {
+        (try? savedMeals())?.first(where: { Self.matches($0, draft) })
+    }
+
+    func isSaved(_ draft: MealDraft) -> Bool {
+        savedMeal(matching: draft) != nil
+    }
+
+    /// Store a reusable template without adding it to a logged day.
+    @discardableResult
+    func saveToPantry(_ draft: MealDraft, countSlot: Bool = true) throws -> Meal {
+        if let existing = savedMeal(matching: draft) { return existing }
+        let template = Meal(
+            createdAt: .distantPast,
+            mealType: draft.mealType,
+            title: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
+            calories: draft.calories,
+            proteinGrams: draft.proteinGrams,
+            carbohydrateGrams: draft.carbohydrateGrams,
+            fatGrams: draft.fatGrams,
+            fiberGrams: draft.fiberGrams,
+            source: .saved,
+            analysisStatus: draft.analysisStatus,
+            userEditedAfterAnalysis: draft.userEditedAfterAnalysis,
+            notes: draft.notes.isEmpty ? nil : draft.notes,
+            isPantryTemplate: true,
+            pantrySlotCounted: countSlot,
+            pantrySavedAt: .now
+        )
+        return try add(template)
+    }
+
+    /// Releasing a pantry template removes only that local reusable copy.
+    @discardableResult
+    func releaseFromPantry(_ meal: Meal) throws -> Bool {
+        let releasedCountedSlot = meal.pantrySlotCounted
+        modelContext.delete(meal)
+        try modelContext.save()
+        return releasedCountedSlot
+    }
+
+    private static func matches(_ meal: Meal, _ draft: MealDraft) -> Bool {
+        meal.isPantryTemplate
+            && meal.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                .localizedCaseInsensitiveCompare(draft.title.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
+            && meal.mealType == draft.mealType
+            && abs(meal.calories - draft.calories) < 0.05
+            && abs(meal.proteinGrams - draft.proteinGrams) < 0.05
+            && abs(meal.carbohydrateGrams - draft.carbohydrateGrams) < 0.05
+            && abs(meal.fatGrams - draft.fatGrams) < 0.05
     }
 
     // MARK: - Save / edit

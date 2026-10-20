@@ -61,12 +61,38 @@ struct MealReviewView: View {
                 .padding(.bottom, RafeSpacing.l)
             }
 
-            RafePrimaryButton(title: "Save meal", iconName: "checkmark") {
-                save()
+            HStack(alignment: .center, spacing: RafeSpacing.s) {
+                SaveToPantryButton(
+                    isSaved: MealRepository(modelContext: modelContext).isSaved(draft),
+                    onSave: {
+                        Gatekeeper.shared.gated(.savedMeals) {
+                            do {
+                                try MealRepository(modelContext: modelContext).saveToPantry(
+                                    draft, countSlot: !Gatekeeper.shared.premium
+                                )
+                            }
+                            catch { }
+                        }
+                    },
+                    onRelease: {
+                        let repository = MealRepository(modelContext: modelContext)
+                        guard let saved = repository.savedMeal(matching: draft) else { return }
+                        do {
+                            if try repository.releaseFromPantry(saved) {
+                                Gatekeeper.shared.releaseSavedMealSlot()
+                            }
+                        } catch { }
+                    }
+                )
+                .disabled(!canSave)
+                Spacer(minLength: 0)
+                RafePrimaryButton(title: "Save meal", iconName: "checkmark") {
+                    save()
+                }
+                .disabled(!canSave)
             }
             .padding(.horizontal, RafeSpacing.l)
             .padding(.bottom, RafeSpacing.m)
-            .disabled(!canSave)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RafeColor.background.ignoresSafeArea())

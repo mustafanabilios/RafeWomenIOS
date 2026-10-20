@@ -92,6 +92,9 @@ final class Meal {
     private var analysisStatusRaw: String = AnalysisStatus.notAnalyzed.rawValue
     var userEditedAfterAnalysis: Bool = false
     var notes: String?
+    var isPantryTemplate: Bool = false
+    var pantrySlotCounted: Bool = false
+    var pantrySavedAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -107,7 +110,10 @@ final class Meal {
         imageLocalIdentifier: String? = nil,
         analysisStatus: AnalysisStatus = .notAnalyzed,
         userEditedAfterAnalysis: Bool = false,
-        notes: String? = nil
+        notes: String? = nil,
+        isPantryTemplate: Bool = false,
+        pantrySlotCounted: Bool = false,
+        pantrySavedAt: Date? = nil
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -123,6 +129,9 @@ final class Meal {
         self.analysisStatusRaw = analysisStatus.rawValue
         self.userEditedAfterAnalysis = userEditedAfterAnalysis
         self.notes = notes
+        self.isPantryTemplate = isPantryTemplate
+        self.pantrySlotCounted = pantrySlotCounted
+        self.pantrySavedAt = pantrySavedAt
     }
 
     // MARK: - Typed accessors
