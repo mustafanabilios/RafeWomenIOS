@@ -70,19 +70,51 @@ extension View {
     }
 }
 
-struct GateTasteChip: View {
+struct PetalDot: View {
+    var filled: Bool
+    var body: some View {
+        Ellipse()
+            .fill(filled ? Color.rafeButter : Color.rafeTrack.opacity(0.45))
+            .frame(width: 5, height: 7)
+            .rotationEffect(.degrees(20))
+            .opacity(filled ? 1 : 0.7)
+    }
+}
+
+struct TastePetals: View {
+    let id: GateID
+    @ObservedObject private var gatekeeper = Gatekeeper.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let left: Int = {
+            if case .tasteLeft(let n) = gatekeeper.state(id) { return n }
+            return 0
+        }()
+        HStack(spacing: 3) {
+            ForEach(0..<max(GateConfig.tasteScans, 1), id: \.self) { i in
+                PetalDot(filled: i < left)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: left)
+        .accessibilityLabel("\(left) taste scans left")
+    }
+}
+
+struct TasteLockBadge: View {
     let id: GateID
     @ObservedObject private var gatekeeper = Gatekeeper.shared
 
     var body: some View {
-        let s = gatekeeper.state(id)
-        if case .tasteLeft(let n) = s {
-            Text(n == 1 ? "last taste scan" : "\(n) taste scans left")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Color.rafeStroke)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.rafeButter.opacity(0.4)))
+        if gatekeeper.state(id) == .locked {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(Color.rafeOnBrand)
+                .frame(width: 14, height: 14)
+                .background(Circle().fill(Color.rafeSub))
+                .offset(x: 5, y: -5)
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityHidden(true)
         }
     }
 }

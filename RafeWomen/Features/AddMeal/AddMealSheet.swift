@@ -38,6 +38,7 @@ struct AddMealSheet: View {
 
     @State private var path: [Route] = []
     @State private var deniedPermission: DeniedPermission?
+    @State private var tasteHint = false
 
     @State private var mealText = ""
     @State private var selectedMealType: MealType = MealDraft.guessedMealType()
@@ -188,6 +189,7 @@ struct AddMealSheet: View {
                     mealType: selectedMealType,
                     focus: $isInputFocused,
                     isRecentsOpen: $isRecentsOpen,
+                    tasteHint: tasteHint,
                     onCamera: {
                         Gatekeeper.shared.gated(.camera) { openCamera() }
                     },
@@ -282,6 +284,14 @@ struct AddMealSheet: View {
             if let initialMealType {
                 selectedMealType = initialMealType
             }
+            if !UserDefaults.standard.bool(forKey: "rafe.taste.hintShown"),
+               case .tasteLeft = Gatekeeper.shared.state(.camera) {
+                tasteHint = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                    withAnimation(.rafeFade) { tasteHint = false }
+                    UserDefaults.standard.set(true, forKey: "rafe.taste.hintShown")
+                }
+            }
         }
     }
 
@@ -314,7 +324,18 @@ struct AddMealSheet: View {
 
     // MARK: - Permission-gated entry points
 
+    private func markTasteHintShown() {
+        UserDefaults.standard.set(true, forKey: "rafe.taste.hintShown")
+        guard tasteHint else { return }
+        if reduceMotion {
+            tasteHint = false
+        } else {
+            withAnimation(.rafeFade) { tasteHint = false }
+        }
+    }
+
     private func openCamera() {
+        markTasteHintShown()
         Task {
             if await PermissionService.requestCameraAccess() {
                 path.append(.camera)
@@ -339,6 +360,7 @@ struct AddMealSheet: View {
     /// scanning experience. Camera permission is requested at this point
     /// of use, exactly like Camera.
     private func openBarcode() {
+        markTasteHintShown()
         Task {
             if await PermissionService.requestCameraAccess() {
                 path.append(.barcodeScanner)
@@ -449,9 +471,11 @@ struct MealInputCard: View {
     let mealType: MealType
     var focus: FocusState<Bool>.Binding
     @Binding var isRecentsOpen: Bool
+    var tasteHint = false
     var onCamera: () -> Void
     var onBarcode: () -> Void
     var onSavedMeals: () -> Void
+    @ObservedObject private var gatekeeper = Gatekeeper.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -488,19 +512,24 @@ struct MealInputCard: View {
                 .frame(height: 1)
 
             HStack(spacing: 0) {
-                actionButton(title: "Camera", icon: "camera", action: onCamera)
-                    .overlay(alignment: .topTrailing) {
-                        GateTasteChip(id: .camera)
-                            .fixedSize()
-                            .padding(.top, 1)
-                            .padding(.trailing, 2)
-                    }
+                scanActionButton(title: "Camera", icon: "camera", id: .camera, action: onCamera)
                 Rectangle().fill(Theme.track).frame(width: 1)
-                actionButton(title: "Barcode", icon: "barcode.viewfinder", action: onBarcode)
+                scanActionButton(title: "Barcode", icon: "barcode.viewfinder", id: .barcode, action: onBarcode)
                 Rectangle().fill(Theme.track).frame(width: 1)
                 actionButton(title: "Saved meal", icon: "bookmark", action: onSavedMeals)
             }
             .frame(height: 64)
+
+            if tasteHint {
+                Text("three free tastes of camera & barcode — then the gate opens wider.")
+                    .font(.system(size: 10.5, weight: .medium, design: .serif).italic())
+                    .foregroundStyle(Color.rafeSub)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 2)
+                    .padding(.bottom, 10)
+                    .transition(.opacity)
+            }
         }
         .background(
             RoundedRectangle(cornerRadius: Theme.summaryCardCornerRadius)
@@ -531,6 +560,42 @@ struct MealInputCard: View {
         .frame(width: 44, height: 44)
         .accessibilityLabel(Text("Recent meals"))
         .accessibilityAddTraits(isRecentsOpen ? [.isSelected] : [])
+    }
+
+    private func scanActionButton(title: String, icon: String, id: GateID,
+                                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.title3)
+                TastePetals(id: id)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(Theme.accent)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .topTrailing) {
+            TasteLockBadge(id: id)
+                .allowsHitTesting(false)
+        }
+        .accessibilityLabel(Text(scanAccessibilityLabel(title: title, id: id)))
+    }
+
+    private func scanAccessibilityLabel(title: String, id: GateID) -> String {
+        switch gatekeeper.state(id) {
+        case .tasteLeft(let remaining):
+            return "\(title), \(remaining) taste scans left"
+        case .locked:
+            return "\(title), 0 taste scans left, locked"
+        default:
+            return title
+        }
     }
 
     private func actionButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
