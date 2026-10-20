@@ -310,7 +310,7 @@ struct HomeDashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HomeHeader(
-                    name: greetingName,
+                    name: YouLogic.displayName(data),
                     action: onOpenProfile
                 )
 
@@ -558,13 +558,6 @@ struct HomeDashboardView: View {
                 seedDay: gatekeeper.seedDay
               ) else { return }
         milestone = next
-    }
-
-    /// Display name from the Apple ID session, when there is one.
-    private var greetingName: String? {
-        let name = authService.session?.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let name, !name.isEmpty, name != "Your Apple ID" else { return nil }
-        return name
     }
 
     // MARK: - Meals list
@@ -939,26 +932,30 @@ struct HomeDashboardView: View {
 
 /// Greeting on the leading edge, profile picture on the trailing edge.
 struct HomeHeader: View {
-    let name: String?
+    let name: String
     let action: () -> Void
 
     private var initial: String? {
-        name.flatMap { $0.first.map(String.init)?.uppercased() }
+        name.first.map { String($0).uppercased() }
+    }
+
+    private var greeting: AttributedString {
+        var hello = AttributedString("Hello ")
+        hello.font = .system(size: 15, weight: .medium)
+        hello.foregroundColor = Color.rafeSub
+
+        var displayName = AttributedString(name)
+        displayName.font = .system(size: 16, weight: .bold, design: .serif)
+        displayName.foregroundColor = Color.rafeStroke
+        return hello + displayName
     }
 
     var body: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Hello")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                if let name {
-                    Text(name)
-                        .font(.homeSerif(.largeTitle, .bold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                }
+                Text(greeting)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
 
             Spacer()
