@@ -31,6 +31,7 @@ struct HomeDashboardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var gatekeeper = Gatekeeper.shared
+    @StateObject private var paywallData = RafeOnboardingData()
 
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor(\Meal.createdAt, order: .reverse)])
@@ -47,6 +48,9 @@ struct HomeDashboardView: View {
     @State private var editingMeal: Meal?
     @State private var mealPendingDeletion: Meal?
     @State private var milestone: SeedMilestone?
+    @State private var showHarvest = false
+    @State private var showGrace = false
+    @State private var showPlans = false
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
@@ -153,6 +157,28 @@ struct HomeDashboardView: View {
 
     private var seedProgramActive: Bool {
         !gatekeeper.premium && gatekeeper.seedDay <= 14
+    }
+
+    private var loggedDayDates: [Date] {
+        Array(Set(allMeals.map { Calendar.current.startOfDay(for: $0.createdAt) }))
+    }
+
+    private var mostKnockedGate: (title: String, count: Int)? {
+        GateID.allCases
+            .map { (id: $0, count: gatekeeper.knocksTotal($0)) }
+            .filter { $0.count > 0 }
+            .max { $0.count < $1.count }
+            .map { (title: GateSpec.spec($0.id).title, count: $0.count) }
+    }
+
+    private var gardenPatternLine: String {
+        let grouped = Dictionary(grouping: allMeals) {
+            $0.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let favorite = grouped.filter({ !$0.key.isEmpty }).max(by: { $0.value.count < $1.value.count })?.key {
+            return "Your most-loved plate: \(favorite)."
+        }
+        return "Every flower here grew from a day you chose to log."
     }
 
     /// The meals and totals the life-stage tab's section shows —
@@ -280,6 +306,10 @@ struct HomeDashboardView: View {
                             .padding(.top, 6)
                             .transition(.opacity)
 
+                        graceCard
+                            .padding(.top, 16)
+                            .transition(.opacity)
+
                         stageMealsSection
                             .padding(.top, 24)
                             .transition(.opacity)
@@ -292,6 +322,10 @@ struct HomeDashboardView: View {
                         )
                         .padding(.top, 18)
                         .transition(.opacity)
+
+                        graceCard
+                            .padding(.top, 16)
+                            .transition(.opacity)
 
                         mealsList
                             .padding(.top, 24)
@@ -322,6 +356,39 @@ struct HomeDashboardView: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .background(Theme.background.ignoresSafeArea())
+        .fullScreenCover(isPresented: $showHarvest) {
+            HarvestMomentView(
+                days: min(gatekeeper.seedDay, 21),
+                flowers: seedFlowerCount,
+                meals: seedMealCount,
+                bouquets: seedFlowerCount / 7,
+                streak: HarvestLogic.longestStreak(loggedDayDates),
+                patternLine: gardenPatternLine,
+                topKnock: mostKnockedGate,
+                onOpenGate: {
+                    HarvestLogic.choice = "premium"
+                    GraceLogic.registerOpen()
+                    showHarvest = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        showPlans = true
+                    }
+                },
+                onKeepFree: {
+                    HarvestLogic.choice = "free"
+                    GraceLogic.registerOpen()
+                    showHarvest = false
+                }
+            )
+        }
+        .sheet(isPresented: $showPlans) {
+            PaywallV2View(
+                onBack: { showPlans = false },
+                onFinish: { showPlans = false }
+            )
+            .environmentObject(paywallData)
+            .presentationDetents([.large])
+            .presentationBackground(Color.rafeSurf)
+        }
         .sheet(isPresented: $isExplanationPresented) {
             TargetExplanationSheet(explanation: displayTarget?.explanation ?? "")
         }
@@ -368,17 +435,71 @@ struct HomeDashboardView: View {
                 }
             }
         }
-        .onAppear { evaluateSeedMilestone() }
+        .onAppear {
+            paywallData.restore()
+            evaluateHarvestState()
+            evaluateSeedMilestone()
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { evaluateSeedMilestone() }
+            if phase == .active {
+                evaluateHarvestState()
+                evaluateSeedMilestone()
+            }
         }
         .onChange(of: seedFlowerCount) { _, _ in
+            evaluateHarvestState()
             evaluateSeedMilestone()
+        }
+        .onChange(of: gatekeeper.premium) { _, isPremium in
+            if isPremium {
+                showHarvest = false
+                showGrace = false
+            } else {
+                evaluateHarvestState()
+            }
         }
     }
 
+    @ViewBuilder
+    private var graceCard: some View {
+        if showGrace && !gatekeeper.premium {
+            GraceCardView(
+                flowers: seedFlowerCount,
+                knockTitle: mostKnockedGate?.title,
+                onOpen: {
+                    GraceLogic.registerOpen()
+                    showGrace = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        showPlans = true
+                    }
+                },
+                onDismiss: {
+                    GraceLogic.registerDismiss()
+                    withAnimation(.rafeFade) { showGrace = false }
+                }
+            )
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+        }
+    }
+
+    private func evaluateHarvestState() {
+        guard !gatekeeper.premium, !showHarvest, !showPlans else {
+            if gatekeeper.premium { showGrace = false }
+            return
+        }
+        if HarvestLogic.shouldTrigger(seedDay: gatekeeper.seedDay, loggedDays: seedFlowerCount) {
+            showGrace = false
+            showHarvest = true
+            return
+        }
+        guard HarvestLogic.choice != nil,
+              GraceLogic.shouldAsk(free: true) else { return }
+        showGrace = true
+    }
+
     private func evaluateSeedMilestone() {
-        guard seedProgramActive, milestone == nil,
+        guard seedProgramActive, !showHarvest, !showGrace, !showPlans, milestone == nil,
               let next = SeedMilestones.pending(
                 flowers: seedFlowerCount,
                 bouquets: seedFlowerCount / 7,
