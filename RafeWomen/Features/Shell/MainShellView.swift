@@ -38,6 +38,7 @@ struct MainShellView: View {
     @State private var stageSwitchBirthDate: Date?
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
     private var mealsForBadge: [Meal]
@@ -84,6 +85,10 @@ struct MainShellView: View {
                 .toolbar(.hidden, for: .tabBar)
         }
         .onAppear { settingsData.restore() }
+        .task { RafeCloudSyncEngine.shared.start(container: modelContext.container, settingsData: settingsData) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await RafeCloudSyncEngine.shared.syncNow() } }
+        }
         .onChange(of: gatekeeper.premium) { _, isPremium in
             if isPremium {
                 BloomNotifications.reschedule()

@@ -140,67 +140,141 @@ struct PremiumGate: View {
     }
 }
 
+enum SyncPref {
+    private static let key = "rafe.icloud.syncEnabled"
+    static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+}
+
+@MainActor
+enum SyncBridge {
+    /// Stops the manual sync loop without removing any CloudKit records.
+    static func setEnabled(_ enabled: Bool) {
+        RafeCloudSyncEngine.shared.setEnabled(enabled)
+    }
+}
+
+// SYNC PREFLIGHT · engine:RafeCloudSyncEngine · decision:a · guardPoints:2 (outbound save + inbound apply)
 struct AccountSheet: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.dismiss) private var dismiss
+    @State private var syncOn = SyncPref.enabled
+    @State private var syncEngine = RafeCloudSyncEngine.shared
+
+    private let seasonIcons = ["iphone", "icloud", "lock.shield.fill"]
 
     var body: some View {
-        VStack(spacing: 14) {
-            Text("Account")
-                .font(.system(size: 24, weight: .bold, design: .serif))
-                .foregroundStyle(Color.rafeStroke)
-                .padding(.top, 26)
-            if data.appleID == nil {
-                Text("Sign in with Apple to keep settings, meals and preferences in sync across your devices through iCloud.")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Color.rafeSub)
-                    .multilineTextAlignment(.center)
-                Button {
-                    signInApple { userID in
-                        data.appleID = userID
-                        data.persist()
-                        dismiss()
+        SheetGrammar(
+            question: data.appleID == nil ? "Where should your garden live?" : "Your garden, kept safe.",
+            mark: .seasonLoop(icons: seasonIcons, accent: Color.rafeBrand)
+        ) { confirm in
+            VStack(spacing: 12) {
+                if data.appleID == nil {
+                    Text("Everything works perfectly on this device alone. Sign in only if you want your garden to travel with you — privately, through iCloud.")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                        .multilineTextAlignment(.center)
+                    Button {
+                        signInApple { userID in
+                            data.appleID = userID
+                            data.persist()
+                            RafeCloudSyncEngine.shared.setEnabled(SyncPref.enabled)
+                            Task { await RafeCloudSyncEngine.shared.syncNow() }
+                            confirm("Connected — your garden travels with you.")
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "apple.logo").font(.system(size: 16, weight: .semibold))
+                            Text("Sign in with Apple").font(.system(size: 15, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.rafeStroke))
                     }
-                } label: {
-                    HStack(spacing: 8) {
+                    Text("No account? No problem — local is a first-class home.")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.rafeSub.opacity(0.7))
+                } else {
+                    HStack(spacing: 10) {
                         Image(systemName: "apple.logo")
-                            .font(.system(size: 16, weight: .semibold))
-                        Text("Sign in with Apple")
                             .font(.system(size: 15, weight: .semibold))
-                    }
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 15)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.black))
-                }
-            } else {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.icloud")
-                        .font(.system(size: 20))
-                        .foregroundStyle(Color.rafeBrand)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Synced via iCloud")
-                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Color.rafeStroke)
-                        Text("Your garden travels with you, privately.")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(Color.rafeSub)
+                            .frame(width: 38, height: 38)
+                            .background(Circle().fill(Color.rafeOat))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Connected with Apple")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(Color.rafeStroke)
+                            Text(maskedID)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Color.rafeSub)
+                        }
+                        Spacer()
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(Color.rafeBrand)
                     }
-                    Spacer()
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.rafeOat))
+
+                    VStack(alignment: .leading, spacing: 7) {
+                        Toggle(isOn: $syncOn) {
+                            HStack(spacing: 10) {
+                                Image(systemName: syncOn ? "icloud.fill" : "icloud.slash.fill")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(syncOn ? Color.rafeBrand : Color.rafeSub)
+                                    .frame(width: 38, height: 38)
+                                    .background(Circle().fill(Color.rafeOat))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("iCloud Sync")
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundStyle(Color.rafeStroke)
+                                    Text(syncOn ? "Your garden travels with you, privately."
+                                                : "Paused — this device keeps its own copy.")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(Color.rafeSub)
+                                }
+                            }
+                        }
+                        .tint(Color.rafeBrand)
+                        .onChange(of: syncOn) { _, enabled in
+                            SyncPref.enabled = enabled
+                            SyncBridge.setEnabled(enabled)
+                            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+                        }
+                        Text(syncEngine.status)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(Color.rafeSub)
+                            .padding(.leading, 48)
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.rafeSurf))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.rafeTrack, lineWidth: 1))
+
+                    Button {
+                        data.appleID = nil
+                        data.persist()
+                        AuthService.shared.signOut()
+                        RafeCloudSyncEngine.shared.setEnabled(false)
+                        confirm("Signed out — nothing leaves this device.")
+                    } label: {
+                        Text("Sign out")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(Color.rafeBerry)
+                            .padding(.vertical, 8)
+                    }
                 }
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Color.rafeOat))
-                Button("Sign out") {
-                    data.appleID = nil
-                    data.persist()
-                    dismiss()
-                }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.rafeBerry)
             }
-            Spacer()
         }
-        .padding(.horizontal, 22)
-        .background(Color.rafeSurf)
+        .onAppear { syncOn = SyncPref.enabled }
+    }
+
+    private var maskedID: String {
+        let id = data.appleID ?? ""
+        guard id.count > 10 else { return id }
+        return String(id.prefix(6)) + "…" + String(id.suffix(4))
     }
 }

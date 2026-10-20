@@ -63,6 +63,10 @@ final class RafeOnboardingData: ObservableObject {
 
     private let key = "rafe.onboarding.v2.snapshot"
     func persist() {
+        guard let encoded = snapshotDataForSync() else { return }
+        UserDefaults.standard.set(encoded, forKey: key)
+    }
+    func snapshotDataForSync() -> Data? {
         let snap = Snapshot(stage: stage?.rawValue ?? "normal",
                             name: name, age: age, height: height, weight: weight,
                             activity: activity, goal: goal,
@@ -72,9 +76,12 @@ final class RafeOnboardingData: ObservableObject {
                             clinicianTarget: clinicianTarget,
                             remindersEnabled: remindersEnabled,
                             reminderTimes: reminderTimes, appleID: appleID)
-        if let d = try? JSONEncoder().encode(snap) {
-            UserDefaults.standard.set(d, forKey: key)
-        }
+        return try? JSONEncoder().encode(snap)
+    }
+    func mergeSnapshotFromSync(_ encoded: Data) {
+        guard (try? JSONDecoder().decode(Snapshot.self, from: encoded)) != nil else { return }
+        UserDefaults.standard.set(encoded, forKey: key)
+        restore()
     }
     func restore() {
         guard let d = UserDefaults.standard.data(forKey: key),
