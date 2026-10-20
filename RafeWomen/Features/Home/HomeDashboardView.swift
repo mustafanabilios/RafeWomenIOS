@@ -29,6 +29,8 @@ struct HomeDashboardView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var gatekeeper = Gatekeeper.shared
 
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor(\Meal.createdAt, order: .reverse)])
@@ -44,6 +46,7 @@ struct HomeDashboardView: View {
     @State private var isExplanationPresented = false
     @State private var editingMeal: Meal?
     @State private var mealPendingDeletion: Meal?
+    @State private var milestone: SeedMilestone?
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
@@ -142,6 +145,16 @@ struct HomeDashboardView: View {
         HomePresenter.date(forDayOffset: selectedDayOffset)
     }
 
+    private var seedFlowerCount: Int {
+        Set(allMeals.map { Calendar.current.startOfDay(for: $0.createdAt) }).count
+    }
+
+    private var seedMealCount: Int { allMeals.count }
+
+    private var seedProgramActive: Bool {
+        !gatekeeper.premium && gatekeeper.seedDay <= 14
+    }
+
     /// The meals and totals the life-stage tab's section shows —
     /// always today's, regardless of which slot is selected.
     private var todaysMeals: [Meal] {
@@ -229,6 +242,17 @@ struct HomeDashboardView: View {
                     action: onOpenProfile
                 )
 
+                if seedProgramActive {
+                    SeedTickerView(seedDay: gatekeeper.seedDay, flowers: seedFlowerCount)
+                        .padding(.top, 10)
+                    GardenValueStrip(
+                        flowers: seedFlowerCount,
+                        meals: seedMealCount,
+                        bouquets: seedFlowerCount / 7
+                    )
+                    .padding(.top, 10)
+                }
+
                 LifeStagePill(
                     model: HomePresenter.stagePill(
                         for: profile,
@@ -272,6 +296,19 @@ struct HomeDashboardView: View {
                         mealsList
                             .padding(.top, 24)
                             .transition(.opacity)
+                    }
+                }
+                .overlay(alignment: .top) {
+                    if seedProgramActive, let m = milestone {
+                        MilestoneToast(m: m) {
+                            SeedMilestones.mark(m)
+                            SeedMilestones.lastToastDay = SeedMilestones.dayKey()
+                            if m == .day10 { BloomForecast.scheduleOnce() }
+                            milestone = nil
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .zIndex(1)
                     }
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isLifeStageTab)
@@ -331,6 +368,23 @@ struct HomeDashboardView: View {
                 }
             }
         }
+        .onAppear { evaluateSeedMilestone() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { evaluateSeedMilestone() }
+        }
+        .onChange(of: seedFlowerCount) { _, _ in
+            evaluateSeedMilestone()
+        }
+    }
+
+    private func evaluateSeedMilestone() {
+        guard seedProgramActive, milestone == nil,
+              let next = SeedMilestones.pending(
+                flowers: seedFlowerCount,
+                bouquets: seedFlowerCount / 7,
+                seedDay: gatekeeper.seedDay
+              ) else { return }
+        milestone = next
     }
 
     /// Display name from the Apple ID session, when there is one.
