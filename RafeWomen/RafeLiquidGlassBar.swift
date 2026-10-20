@@ -78,7 +78,7 @@ struct LiquidGlassBar: View {
             Button(action: onAdd) {
                 Image(systemName: "plus")
                     .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.rafeOnBrand)
                     .frame(width: 64, height: 64)
                     .overlay(alignment: .topTrailing) {
                         Image(systemName: "sparkles")
@@ -90,7 +90,9 @@ struct LiquidGlassBar: View {
                             .offset(x: 4, y: -4)
                     }
             }
-            .rafeGlassCircle(tint: Color.rafeStroke)
+            .rafeGlassCircle(tint: Color.rafeBrand)
+            .overlay(Circle().strokeBorder(Color.rafeOnBrand.opacity(0.24), lineWidth: 1))
+            .shadow(color: Color.rafeBrand.opacity(0.28), radius: 10, y: 4)
         }
         .padding(.horizontal, 20)
     }
