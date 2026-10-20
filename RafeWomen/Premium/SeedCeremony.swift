@@ -44,7 +44,11 @@ struct SeedCeremonyView: View {
             RafeLogoAnimated(size: 64, autoPlay: .short).padding(.top, 26)
             Text("\(YouLogic.displayName(data)), your plot is ready.")
                 .font(.system(size: 26, weight: .bold, design: .serif))
-                .foregroundStyle(Color.rafeStroke).multilineTextAlignment(.center)
+                .foregroundStyle(Color.rafeStroke)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 14)
                 .opacity(letterIn ? 1 : 0).offset(y: letterIn ? 0 : 10)
             VStack(spacing: 2) {
