@@ -29,6 +29,7 @@ struct YouView: View {
     @State private var calcOpen = false
     @State private var asking: String? = nil
     @State private var shareURL: ExportShareItem? = nil
+    @State private var sheetEcho: String? = nil
     @AppStorage("rafe.you.appleIDMigration.v1") private var appleIDMigrationDone = false
 
     var body: some View {
@@ -46,6 +47,26 @@ struct YouView: View {
                 .padding(.bottom, 8)
         }
         .background(Color.rafeLinen.ignoresSafeArea())
+        .onReceive(NotificationCenter.default.publisher(for: .rafeSheetEcho)) { notification in
+            guard let line = notification.object as? String else { return }
+            withAnimation(.rafeFade) { sheetEcho = line }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+                withAnimation(.rafeFade) { sheetEcho = nil }
+            }
+        }
+        .overlay(alignment: .top) {
+            if let echo = sheetEcho {
+                Text(echo)
+                    .font(.system(size: 13, weight: .semibold, design: .serif).italic())
+                    .foregroundStyle(Color.rafeOnBrand)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(Color.rafeBrand))
+                    .shadow(color: Color.rafeStroke.opacity(0.14), radius: 12, y: 6)
+                    .padding(.top, 60)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
         .onAppear {
             guard !appleIDMigrationDone else { return }
             if data.appleID == nil, let legacyID = AuthService.shared.session?.appleUserID {
