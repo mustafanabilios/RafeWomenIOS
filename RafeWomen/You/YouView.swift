@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 enum YouRoute: String, Identifiable {
     case card, numbers, logWeight, clinician, activity, goal, reminders, premium, stage, account
@@ -22,6 +23,8 @@ enum YouRoute: String, Identifiable {
 struct YouView: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Query(sort: [SortDescriptor<Meal>(\.createdAt, order: .reverse)])
+    private var mealStore: [Meal]
     @State private var route: YouRoute? = nil
     @State private var calcOpen = false
     @State private var asking: String? = nil
@@ -113,12 +116,8 @@ struct YouView: View {
             Text(voiceLine)
                 .font(.system(size: 14, weight: .medium, design: .serif).italic())
                 .foregroundStyle(Color.rafeSub)
-            HStack(spacing: 26) {
-                stat(42, "days with Rafe")
-                stat(87, "meals logged")
-                stat(3, "bouquets tied")
-            }
-            .padding(.top, 6)
+            IdentityStatsView(stats: identityStats)
+                .padding(.top, 6)
         }
         .padding(.top, 12)
     }
@@ -158,16 +157,18 @@ struct YouView: View {
         }
     }
 
-    private func stat(_ value: Int, _ title: String) -> some View {
-        VStack(spacing: 3) {
-            Text("\(value)")
-                .font(.system(size: 22, weight: .bold, design: .serif))
-                .foregroundStyle(Color.rafeBrand)
-            Text(title)
-                .font(.system(size: 9.5, weight: .semibold))
-                .tracking(1.2)
-                .foregroundStyle(Color.rafeSub.opacity(0.7))
-        }
+    private var totalMealsCount: Int { mealStore.count }
+
+    private var loggedDayDates: [Date] { mealStore.map(\.createdAt) }
+
+    private var firstMealDate: Date? { mealStore.map(\.createdAt).min() }
+
+    private var identityStats: IdentityStats {
+        IdentityStatsBuilder.build(
+            firstMealDate: firstMealDate,
+            loggedDayDates: loggedDayDates,
+            mealsCount: totalMealsCount
+        )
     }
 
     private var numbersCard: some View {
