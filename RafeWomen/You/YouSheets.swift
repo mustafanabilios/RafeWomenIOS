@@ -233,6 +233,7 @@ struct LogWeightSheet: View {
         }
         .onAppear {
             kilograms = YouLogic.currentWeight(data)
+            if kilograms < 35 || kilograms > 180 { kilograms = 64 }
             guard !UIAccessibility.isReduceMotionEnabled else { return }
             withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) {
                 breathing = true
@@ -254,7 +255,8 @@ struct LogWeightSheet: View {
 
     private func stepper(_ title: String, amount: Double) -> some View {
         Button {
-            kilograms = max(35, min(180, (kilograms + amount * 10).rounded() / 10))
+            let next = ((kilograms + amount) * 10).rounded() / 10
+            kilograms = min(180, max(35, next))
         } label: {
             Text(title)
                 .font(.system(size: 18, weight: .bold))
