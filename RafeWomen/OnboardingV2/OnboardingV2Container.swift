@@ -93,13 +93,14 @@ struct OnboardingV2Container: View {
                         onJump: { go(to: $0) })
                 .environmentObject(data)
         case .paywall:
-            SeedStartView(
+            SeedCeremonyView(
                 onStart: {
                     data.persist()
                     markOnboarded()
                 },
                 onSeePlans: { showPlans = true }
             )
+            .environmentObject(data)
         }
     }
     private func go(to step: OnboardingStep) {
