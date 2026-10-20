@@ -67,6 +67,7 @@ struct CardEditor: View {
                     data.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
                     data.avatarData = avatar
                     data.persist()
+                    NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
                     confirm("Hello, \(YouLogic.displayName(data)) 🌿")
                 } label: {
                     Text("Save my card")
@@ -152,6 +153,7 @@ struct NumbersEditor: View {
                         data.weight = Double(weight)
                         data.persist()
                     }
+                    NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
                     confirm("Kept. Your target moved to \(liveTarget).")
                 } label: {
                     Text("Keep these")
@@ -220,6 +222,7 @@ struct LogWeightSheet: View {
                     .multilineTextAlignment(.center)
                 Button {
                     YouLogic.logWeight(data, kilograms)
+                    NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
                     confirm("Noted. Trends, not verdicts.")
                 } label: {
                     Text("Note it")
@@ -327,6 +330,7 @@ struct ClinicianSheet: View {
                             DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0 : 0.4)) {
                                 data.clinicianTarget = nil
                                 data.persist()
+                                NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
                                 confirm("Back to Rafe’s gentle math.")
                             }
                         } label: {
@@ -345,6 +349,7 @@ struct ClinicianSheet: View {
                         }
                         data.clinicianTarget = value
                         data.persist()
+                        NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
                         confirm("Rafe steps aside — this number leads.")
                     } label: {
                         Text("Honor it")

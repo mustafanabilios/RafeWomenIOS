@@ -3,6 +3,7 @@ import SwiftData
 import UserNotifications
 
 struct InsightsV2View: View {
+    @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var life = MeadowLife()
     @ObservedObject private var gatekeeper = Gatekeeper.shared
@@ -80,27 +81,22 @@ struct InsightsV2View: View {
             PeriodLogRecord(id: $0.id, startDate: $0.startDate, endDate: $0.endDate)
         }
         if !stored.isEmpty { return stored }
-        guard let start = profile?.lastPeriodStartDate else { return [] }
+        guard let start = data.cycleStart ?? profile?.lastPeriodStartDate else { return [] }
         return [PeriodLogRecord(id: UUID(), startDate: start, endDate: nil)]
     }
 
     private var currentCycleSnapshot: CycleSnapshot? {
-        guard profile?.activeLifeStage == .cycle else { return nil }
+        guard YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal) == .cycle else { return nil }
         let records = periodRecords.filter { $0.startDate <= .now }
         guard !records.isEmpty else { return nil }
         return CycleEngine.snapshot(now: .now, logs: records, settings: cycleSettings)
     }
 
     private var targetCalories: Int {
-        let today = Calendar.current.startOfDay(for: .now)
-        if let stored = targetRecords.first(where: {
-            Calendar.current.isDate($0.date, inSameDayAs: today)
-        }), stored.estimatedCalories > 0 {
-            return Int(stored.estimatedCalories.rounded())
-        }
         guard let profile else { return 0 }
+        let snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
         let computed = VersionedNutritionCalculator()
-            .calculateTarget(for: profile.makeSnapshot(), date: .now)
+            .calculateTarget(for: snapshot, date: .now)
         return Int(computed.estimatedCalories.rounded())
     }
 
@@ -180,7 +176,7 @@ struct InsightsV2View: View {
     }
 
     private func cyclePhaseName(on date: Date) -> String? {
-        guard profile?.activeLifeStage == .cycle else { return nil }
+        guard YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal) == .cycle else { return nil }
         let records = periodRecords.filter { $0.startDate <= date }
         guard !records.isEmpty else { return nil }
         switch CycleEngine.snapshot(now: date, logs: records, settings: cycleSettings).phase {
@@ -193,7 +189,22 @@ struct InsightsV2View: View {
     }
 
     private var notes: [String] {
-        MeadowEngine.notes(days: days, target: targetCalories)
+        let grounded = MeadowEngine.notes(days: days, target: targetCalories)
+        guard let day = days.last else { return grounded }
+        return [note(for: day)] + Array(grounded.dropFirst())
+    }
+
+    private func note(for day: MeadowDay) -> String {
+        switch data.stage {
+        case .cycle:
+            return "Your rhythm, honored week by week. Day \(day.cycleDay) is one small part of a wider pattern."
+        case .pregnant:
+            return "We’ll keep it gentle, always. Your garden grows at its own pace."
+        case .breast:
+            return "You feed them; we make sure you’re fed. Every logged day is care for you, too."
+        case .normal, nil:
+            return "Small choices, a bigger tomorrow. Your garden grows at your pace."
+        }
     }
 
     var body: some View {
@@ -320,6 +331,9 @@ struct InsightsV2View: View {
             BloomNotifications.reschedule(context: bloomNotifyContext)
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
             presentCeremonyIfAllowed()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeProfileChanged)) { _ in
+            noteIndex = 0
         }
         .onAppear {
             life.start(reduceMotion: reduceMotion) { appeared = true }
@@ -624,7 +638,7 @@ struct InsightsV2View: View {
     }
 
     private func ringDay(for date: Date) -> Int {
-        if profile?.activeLifeStage == .cycle {
+        if YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal) == .cycle {
             let applicableRecords = periodRecords.filter { $0.startDate <= date }
             if !applicableRecords.isEmpty {
                 return CycleEngine.snapshot(now: date, logs: applicableRecords,

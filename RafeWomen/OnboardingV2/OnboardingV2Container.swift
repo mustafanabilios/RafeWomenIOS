@@ -14,7 +14,7 @@ enum OnboardingStep: Int, CaseIterable {
     }
 }
 struct OnboardingV2Container: View {
-    @StateObject private var data = RafeOnboardingData()
+    @EnvironmentObject private var data: RafeOnboardingData
     @State private var step: OnboardingStep = .welcome
     @State private var forward = true
     @State private var showPlans = false

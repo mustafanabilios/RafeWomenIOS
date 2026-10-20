@@ -197,6 +197,7 @@ struct ActivitySheet: View {
                         picked = index
                         data.activity = index
                         data.persist()
+                        NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
                         confirm(option.echo)
                     }
                 }
@@ -235,6 +236,7 @@ struct GoalSheet: View {
                         picked = index
                         data.goal = option.value
                         data.persist()
+                        NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
                         confirm(option.echo)
                     }
                 }
@@ -365,6 +367,7 @@ struct StageSheet: View {
             data.feed = feeding
         }
         data.persist()
+        NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
         let echo: String
         switch stage {
         case .normal: echo = "Everyday balance — steady and kind."

@@ -160,13 +160,7 @@ struct YouView: View {
     }
 
     private var stageLabel: String {
-        switch data.stage {
-        case .normal: "Everyday balance"
-        case .cycle: "Cycle-aware"
-        case .pregnant: "Pregnancy · wk \(Int(data.week))"
-        case .breast: "Nursing"
-        case nil: "Choose your season"
-        }
+        YouLogic.stageTitle(data.stage, week: data.week)
     }
 
     private var voiceLine: String {
@@ -419,12 +413,7 @@ struct YouView: View {
     }
 
     private var goalName: String {
-        switch data.goal {
-        case -400: "Lose weight"
-        case 0: "Maintain"
-        case 200: "Gain"
-        default: "—"
-        }
+        YouLogic.goalName(data.goal)
     }
 
     private func updateWithMotion(_ updates: () -> Void) {

@@ -13,6 +13,8 @@ import SwiftData
 
 struct RootView: View {
 
+    @StateObject private var onboardingData = RafeOnboardingData()
+
     /// The latest profile is the source of the "hasOnboarded" check.
     @Query(sort: [SortDescriptor(\WomanProfile.updatedAt, order: .reverse)])
     private var profiles: [WomanProfile]
@@ -43,6 +45,8 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: hasOnboarded)
+        .environmentObject(onboardingData)
+        .onAppear { onboardingData.restore() }
         .onReceive(NotificationCenter.default.publisher(for: .rafeReset)) { _ in
             profiles.first?.isOnboardingComplete = false
         }

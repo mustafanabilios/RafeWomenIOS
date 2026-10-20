@@ -25,7 +25,7 @@ struct MainShellView: View {
 
     @State private var selection: Destination = .home
     @State private var isAddMealPresented = false
-    @StateObject private var settingsData = RafeOnboardingData()
+    @EnvironmentObject private var settingsData: RafeOnboardingData
     @StateObject private var gatekeeper = Gatekeeper.shared
     @State private var showPaywall = false
     /// The day Home is showing (0 = Today, 1 = Yesterday, 2 = 2 days

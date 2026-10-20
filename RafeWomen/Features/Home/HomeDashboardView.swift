@@ -10,6 +10,14 @@
 //  numbers remain educational estimates. Logic lives in
 //  HomePresentationModel — this file only presents it.
 //
+// STAGE RELINK AUDIT: RafeOnboardingData() had 3 constructions (OnboardingV2Container,
+// MainShellView, HomeDashboardView); the extra instances are removed and RootView now
+// owns the sole shared store. Home had @StateObject paywallData plus cached @State
+// DailyTarget snapshots (todaysTarget/pastTarget); paywallData is now the shared
+// EnvironmentObject, today's target is recomputed from it, and past targets are
+// direct date reads. No stage-derived model is cached across profile commits.
+// There were no @State copies of stage, goal, activity, cycleStart, week, computed
+// stage-card models, or note text, and no onAppear snapshots of those values.
 
 import SwiftUI
 import SwiftData
@@ -30,8 +38,8 @@ struct HomeDashboardView: View {
     @Environment(AuthService.self) private var authService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var data: RafeOnboardingData
     @StateObject private var gatekeeper = Gatekeeper.shared
-    @StateObject private var paywallData = RafeOnboardingData()
 
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor(\Meal.createdAt, order: .reverse)])
@@ -42,8 +50,6 @@ struct HomeDashboardView: View {
 
     @Query private var periodLogModels: [PeriodLog]
 
-    @State private var todaysTarget: DailyTarget?
-    @State private var pastTarget: DailyTarget?
     @State private var isExplanationPresented = false
     @State private var editingMeal: Meal?
     @State private var mealPendingDeletion: Meal?
@@ -57,7 +63,25 @@ struct HomeDashboardView: View {
     }
 
     private var lifeStage: LifeStage {
-        profile?.activeLifeStage ?? .normal
+        YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal)
+    }
+
+    private var liveProfileSnapshot: WomanProfileSnapshot? {
+        guard let profile else { return nil }
+        return YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
+    }
+
+    private var stageChipTitle: String {
+        YouLogic.stageTitle(data.stage, week: data.week) + " · " + YouLogic.goalName(data.goal)
+    }
+
+    private var stageChipIcon: String {
+        switch lifeStage {
+        case .normal: "leaf.fill"
+        case .cycle: "arrow.2.circlepath"
+        case .pregnant: "heart"
+        case .breastfeeding: "leaf"
+        }
     }
 
     /// True when the third slot is the life-stage mini-app tab and it
@@ -81,7 +105,7 @@ struct HomeDashboardView: View {
         if let dueDate = lifeStageRepository.pregnancySettings().dueDate {
             return PregnancyEngine.snapshot(now: .now, dueDate: dueDate).week
         }
-        return profile?.pregnancyWeek
+        return Int(data.week.rounded())
     }
 
     /// The baby's real age in weeks: from the card's birth date when
@@ -91,7 +115,7 @@ struct HomeDashboardView: View {
         if let birthDate = lifeStageRepository.nursingSettings().babyBirthDate {
             return NursingEngine.snapshot(now: .now, birthDate: birthDate).ageWeeks
         }
-        if let months = profile?.babyAgeMonths {
+        if let months = liveProfileSnapshot?.babyAgeMonths {
             return Int((Double(months) * 30.44 / 7.0).rounded(.down))
         }
         return nil
@@ -101,15 +125,15 @@ struct HomeDashboardView: View {
     /// left" pill and note; the ring, macros and Insights use the
     /// adjusted target straight from the calculator.
     private var adjustedStageTarget: (total: Int, extra: Int)? {
-        guard let profile else { return nil }
+        guard let snapshot = liveProfileSnapshot else { return nil }
         let bmr = VersionedNutritionCalculator.mifflinStJeorBMR(
-            weightKilograms: profile.currentWeightKilograms,
-            heightCentimeters: profile.heightCentimeters,
-            ageYears: profile.age
+            weightKilograms: snapshot.currentWeightKilograms,
+            heightCentimeters: snapshot.heightCentimeters,
+            ageYears: snapshot.age
         )
-        let maintenance = Int((bmr * profile.activityLevel.factor).rounded())
+        let maintenance = Int((bmr * snapshot.activityLevel.factor).rounded())
         let goalAdjustment = VersionedNutritionCalculator.ConservativeAdjustments()
-            .goalCalorieAdjustments[profile.nutritionGoal] ?? 0
+            .goalCalorieAdjustments[snapshot.nutritionGoal] ?? 0
         var trimester: PregnancyTrimester?
         if lifeStage == .pregnant, let week = currentPregnancyWeek {
             trimester = LifeStageClinicalConfig.Pregnancy.trimester(forWeek: week)
@@ -123,10 +147,11 @@ struct HomeDashboardView: View {
         )
         // A clinician-provided target always takes precedence over the
         // estimate; the adjuster only ever adds on top of maintenance.
-        if let clinicianTarget = profile.clinicianProvidedTarget, clinicianTarget > 0 {
+        let calculated = VersionedNutritionCalculator().calculateTarget(for: snapshot, date: .now)
+        if let clinicianTarget = snapshot.clinicianProvidedTarget, clinicianTarget > 0 {
             return (Int(clinicianTarget.rounded()), result.extra)
         }
-        return (result.total, result.extra)
+        return (Int(calculated.estimatedCalories.rounded()), result.extra)
     }
 
     /// The cycle day the card shows — recomputed from the logged
@@ -136,6 +161,10 @@ struct HomeDashboardView: View {
         guard lifeStage == .cycle else { return nil }
         let logs = periodLogModels.map {
             PeriodLogRecord(id: $0.id, startDate: $0.startDate, endDate: $0.endDate)
+        }
+        if logs.isEmpty, let cycleStart = data.cycleStart {
+            let length = liveProfileSnapshot?.cycleLengthDays ?? 28
+            return HomePresenter.cycleDay(from: cycleStart, on: .now, length: max(length, 1))
         }
         guard !logs.isEmpty else { return nil }
         return CycleEngine.snapshot(
@@ -238,8 +267,25 @@ struct HomeDashboardView: View {
         selectedDayOffset == 0
     }
 
-    /// Today uses the freshly calculated target; past days read the
-    /// version that produced them, falling back to today's estimate.
+    private var todaysTarget: DailyTarget? {
+        guard let profile else { return nil }
+        var snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
+        if lifeStage == .pregnant, let week = currentPregnancyWeek {
+            snapshot.pregnancyWeek = week
+        }
+        if lifeStage == .breastfeeding {
+            snapshot.babyAgeWeeks = currentNursingWeeks
+        }
+        return VersionedNutritionCalculator().calculateTarget(for: snapshot, date: .now)
+    }
+
+    /// Past days read the saved target for that date; the current target
+    /// is always recalculated from the shared profile store.
+    private var pastTarget: DailyTarget? {
+        guard !isToday else { return nil }
+        return (try? DailyTargetRepository(modelContext: modelContext).target(on: selectedDate)) ?? nil
+    }
+
     private var displayTarget: DailyTarget? {
         isToday ? todaysTarget : (pastTarget ?? todaysTarget)
     }
@@ -280,12 +326,10 @@ struct HomeDashboardView: View {
                 }
 
                 LifeStagePill(
-                    model: HomePresenter.stagePill(
-                        for: profile,
-                        on: selectedDate,
-                        pregnancyWeek: currentPregnancyWeek,
-                        nursingWeeks: currentNursingWeeks,
-                        cycleDayOverride: currentCycleDay
+                    model: HomeStagePillModel(
+                        text: stageChipTitle,
+                        iconName: stageChipIcon,
+                        isCycleDayUnknown: lifeStage == .cycle && currentCycleDay == nil
                     ),
                     action: onOpenProfile
                 )
@@ -392,7 +436,7 @@ struct HomeDashboardView: View {
                     )
                 }
             )
-            .environmentObject(paywallData)
+            .environmentObject(data)
             .presentationDetents([.large])
             .presentationBackground(Color.rafeSurf)
         }
@@ -427,8 +471,10 @@ struct HomeDashboardView: View {
         .task(id: profile?.updatedAt) {
             refreshTarget(for: profile)
         }
-        .task(id: selectedDayOffset) {
-            loadTargetForSelectedDay()
+        .onReceive(NotificationCenter.default.publisher(for: .rafeProfileChanged)) { _ in
+            selectedDayOffset = 0
+            refreshTarget(for: profile)
+            data.objectWillChange.send()
         }
         .onChange(of: lifeStage) { _, newStage in
             // The stage tab only exists for cycle, pregnancy and
@@ -443,7 +489,6 @@ struct HomeDashboardView: View {
             }
         }
         .onAppear {
-            paywallData.restore()
             evaluateHarvestState()
             evaluateSeedMilestone()
         }
@@ -686,16 +731,18 @@ struct HomeDashboardView: View {
     /// frames the target as a weight-loss prescription. The card itself
     /// moved out of the Home layout — the copy stays available here so it
     /// can be placed in Insights later without being rewritten.
-    private func stageContext(for profile: WomanProfile) -> (title: String, message: String) {
-        switch profile.activeLifeStage {
+    private var stageContext: (title: String, message: String) {
+        let snapshot = liveProfileSnapshot
+        switch lifeStage {
         case .normal:
+            let activity = snapshot?.activityLevel.title.lowercased() ?? "usual"
+            let goal = snapshot?.nutritionGoal.title.lowercased() ?? "balance"
             return (
-                "Everyday balance",
-                "Your target reflects your body data, \(profile.activityLevel.title.lowercased()) days and your goal to \(profile.nutritionGoal.title.lowercased())."
+                YouLogic.stageTitle(data.stage, week: data.week),
+                "Your target reflects your body data, \(activity) days and your goal to \(goal)."
             )
         case .cycle:
-            if let start = profile.lastPeriodStartDate, let length = profile.cycleLengthDays, length > 0 {
-                let day = cycleDay(from: start, length: length)
+            if let day = currentCycleDay {
                 return (
                     "Cycle day \(day) · \(cyclePhase(day: day)) phase",
                     "Appetite and energy often shift across your cycle. Your target stays steady; patterns will surface in Insights."
@@ -706,17 +753,17 @@ struct HomeDashboardView: View {
                 "Add your last period start in Profile to see day-by-day cycle context."
             )
         case .pregnant:
-            let week = profile.pregnancyWeek ?? 1
+            let week = currentPregnancyWeek ?? 1
             let trimester = week < 14 ? "first" : week < 28 ? "second" : "third"
             return (
-                "Pregnancy · week \(week)",
+                YouLogic.stageTitle(data.stage, week: Double(week)),
                 "Your \(trimester)-trimester target includes a conservative pregnancy addition — never a weight-loss goal."
             )
         case .breastfeeding:
-            let mode = profile.breastfeedingMode ?? .combination
-            let baby = profile.babyAgeMonths.map { ", baby \($0) months" } ?? ""
+            let mode = snapshot?.breastfeedingMode ?? .combination
+            let baby = snapshot?.babyAgeMonths.map { ", baby \($0) months" } ?? ""
             return (
-                "Breastfeeding\(baby)",
+                YouLogic.stageTitle(data.stage, week: data.week) + baby,
                 "\(mode.title) adds gentle, conservative nourishment on top of your base target."
             )
         }
@@ -746,7 +793,7 @@ struct HomeDashboardView: View {
     }
 
     private var waterGoalMilliliters: Double {
-        HydrationGoal.milliliters(for: profile?.activeLifeStage ?? .normal)
+        HydrationGoal.milliliters(for: lifeStage)
     }
 
     private var hydrationCard: some View {
@@ -791,7 +838,7 @@ struct HomeDashboardView: View {
             .accessibilityLabel(Text("Water intake"))
             .accessibilityValue(Text("\(Int(waterTotalMilliliters.rounded())) of \(Int(waterGoalMilliliters.rounded())) milliliters"))
 
-            Text(HydrationGoal.note(for: profile?.activeLifeStage ?? .normal))
+            Text(HydrationGoal.note(for: lifeStage))
                 .font(.rafeFootnote)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -870,7 +917,7 @@ struct HomeDashboardView: View {
     /// recalculates today's record; past days keep what produced them.
     private func refreshTarget(for profile: WomanProfile?) {
         guard let profile else { return }
-        var snapshot = profile.makeSnapshot()
+        var snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
         if lifeStage == .pregnant, let week = currentPregnancyWeek {
             snapshot.pregnancyWeek = week
         }
@@ -884,19 +931,8 @@ struct HomeDashboardView: View {
         } catch {
             // The estimate still displays even if persistence failed.
         }
-        todaysTarget = calculated
     }
 
-    /// Past days read the stored target for that day; if none was ever
-    /// recorded, today's estimate is shown as the graceful fallback.
-    private func loadTargetForSelectedDay() {
-        guard !isToday else {
-            pastTarget = nil
-            return
-        }
-        pastTarget = (try? DailyTargetRepository(modelContext: modelContext)
-            .target(on: selectedDate)) ?? nil
-    }
 }
 
 // MARK: - Header
