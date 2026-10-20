@@ -19,8 +19,16 @@ enum YouLogic {
         return n.isEmpty ? "Friend" : n
     }
 
+    static func target(age: Double, height: Double, weight: Double,
+                       activity: Int, goal: Int?, clinician: Int?) -> Int {
+        let mult = [1.2, 1.375, 1.55, 1.725][min(max(activity, 0), 3)]
+        let bmr = 10 * weight + 6.25 * height - 5 * age - 161
+        return clinician ?? Int((bmr * mult + Double(goal ?? 0)).rounded())
+    }
+
     static func computedTarget(_ s: RafeOnboardingData) -> Int {
-        Int((s.bmr * s.multiplier + Double(s.goal ?? 0)).rounded())
+        target(age: s.age, height: s.height, weight: s.weight,
+               activity: s.activity, goal: s.goal, clinician: nil)
     }
 
     static func youTarget(_ s: RafeOnboardingData) -> Int {

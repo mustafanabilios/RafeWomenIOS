@@ -65,13 +65,9 @@ struct SheetGrammar<Options: View>: View {
     }
 
     private func confirm(_ line: String) {
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
         if case .pathWalk = mark { walkTrigger += 1 }
         withAnimation(.rafeFade) { echo = line }
-        NotificationCenter.default.post(name: .rafeSheetEcho, object: line)
-        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.1 : 0.85)) {
-            dismiss()
-        }
+        SheetEcho.fire(line, dismiss: dismiss)
     }
 }
 
@@ -382,4 +378,16 @@ struct StageSheet: View {
 
 extension Notification.Name {
     static let rafeSheetEcho = Notification.Name("rafeSheetEcho")
+}
+
+
+enum SheetEcho {
+    static func fire(_ line: String, dismiss: DismissAction) {
+        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+        NotificationCenter.default.post(name: .rafeSheetEcho, object: line)
+        let instant = UIAccessibility.isReduceMotionEnabled
+        DispatchQueue.main.asyncAfter(deadline: .now() + (instant ? 0.1 : 0.85)) {
+            dismiss()
+        }
+    }
 }
