@@ -70,7 +70,7 @@ struct ScanPhotoView: View {
 
             RafeInfoNote(
                 iconName: "lock.shield",
-                text: "The photo is sent to the AI analyzer only to estimate this meal, and stays on this device. Nothing is stored about you."
+                text: "The photo is sent securely to our AI estimate service (Google Gemini) only to estimate this meal, and is not used for anything else."
             )
 
             Spacer(minLength: 0)
