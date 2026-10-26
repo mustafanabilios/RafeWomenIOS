@@ -21,6 +21,7 @@ struct StageSwitchFlow: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @EnvironmentObject private var data: RafeOnboardingData
 
     @State private var selectedStage: LifeStage
     @State private var showsConfirmation = false
@@ -142,6 +143,7 @@ var body: some View {
             showSaveError = true
             return
         }
+        syncSharedStoreFromProfile()
 
         // Ask only for the one date the new card still needs; it may be
         // skipped and entered later from the card's empty state.
@@ -293,8 +295,40 @@ private func seedDraftDate() {
         case .normal:
             break
         }
+        syncSharedStoreFromProfile()
         showsDateAsk = false
         dismiss()
+    }
+
+    private func syncSharedStoreFromProfile() {
+        data.stage = switch profile.activeLifeStage {
+        case .normal: .normal
+        case .cycle: .cycle
+        case .pregnant: .pregnant
+        case .breastfeeding: .breast
+        }
+        data.age = Double(profile.age)
+        data.height = profile.heightCentimeters
+        data.weight = profile.currentWeightKilograms
+        data.activity = ActivityLevel.allCases.firstIndex(of: profile.activityLevel) ?? 0
+        switch profile.nutritionGoal {
+        case .loseWeight: data.goal = -400
+        case .maintainHealth: data.goal = 0
+        case .gainMuscle: data.goal = 200
+        }
+        data.cycleStart = profile.lastPeriodStartDate
+        data.week = Double(profile.pregnancyWeek ?? Int(data.week))
+        if let months = profile.babyAgeMonths {
+            data.babyAge = months < 6 ? "0–6 m" : months < 12 ? "6–12 m" : "12+ m"
+        }
+        switch profile.breastfeedingMode {
+        case .exclusive: data.feed = "Breast"
+        case .supplementing: data.feed = "Formula"
+        case .combination, nil: data.feed = "Mixed"
+        }
+        data.clinicianTarget = profile.clinicianProvidedTarget.map { Int($0.rounded()) }
+        data.persist()
+        NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
     }
 }
 // MARK: - Shared step scaffolding

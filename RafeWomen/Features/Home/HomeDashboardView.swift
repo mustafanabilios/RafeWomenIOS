@@ -10,6 +10,14 @@
 //  numbers remain educational estimates. Logic lives in
 //  HomePresentationModel — this file only presents it.
 //
+// STAGE RELINK AUDIT: RafeOnboardingData() had 3 constructions (OnboardingV2Container,
+// MainShellView, HomeDashboardView); the extra instances are removed and RootView now
+// owns the sole shared store. Home had @StateObject paywallData plus cached @State
+// DailyTarget snapshots (todaysTarget/pastTarget); paywallData is now the shared
+// EnvironmentObject, today's target is recomputed from it, and past targets are
+// direct date reads. No stage-derived model is cached across profile commits.
+// There were no @State copies of stage, goal, activity, cycleStart, week, computed
+// stage-card models, or note text, and no onAppear snapshots of those values.
 
 import SwiftUI
 import SwiftData
@@ -29,6 +37,9 @@ struct HomeDashboardView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var data: RafeOnboardingData
+    @StateObject private var gatekeeper = Gatekeeper.shared
 
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor(\Meal.createdAt, order: .reverse)])
@@ -39,18 +50,42 @@ struct HomeDashboardView: View {
 
     @Query private var periodLogModels: [PeriodLog]
 
-    @State private var todaysTarget: DailyTarget?
-    @State private var pastTarget: DailyTarget?
     @State private var isExplanationPresented = false
     @State private var editingMeal: Meal?
-    @State private var mealPendingDeletion: Meal?
+    @State private var expandedPeriod: MealType? = nil
+    @State private var breakdown: MealMemory? = nil
+    @State private var homeEcho: String? = nil
+    @State private var widgetWaterRevision = 0
+    @State private var milestone: SeedMilestone?
+    @State private var showHarvest = false
+    @State private var showGrace = false
+    @State private var showPlans = false
+    @State private var showKind = false
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
     }
 
     private var lifeStage: LifeStage {
-        profile?.activeLifeStage ?? .normal
+        YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal)
+    }
+
+    private var liveProfileSnapshot: WomanProfileSnapshot? {
+        guard let profile else { return nil }
+        return YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
+    }
+
+    private var stageChipTitle: String {
+        YouLogic.stageTitle(data.stage, week: data.week) + " · " + YouLogic.goalName(data.goal)
+    }
+
+    private var stageChipIcon: String {
+        switch lifeStage {
+        case .normal: "leaf.fill"
+        case .cycle: "arrow.2.circlepath"
+        case .pregnant: "heart"
+        case .breastfeeding: "leaf"
+        }
     }
 
     /// True when the third slot is the life-stage mini-app tab and it
@@ -74,7 +109,7 @@ struct HomeDashboardView: View {
         if let dueDate = lifeStageRepository.pregnancySettings().dueDate {
             return PregnancyEngine.snapshot(now: .now, dueDate: dueDate).week
         }
-        return profile?.pregnancyWeek
+        return Int(data.week.rounded())
     }
 
     /// The baby's real age in weeks: from the card's birth date when
@@ -84,7 +119,7 @@ struct HomeDashboardView: View {
         if let birthDate = lifeStageRepository.nursingSettings().babyBirthDate {
             return NursingEngine.snapshot(now: .now, birthDate: birthDate).ageWeeks
         }
-        if let months = profile?.babyAgeMonths {
+        if let months = liveProfileSnapshot?.babyAgeMonths {
             return Int((Double(months) * 30.44 / 7.0).rounded(.down))
         }
         return nil
@@ -94,15 +129,15 @@ struct HomeDashboardView: View {
     /// left" pill and note; the ring, macros and Insights use the
     /// adjusted target straight from the calculator.
     private var adjustedStageTarget: (total: Int, extra: Int)? {
-        guard let profile else { return nil }
+        guard let snapshot = liveProfileSnapshot else { return nil }
         let bmr = VersionedNutritionCalculator.mifflinStJeorBMR(
-            weightKilograms: profile.currentWeightKilograms,
-            heightCentimeters: profile.heightCentimeters,
-            ageYears: profile.age
+            weightKilograms: snapshot.currentWeightKilograms,
+            heightCentimeters: snapshot.heightCentimeters,
+            ageYears: snapshot.age
         )
-        let maintenance = Int((bmr * profile.activityLevel.factor).rounded())
+        let maintenance = Int((bmr * snapshot.activityLevel.factor).rounded())
         let goalAdjustment = VersionedNutritionCalculator.ConservativeAdjustments()
-            .goalCalorieAdjustments[profile.nutritionGoal] ?? 0
+            .goalCalorieAdjustments[snapshot.nutritionGoal] ?? 0
         var trimester: PregnancyTrimester?
         if lifeStage == .pregnant, let week = currentPregnancyWeek {
             trimester = LifeStageClinicalConfig.Pregnancy.trimester(forWeek: week)
@@ -116,10 +151,11 @@ struct HomeDashboardView: View {
         )
         // A clinician-provided target always takes precedence over the
         // estimate; the adjuster only ever adds on top of maintenance.
-        if let clinicianTarget = profile.clinicianProvidedTarget, clinicianTarget > 0 {
+        let calculated = VersionedNutritionCalculator().calculateTarget(for: snapshot, date: .now)
+        if let clinicianTarget = snapshot.clinicianProvidedTarget, clinicianTarget > 0 {
             return (Int(clinicianTarget.rounded()), result.extra)
         }
-        return (result.total, result.extra)
+        return (Int(calculated.estimatedCalories.rounded()), result.extra)
     }
 
     /// The cycle day the card shows — recomputed from the logged
@@ -129,6 +165,10 @@ struct HomeDashboardView: View {
         guard lifeStage == .cycle else { return nil }
         let logs = periodLogModels.map {
             PeriodLogRecord(id: $0.id, startDate: $0.startDate, endDate: $0.endDate)
+        }
+        if logs.isEmpty, let cycleStart = data.cycleStart {
+            let length = liveProfileSnapshot?.cycleLengthDays ?? 28
+            return HomePresenter.cycleDay(from: cycleStart, on: .now, length: max(length, 1))
         }
         guard !logs.isEmpty else { return nil }
         return CycleEngine.snapshot(
@@ -142,6 +182,38 @@ struct HomeDashboardView: View {
         HomePresenter.date(forDayOffset: selectedDayOffset)
     }
 
+    private var seedFlowerCount: Int {
+        Set(allMeals.map { Calendar.current.startOfDay(for: $0.createdAt) }).count
+    }
+
+    private var seedMealCount: Int { allMeals.count }
+
+    private var seedProgramActive: Bool {
+        !gatekeeper.premium && gatekeeper.seedDay <= 14
+    }
+
+    private var loggedDayDates: [Date] {
+        Array(Set(allMeals.map { Calendar.current.startOfDay(for: $0.createdAt) }))
+    }
+
+    private var mostKnockedGate: (title: String, count: Int)? {
+        GateID.allCases
+            .map { (id: $0, count: gatekeeper.knocksTotal($0)) }
+            .filter { $0.count > 0 }
+            .max { $0.count < $1.count }
+            .map { (title: GateSpec.spec($0.id).title, count: $0.count) }
+    }
+
+    private var gardenPatternLine: String {
+        let grouped = Dictionary(grouping: allMeals) {
+            $0.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let favorite = grouped.filter({ !$0.key.isEmpty }).max(by: { $0.value.count < $1.value.count })?.key {
+            return "Your most-loved plate: \(favorite)."
+        }
+        return "Every flower here grew from a day you chose to log."
+    }
+
     /// The meals and totals the life-stage tab's section shows —
     /// always today's, regardless of which slot is selected.
     private var todaysMeals: [Meal] {
@@ -150,14 +222,6 @@ struct HomeDashboardView: View {
 
     private var todaysMealTotals: HomeDayTotals {
         HomePresenter.totals(for: todaysMeals)
-    }
-
-    private var todaysMealRows: [HomeMealRowModel] {
-        HomePresenter.rows(
-            for: todaysMeals,
-            isToday: true,
-            currentMealType: HomePresenter.currentMealType()
-        )
     }
 
     private var stageRemainingCalories: Double {
@@ -199,8 +263,25 @@ struct HomeDashboardView: View {
         selectedDayOffset == 0
     }
 
-    /// Today uses the freshly calculated target; past days read the
-    /// version that produced them, falling back to today's estimate.
+    private var todaysTarget: DailyTarget? {
+        guard let profile else { return nil }
+        var snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
+        if lifeStage == .pregnant, let week = currentPregnancyWeek {
+            snapshot.pregnancyWeek = week
+        }
+        if lifeStage == .breastfeeding {
+            snapshot.babyAgeWeeks = currentNursingWeeks
+        }
+        return VersionedNutritionCalculator().calculateTarget(for: snapshot, date: .now)
+    }
+
+    /// Past days read the saved target for that date; the current target
+    /// is always recalculated from the shared profile store.
+    private var pastTarget: DailyTarget? {
+        guard !isToday else { return nil }
+        return (try? DailyTargetRepository(modelContext: modelContext).target(on: selectedDate)) ?? nil
+    }
+
     private var displayTarget: DailyTarget? {
         isToday ? todaysTarget : (pastTarget ?? todaysTarget)
     }
@@ -213,29 +294,30 @@ struct HomeDashboardView: View {
         HomePresenter.totals(for: selectedMeals)
     }
 
-    private var mealRows: [HomeMealRowModel] {
-        HomePresenter.rows(
-            for: selectedMeals,
-            isToday: isToday,
-            currentMealType: HomePresenter.currentMealType()
-        )
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HomeHeader(
-                    name: greetingName,
+                    name: YouLogic.displayName(data),
                     action: onOpenProfile
                 )
 
+                if seedProgramActive {
+                    SeedTickerView(seedDay: gatekeeper.seedDay, flowers: seedFlowerCount)
+                        .padding(.top, 10)
+                    GardenValueStrip(
+                        flowers: seedFlowerCount,
+                        meals: seedMealCount,
+                        bouquets: seedFlowerCount / 7
+                    )
+                    .padding(.top, 10)
+                }
+
                 LifeStagePill(
-                    model: HomePresenter.stagePill(
-                        for: profile,
-                        on: selectedDate,
-                        pregnancyWeek: currentPregnancyWeek,
-                        nursingWeeks: currentNursingWeeks,
-                        cycleDayOverride: currentCycleDay
+                    model: HomeStagePillModel(
+                        text: stageChipTitle,
+                        iconName: stageChipIcon,
+                        isCycleDayUnknown: lifeStage == .cycle && currentCycleDay == nil
                     ),
                     action: onOpenProfile
                 )
@@ -256,6 +338,10 @@ struct HomeDashboardView: View {
                             .padding(.top, 6)
                             .transition(.opacity)
 
+                        graceCard
+                            .padding(.top, 16)
+                            .transition(.opacity)
+
                         stageMealsSection
                             .padding(.top, 24)
                             .transition(.opacity)
@@ -269,9 +355,26 @@ struct HomeDashboardView: View {
                         .padding(.top, 18)
                         .transition(.opacity)
 
+                        graceCard
+                            .padding(.top, 16)
+                            .transition(.opacity)
+
                         mealsList
                             .padding(.top, 24)
                             .transition(.opacity)
+                    }
+                }
+                .overlay(alignment: .top) {
+                    if seedProgramActive, let m = milestone {
+                        MilestoneToast(m: m) {
+                            SeedMilestones.mark(m)
+                            SeedMilestones.lastToastDay = SeedMilestones.dayKey()
+                            if m == .day10 { BloomForecast.scheduleOnce() }
+                            milestone = nil
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .zIndex(1)
                     }
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isLifeStageTab)
@@ -285,6 +388,47 @@ struct HomeDashboardView: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .background(Theme.background.ignoresSafeArea())
+        .fullScreenCover(isPresented: $showHarvest) {
+            HarvestMomentView(
+                days: min(gatekeeper.seedDay, 21),
+                flowers: seedFlowerCount,
+                meals: seedMealCount,
+                bouquets: seedFlowerCount / 7,
+                streak: HarvestLogic.longestStreak(loggedDayDates),
+                patternLine: gardenPatternLine,
+                topKnock: mostKnockedGate,
+                onOpenGate: {
+                    HarvestLogic.choice = "premium"
+                    GraceLogic.registerOpen()
+                    showHarvest = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        showPlans = true
+                    }
+                },
+                onKeepFree: {
+                    UserDefaults.standard.set(true, forKey: "rafe.rate.harvestPending")
+                    HarvestLogic.choice = "free"
+                    GraceLogic.registerOpen()
+                    showHarvest = false
+                }
+            )
+        }
+        .sheet(isPresented: $showPlans) {
+            PaywallV2View(
+                onBack: { showPlans = false },
+                onFinish: { showPlans = false },
+                stats: {
+                    GateStats(
+                        flowers: seedFlowerCount,
+                        bouquets: seedFlowerCount / 7,
+                        knocks: gatekeeper.knocksAll()
+                    )
+                }
+            )
+            .environmentObject(data)
+            .presentationDetents([.large])
+            .presentationBackground(Color.rafeSurf)
+        }
         .sheet(isPresented: $isExplanationPresented) {
             TargetExplanationSheet(explanation: displayTarget?.explanation ?? "")
         }
@@ -293,33 +437,21 @@ struct HomeDashboardView: View {
                 try? MealRepository(modelContext: modelContext).update(meal)
             }
         }
-        .confirmationDialog(
-            "Delete this meal?",
-            isPresented: Binding(
-                get: { mealPendingDeletion != nil },
-                set: { if !$0 { mealPendingDeletion = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("Delete meal", role: .destructive) {
-                if let meal = mealPendingDeletion {
-                    delete(meal)
-                }
-                mealPendingDeletion = nil
-            }
-            Button("Cancel", role: .cancel) {
-                mealPendingDeletion = nil
-            }
-        } message: {
-            Text("This removes the meal from the log.")
-        }
         .task(id: profile?.updatedAt) {
             refreshTarget(for: profile)
+            refreshWidgetSnapshot()
         }
-        .task(id: selectedDayOffset) {
-            loadTargetForSelectedDay()
+        .onReceive(NotificationCenter.default.publisher(for: .rafeProfileChanged)) { _ in
+            selectedDayOffset = 0
+            refreshTarget(for: profile)
+            data.objectWillChange.send()
+            refreshWidgetSnapshot()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
+            DispatchQueue.main.async { refreshWidgetSnapshot() }
         }
         .onChange(of: lifeStage) { _, newStage in
+            refreshWidgetSnapshot()
             // The stage tab only exists for cycle, pregnancy and
             // nursing; switching to normal returns Home to Today.
             guard newStage == .normal, selectedDayOffset == 2 else { return }
@@ -331,33 +463,213 @@ struct HomeDashboardView: View {
                 }
             }
         }
+        .onChange(of: currentCycleDay) { _, _ in refreshWidgetSnapshot() }
+        .onAppear {
+            evaluateHarvestState()
+            evaluateSeedMilestone()
+            presentPendingHarvestKindWord()
+            refreshWidgetSnapshot()
+        }
+        .onChange(of: showHarvest) { _, isPresented in
+            if !isPresented { presentPendingHarvestKindWord() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                evaluateHarvestState()
+                evaluateSeedMilestone()
+                refreshWidgetSnapshot()
+            }
+        }
+        .onChange(of: seedFlowerCount) { _, _ in
+            evaluateHarvestState()
+            evaluateSeedMilestone()
+        }
+        .onChange(of: gatekeeper.premium) { _, isPremium in
+            refreshWidgetSnapshot()
+            if isPremium {
+                showHarvest = false
+                showGrace = false
+            } else {
+                evaluateHarvestState()
+            }
+        }
+        .kindWordHost(show: $showKind)
+        .sheet(item: $breakdown) { memory in
+            OfflineBreakdown(
+                memory: memory,
+                mealType: "",
+                onAdd: nil,
+                footerLine: "your edit wins over any analysis",
+                onDismiss: { breakdown = nil }
+            )
+            .presentationDetents([.medium])
+            .presentationBackground(Color.rafeSurf)
+        }
+        .overlay(alignment: .top) {
+            if let echo = homeEcho {
+                Text(echo)
+                    .font(.system(size: 12.5, weight: .semibold, design: .serif).italic())
+                    .foregroundStyle(Color.rafeOnBrand)
+                    .padding(.horizontal, 16).padding(.vertical, 9)
+                    .background(Capsule().fill(Color.rafeBrand))
+                    .shadow(color: Color.rafeStroke.opacity(0.14), radius: 12, y: 6)
+                    .padding(.top, 58)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
     }
 
-    /// Display name from the Apple ID session, when there is one.
-    private var greetingName: String? {
-        let name = authService.session?.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let name, !name.isEmpty, name != "Your Apple ID" else { return nil }
-        return name
+    @ViewBuilder
+    private var graceCard: some View {
+        if showGrace && !gatekeeper.premium {
+            GraceCardView(
+                flowers: seedFlowerCount,
+                knockTitle: mostKnockedGate?.title,
+                onOpen: {
+                    GraceLogic.registerOpen()
+                    showGrace = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        showPlans = true
+                    }
+                },
+                onDismiss: {
+                    GraceLogic.registerDismiss()
+                    withAnimation(.rafeFade) { showGrace = false }
+                }
+            )
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+        }
+    }
+
+    private func presentPendingHarvestKindWord() {
+        guard UserDefaults.standard.bool(forKey: "rafe.rate.harvestPending"),
+              RatingMoments.shouldAskHarvest() else { return }
+        UserDefaults.standard.set(false, forKey: "rafe.rate.harvestPending")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showKind = true }
+    }
+
+    private func evaluateHarvestState() {
+        guard !gatekeeper.premium, !showHarvest, !showPlans else {
+            if gatekeeper.premium { showGrace = false }
+            return
+        }
+        if HarvestLogic.shouldTrigger(seedDay: gatekeeper.seedDay, loggedDays: seedFlowerCount) {
+            showGrace = false
+            showHarvest = true
+            return
+        }
+        guard HarvestLogic.choice != nil,
+              GraceLogic.shouldAsk(free: true) else { return }
+        showGrace = true
+    }
+
+    private func evaluateSeedMilestone() {
+        guard seedProgramActive, !showHarvest, !showGrace, !showPlans, milestone == nil,
+              let next = SeedMilestones.pending(
+                flowers: seedFlowerCount,
+                bouquets: seedFlowerCount / 7,
+                seedDay: gatekeeper.seedDay
+              ) else { return }
+        milestone = next
     }
 
     // MARK: - Meals list
 
     private var mealsList: some View {
+        mealPlots(for: selectedMeals)
+    }
+
+    private func mealPlots(for meals: [Meal]) -> some View {
         VStack(spacing: 10) {
-            ForEach(mealRows) { row in
-                MealRow(
-                    row: row,
-                    onOpen: {
-                        if let meal = row.meals.first {
-                            editingMeal = meal
-                        } else {
-                            onAddMeal()
-                        }
-                    },
-                    onEdit: { editingMeal = $0 },
-                    onDelete: { mealPendingDeletion = $0 }
+            ForEach(MealType.allCases) { type in
+                plotCard(for: type, from: meals)
+            }
+        }
+    }
+
+    private func plotCard(for type: MealType, from meals: [Meal]) -> some View {
+        PlotCard(
+            title: type == .snack ? "Snacks" : type.title,
+            icon: type.iconName,
+            meals: entries(for: type, from: meals),
+            expanded: expandedPeriod == type,
+            onToggle: {
+                let next = expandedPeriod == type ? nil : type
+                withAnimation(reduceMotion ? nil : .rafeSpring) { expandedPeriod = next }
+            },
+            onEdit: { entry in
+                if let meal = storedMeal(for: entry) { editingMeal = meal }
+            },
+            onPantry: saveToPantry,
+            onDelete: { entry in
+                guard let meal = storedMeal(for: entry) else { return }
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                delete(meal)
+                echo("the stem returns to soil — totals updated")
+            },
+            onOpen: { entry in breakdown = memory(for: entry) },
+            onPlant: {
+                data.addPresetType = type
+                onAddMeal()
+            }
+        )
+    }
+
+    private func entries(for type: MealType, from meals: [Meal]) -> [MealEntry] {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return meals
+            .filter { $0.mealType == type }
+            .sorted { $0.createdAt > $1.createdAt }
+            .map { meal in
+                let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
+                return MealEntry(
+                    id: meal.id,
+                    name: meal.title,
+                    time: formatter.string(from: meal.createdAt),
+                    kcal: meal.calories,
+                    p: meal.proteinGrams,
+                    c: meal.carbohydrateGrams,
+                    f: meal.fatGrams,
+                    grams: grams,
+                    portionLabel: grams.map { "\(Int($0)) g" } ?? "",
+                    date: meal.createdAt
                 )
             }
+    }
+
+    private func storedMeal(for entry: MealEntry) -> Meal? {
+        allMeals.first { $0.id == entry.id }
+    }
+
+    private func memory(for entry: MealEntry) -> MealMemory {
+        MealMemory(
+            key: RootNorm.key(entry.name), name: entry.name, portionLabel: entry.portionLabel,
+            grams: entry.grams, kcalPerG: nil, pPerG: nil, cPerG: nil, fPerG: nil,
+            kcal: entry.kcal, p: entry.p, c: entry.c, f: entry.f,
+            count: 1, lastUsed: entry.date
+        )
+    }
+
+    private func saveToPantry(_ entry: MealEntry) {
+        guard let meal = storedMeal(for: entry) else { return }
+        let draft = MealDraft(from: meal)
+        Gatekeeper.shared.gated(.savedMeals) {
+            do {
+                try MealRepository(modelContext: modelContext).saveToPantry(
+                    draft, countSlot: !gatekeeper.premium
+                )
+                UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+                echo("pressed into your pantry 🌿")
+            } catch { }
+        }
+    }
+
+    private func echo(_ line: String) {
+        withAnimation(.rafeSpring) { homeEcho = line }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+            withAnimation(.rafeFade) { homeEcho = nil }
         }
     }
 
@@ -384,22 +696,7 @@ struct HomeDashboardView: View {
                 stageRemainingPill
             }
 
-            VStack(spacing: 10) {
-                ForEach(todaysMealRows) { row in
-                    MealRow(
-                        row: row,
-                        onOpen: {
-                            if let meal = row.meals.first {
-                                editingMeal = meal
-                            } else {
-                                onAddMeal()
-                            }
-                        },
-                        onEdit: { editingMeal = $0 },
-                        onDelete: { mealPendingDeletion = $0 }
-                    )
-                }
-            }
+            mealPlots(for: todaysMeals)
         }
     }
 
@@ -504,16 +801,18 @@ struct HomeDashboardView: View {
     /// frames the target as a weight-loss prescription. The card itself
     /// moved out of the Home layout — the copy stays available here so it
     /// can be placed in Insights later without being rewritten.
-    private func stageContext(for profile: WomanProfile) -> (title: String, message: String) {
-        switch profile.activeLifeStage {
+    private var stageContext: (title: String, message: String) {
+        let snapshot = liveProfileSnapshot
+        switch lifeStage {
         case .normal:
+            let activity = snapshot?.activityLevel.title.lowercased() ?? "usual"
+            let goal = snapshot?.nutritionGoal.title.lowercased() ?? "balance"
             return (
-                "Everyday balance",
-                "Your target reflects your body data, \(profile.activityLevel.title.lowercased()) days and your goal to \(profile.nutritionGoal.title.lowercased())."
+                YouLogic.stageTitle(data.stage, week: data.week),
+                "Your target reflects your body data, \(activity) days and your goal to \(goal)."
             )
         case .cycle:
-            if let start = profile.lastPeriodStartDate, let length = profile.cycleLengthDays, length > 0 {
-                let day = cycleDay(from: start, length: length)
+            if let day = currentCycleDay {
                 return (
                     "Cycle day \(day) · \(cyclePhase(day: day)) phase",
                     "Appetite and energy often shift across your cycle. Your target stays steady; patterns will surface in Insights."
@@ -524,17 +823,17 @@ struct HomeDashboardView: View {
                 "Add your last period start in Profile to see day-by-day cycle context."
             )
         case .pregnant:
-            let week = profile.pregnancyWeek ?? 1
+            let week = currentPregnancyWeek ?? 1
             let trimester = week < 14 ? "first" : week < 28 ? "second" : "third"
             return (
-                "Pregnancy · week \(week)",
+                YouLogic.stageTitle(data.stage, week: Double(week)),
                 "Your \(trimester)-trimester target includes a conservative pregnancy addition — never a weight-loss goal."
             )
         case .breastfeeding:
-            let mode = profile.breastfeedingMode ?? .combination
-            let baby = profile.babyAgeMonths.map { ", baby \($0) months" } ?? ""
+            let mode = snapshot?.breastfeedingMode ?? .combination
+            let baby = snapshot?.babyAgeMonths.map { ", baby \($0) months" } ?? ""
             return (
-                "Breastfeeding\(baby)",
+                YouLogic.stageTitle(data.stage, week: data.week) + baby,
                 "\(mode.title) adds gentle, conservative nourishment on top of your base target."
             )
         }
@@ -559,12 +858,21 @@ struct HomeDashboardView: View {
         allWaterLogs.filter { Calendar.current.isDate($0.loggedAt, inSameDayAs: .now) }
     }
 
+    private var widgetWaterGlasses: Int {
+        _ = widgetWaterRevision
+        return RafeWidgetKit.water()
+    }
+
+    private var waterGoalGlasses: Int {
+        max(1, Int((HydrationGoal.milliliters(for: lifeStage) / 250).rounded()))
+    }
+
     private var waterTotalMilliliters: Double {
-        todaysWaterLogs.reduce(0) { $0 + $1.amountMilliliters }
+        Double(widgetWaterGlasses) * 250
     }
 
     private var waterGoalMilliliters: Double {
-        HydrationGoal.milliliters(for: profile?.activeLifeStage ?? .normal)
+        Double(waterGoalGlasses) * 250
     }
 
     private var hydrationCard: some View {
@@ -585,7 +893,7 @@ struct HomeDashboardView: View {
 
                 Spacer()
 
-                Text("\(liters(waterTotalMilliliters)) of \(liters(waterGoalMilliliters)) L")
+                Text("\(widgetWaterGlasses) of \(waterGoalGlasses) glasses")
                     .font(.rafeFootnote.weight(.semibold))
                     .foregroundStyle(Theme.textSecondary)
                     .monospacedDigit()
@@ -607,9 +915,9 @@ struct HomeDashboardView: View {
             .frame(height: 8)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Water intake"))
-            .accessibilityValue(Text("\(Int(waterTotalMilliliters.rounded())) of \(Int(waterGoalMilliliters.rounded())) milliliters"))
+            .accessibilityValue(Text("\(widgetWaterGlasses) of \(waterGoalGlasses) glasses"))
 
-            Text(HydrationGoal.note(for: profile?.activeLifeStage ?? .normal))
+            Text(HydrationGoal.note(for: lifeStage))
                 .font(.rafeFootnote)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -620,7 +928,7 @@ struct HomeDashboardView: View {
 
                 Spacer()
 
-                if !todaysWaterLogs.isEmpty {
+                if widgetWaterGlasses > 0 {
                     Button {
                         undoLastWater()
                     } label: {
@@ -661,10 +969,6 @@ struct HomeDashboardView: View {
         .accessibilityLabel(Text("Add \(Int(amount)) milliliters of water"))
     }
 
-    private func liters(_ milliliters: Double) -> String {
-        (milliliters / 1000).formatted(.number.precision(.fractionLength(1)))
-    }
-
     // MARK: - Actions
 
     private func delete(_ meal: Meal) {
@@ -672,11 +976,72 @@ struct HomeDashboardView: View {
     }
 
     private func addWater(_ milliliters: Double) {
+        seedSharedWaterIfNeeded()
+        let glasses = max(1, Int((milliliters / 250).rounded()))
+        for _ in 0..<glasses { RafeWidgetKit.addWater(goal: waterGoalGlasses) }
         try? WaterRepository(modelContext: modelContext).add(milliliters)
+        refreshWidgetSnapshot()
     }
 
     private func undoLastWater() {
-        try? WaterRepository(modelContext: modelContext).deleteLatest()
+        seedSharedWaterIfNeeded()
+        let latest = todaysWaterLogs.first
+        let glasses = latest.map { max(1, Int(($0.amountMilliliters / 250).rounded())) } ?? 1
+        RafeWidgetKit.removeWater(glasses: glasses)
+        if latest != nil { try? WaterRepository(modelContext: modelContext).deleteLatest() }
+        refreshWidgetSnapshot()
+    }
+
+    private var widgetWeekFlowers: [Bool] {
+        let calendar = Calendar(identifier: .iso8601)
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: .now) else {
+            return Array(repeating: false, count: 7)
+        }
+        let start = calendar.startOfDay(for: interval.start)
+        let logged = Set(allMeals.filter { !$0.isPantryTemplate }
+            .map { calendar.startOfDay(for: $0.createdAt) })
+        return (0..<7).compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
+            return logged.contains(calendar.startOfDay(for: date))
+        }
+    }
+
+    private var widgetPhaseName: String? {
+        guard lifeStage == .cycle, let currentCycleDay else { return nil }
+        return cyclePhase(day: currentCycleDay)
+    }
+
+    private var widgetTopRoot: MealMemory? {
+        RootIndex.shared.roots.max { $0.count < $1.count }
+    }
+
+    private func seedSharedWaterIfNeeded() {
+        guard RafeWidgetKit.defaults.object(forKey: RafeWidgetKit.waterKey) == nil else { return }
+        let milliliters = todaysWaterLogs.reduce(0) { $0 + $1.amountMilliliters }
+        RafeWidgetKit.defaults.set(max(0, Int((milliliters / 250).rounded())),
+                                   forKey: RafeWidgetKit.waterKey)
+    }
+
+    private func refreshWidgetSnapshot() {
+        seedSharedWaterIfNeeded()
+        widgetWaterRevision &+= 1
+        let sources = allMeals.filter { !$0.isPantryTemplate }.map { meal in
+            let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
+            return RootSource(name: meal.title, portionLabel: grams.map { "\(Int($0)) g" } ?? "",
+                              grams: grams, kcal: meal.calories, p: meal.proteinGrams,
+                              c: meal.carbohydrateGrams, f: meal.fatGrams, date: meal.createdAt)
+        }
+        RootIndex.shared.rebuild(from: sources)
+        RafeWidgetSync.publish(
+            meals: todaysMeals,
+            target: todaysTarget,
+            premium: gatekeeper.premium,
+            waterGoal: waterGoalGlasses,
+            weekFlowers: widgetWeekFlowers,
+            cycleDay: widgetPhaseName == nil ? nil : currentCycleDay,
+            phase: widgetPhaseName,
+            topRoot: widgetTopRoot
+        )
     }
 
     // MARK: - Target computation
@@ -688,7 +1053,7 @@ struct HomeDashboardView: View {
     /// recalculates today's record; past days keep what produced them.
     private func refreshTarget(for profile: WomanProfile?) {
         guard let profile else { return }
-        var snapshot = profile.makeSnapshot()
+        var snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
         if lifeStage == .pregnant, let week = currentPregnancyWeek {
             snapshot.pregnancyWeek = week
         }
@@ -702,45 +1067,38 @@ struct HomeDashboardView: View {
         } catch {
             // The estimate still displays even if persistence failed.
         }
-        todaysTarget = calculated
     }
 
-    /// Past days read the stored target for that day; if none was ever
-    /// recorded, today's estimate is shown as the graceful fallback.
-    private func loadTargetForSelectedDay() {
-        guard !isToday else {
-            pastTarget = nil
-            return
-        }
-        pastTarget = (try? DailyTargetRepository(modelContext: modelContext)
-            .target(on: selectedDate)) ?? nil
-    }
 }
 
 // MARK: - Header
 
 /// Greeting on the leading edge, profile picture on the trailing edge.
 struct HomeHeader: View {
-    let name: String?
+    let name: String
     let action: () -> Void
 
     private var initial: String? {
-        name.flatMap { $0.first.map(String.init)?.uppercased() }
+        name.first.map { String($0).uppercased() }
+    }
+
+    private var greeting: AttributedString {
+        var hello = AttributedString("Hello ")
+        hello.font = .system(size: 15, weight: .medium)
+        hello.foregroundColor = Color.rafeSub
+
+        var displayName = AttributedString(name)
+        displayName.font = .system(size: 16, weight: .bold, design: .serif)
+        displayName.foregroundColor = Color.rafeStroke
+        return hello + displayName
     }
 
     var body: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Hello")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                if let name {
-                    Text(name)
-                        .font(.homeSerif(.largeTitle, .bold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                }
+                Text(greeting)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
 
             Spacer()
@@ -1184,115 +1542,6 @@ struct MacroColumn: View {
     }
 }
 
-// MARK: - Meal row
-
-/// One card per meal type. The slot matching the current time of day
-/// (Today only) is bold with an accent border; empty slots stay
-/// translucent with a quiet invite to log.
-struct MealRow: View {
-    let row: HomeMealRowModel
-    let onOpen: () -> Void
-    let onEdit: (Meal) -> Void
-    let onDelete: (Meal) -> Void
-
-    var body: some View {
-        Button(action: onOpen) {
-            HStack(spacing: 12) {
-                Image(systemName: row.iconName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(row.isCurrentMeal ? Theme.onPetal : Theme.textSecondary)
-                    .frame(width: 44, height: 44)
-                    .background(row.isCurrentMeal ? Theme.petal : Theme.surfaceInset, in: Circle())
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(row.title)
-                            .font(.homeSerif(.title3, row.isCurrentMeal ? .bold : .medium))
-                            .foregroundStyle(Theme.textPrimary)
-                        if row.isCurrentMeal && row.isEmpty {
-                            Image(systemName: "sparkles")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Theme.accent)
-                        }
-                    }
-                    Text(row.summary)
-                        .font(.footnote)
-                        .foregroundStyle(row.isEmpty && row.isCurrentMeal ? Theme.accent : Theme.textSecondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(row.kcal.formatted())
-                        .font(.homeSerif(.title3, .semibold))
-                        .foregroundStyle(row.isEmpty ? Theme.textSecondary : Theme.textPrimary)
-                        .monospacedDigit()
-                    Text("kcal")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.textSecondary)
-                }
-
-                if !row.meals.isEmpty {
-                    mealMenu
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .background(
-                row.isEmpty && !row.isCurrentMeal
-                    ? Theme.surface.opacity(0.65)
-                    : Theme.surface,
-                in: RoundedRectangle(cornerRadius: Theme.mealRowCornerRadius)
-            )
-            .overlay {
-                if row.isCurrentMeal {
-                    RoundedRectangle(cornerRadius: Theme.mealRowCornerRadius)
-                        .stroke(Theme.accent, lineWidth: 1.5)
-                }
-            }
-            .shadow(color: Theme.shadow, radius: 10, y: 4)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(accessibilityLabel))
-        .accessibilityHint(Text(row.isEmpty ? "Adds a meal" : "Opens this meal for editing"))
-    }
-
-    /// Per-meal edit and delete, kept reachable when a slot holds
-    /// several meals.
-    private var mealMenu: some View {
-        Menu {
-            ForEach(row.meals) { meal in
-                Button {
-                    onEdit(meal)
-                } label: {
-                    Label("Edit \(meal.title)", systemImage: "pencil")
-                }
-                Button(role: .destructive) {
-                    onDelete(meal)
-                } label: {
-                    Label("Delete \(meal.title)", systemImage: "trash")
-                }
-            }
-        } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.body)
-                .foregroundStyle(Theme.textSecondary)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(Text("Meal options"))
-    }
-
-    private var accessibilityLabel: String {
-        if row.isEmpty {
-            return "\(row.title), nothing logged yet"
-        }
-        return "\(row.title), \(row.summary), \(row.kcal.formatted()) calories"
-    }
-}
-
 // MARK: - Explanation sheet
 
 /// Shows the transparent calculation explanation stored with the target.
@@ -1426,61 +1675,6 @@ private struct TargetExplanationSheet: View {
         target: nil,
         onInfo: {}
     )
-    .padding(Theme.screenPadding)
-    .background(Theme.background)
-}
-
-#Preview("Meal rows") {
-    VStack(spacing: 10) {
-        MealRow(
-            row: HomeMealRowModel(
-                id: "breakfast",
-                type: .breakfast,
-                title: "Breakfast",
-                iconName: "sunrise",
-                kcal: 672,
-                isEmpty: false,
-                isCurrentMeal: false,
-                summary: "Eggs, labneh, za'atar pita and a very long tea description to ellipsize",
-                meals: []
-            ),
-            onOpen: {},
-            onEdit: { _ in },
-            onDelete: { _ in }
-        )
-        MealRow(
-            row: HomeMealRowModel(
-                id: "lunch",
-                type: .lunch,
-                title: "Lunch",
-                iconName: "sun.max",
-                kcal: 0,
-                isEmpty: true,
-                isCurrentMeal: true,
-                summary: "Describe your lunch with the + button",
-                meals: []
-            ),
-            onOpen: {},
-            onEdit: { _ in },
-            onDelete: { _ in }
-        )
-        MealRow(
-            row: HomeMealRowModel(
-                id: "dinner",
-                type: .dinner,
-                title: "Dinner",
-                iconName: "moon.stars",
-                kcal: 0,
-                isEmpty: true,
-                isCurrentMeal: false,
-                summary: "Nothing logged yet",
-                meals: []
-            ),
-            onOpen: {},
-            onEdit: { _ in },
-            onDelete: { _ in }
-        )
-    }
     .padding(Theme.screenPadding)
     .background(Theme.background)
 }

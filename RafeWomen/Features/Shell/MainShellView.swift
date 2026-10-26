@@ -25,6 +25,9 @@ struct MainShellView: View {
 
     @State private var selection: Destination = .home
     @State private var isAddMealPresented = false
+    @EnvironmentObject private var settingsData: RafeOnboardingData
+    @StateObject private var gatekeeper = Gatekeeper.shared
+    @State private var showPaywall = false
     /// The day Home is showing (0 = Today, 1 = Yesterday, 2 = 2 days
     /// ago), owned here so the floating Add button knows it too.
     @State private var homeDayOffset = 0
@@ -35,9 +38,14 @@ struct MainShellView: View {
     @State private var stageSwitchBirthDate: Date?
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
     private var mealsForBadge: [Meal]
+
+    private var loggedDayCount: Int {
+        Set(mealsForBadge.map { Calendar.current.startOfDay(for: $0.createdAt) }).count
+    }
 
     private var mealsTodayCount: Int {
         mealsForBadge.filter { Calendar.current.isDate($0.createdAt, inSameDayAs: .now) }.count
@@ -68,12 +76,87 @@ struct MainShellView: View {
                 .tag(Destination.insights)
                 .toolbar(.hidden, for: .tabBar)
 
-            ProfileView()
+            YouView()
+                .environmentObject(settingsData)
                 .tabItem {
                     Label("You", systemImage: "person")
                 }
                 .tag(Destination.profile)
                 .toolbar(.hidden, for: .tabBar)
+        }
+        .onAppear {
+            settingsData.restore()
+            handleWidgetRequests()
+            reconcileWidgetLogs()
+        }
+        .task { RafeCloudSyncEngine.shared.start(container: modelContext.container, settingsData: settingsData) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                reconcileWidgetLogs()
+                Task { await RafeCloudSyncEngine.shared.syncNow() }
+            }
+        }
+        .onChange(of: settingsData.showAddRequested) { _, requested in
+            guard requested else { return }
+            settingsData.showAddRequested = false
+            isAddMealPresented = true
+        }
+        .onChange(of: settingsData.focusHomeRequested) { _, requested in
+            guard requested else { return }
+            settingsData.focusHomeRequested = false
+            selection = .home
+        }
+        .onChange(of: settingsData.focusYouRequested) { _, requested in
+            guard requested else { return }
+            settingsData.focusYouRequested = false
+            selection = .profile
+        }
+        .onChange(of: gatekeeper.premium) { _, isPremium in
+            if isPremium {
+                BloomNotifications.reschedule()
+            } else {
+                BloomNotifications.cancel()
+            }
+        }
+        .gateHost(
+            gate: $gatekeeper.pendingGate,
+            stats: GateStats(
+                flowers: loggedDayCount,
+                bouquets: loggedDayCount / 7,
+                knocks: gatekeeper.knocksAll()
+            )
+        ) { showPaywall = true }
+        .overlay(alignment: .top) {
+            if let chip = gatekeeper.pendingChip {
+                GateChipView(id: chip) {
+                    gatekeeper.pendingChip = nil
+                    gatekeeper.pendingGate = chip
+                }
+                .padding(.top, 60)
+                .onAppear {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                        if gatekeeper.pendingChip == chip {
+                            gatekeeper.pendingChip = nil
+                        }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallV2View(
+                onBack: { showPaywall = false },
+                onFinish: { showPaywall = false },
+                stats: {
+                    GateStats(
+                        flowers: loggedDayCount,
+                        bouquets: loggedDayCount / 7,
+                        knocks: gatekeeper.knocksAll()
+                    )
+                }
+            )
+            .environmentObject(settingsData)
+            .presentationDetents([.large])
+            .presentationBackground(Color.rafeSurf)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             LiquidGlassBar(
@@ -125,6 +208,27 @@ struct MainShellView: View {
             return nil
         }
         return HomePresenter.date(forDayOffset: homeDayOffset)
+    }
+
+    private func handleWidgetRequests() {
+        if settingsData.focusHomeRequested {
+            settingsData.focusHomeRequested = false
+            selection = .home
+        }
+        if settingsData.focusYouRequested {
+            settingsData.focusYouRequested = false
+            selection = .profile
+        }
+        if settingsData.showAddRequested {
+            settingsData.showAddRequested = false
+            isAddMealPresented = true
+        }
+    }
+
+    private func reconcileWidgetLogs() {
+        if RafeWidgetSync.consumePending(into: modelContext) {
+            NotificationCenter.default.post(name: .rafeMealsChanged, object: nil)
+        }
     }
 
     /// Maps the shell's existing destination state onto the glass bar's

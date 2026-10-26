@@ -1,183 +1,358 @@
 import SwiftUI
+import StoreKit
+
+enum Plan: String, CaseIterable, Identifiable {
+    case weekly, monthly, yearly
+    var id: String { rawValue }
+    var storeProductId: String { "rafe." + rawValue }
+    var price: String { switch self { case .weekly: "$4.99"; case .monthly: "$9.99"; case .yearly: "$59.99" } }
+    var per: String { switch self { case .weekly: "per week"; case .monthly: "per month"; case .yearly: "per year" } }
+    var seed: String { switch self { case .weekly: "🌱"; case .monthly: "🌿"; case .yearly: "💐" } }
+    var title: String { rawValue.capitalized }
+    var tagline: String { switch self {
+        case .weekly: "flexibility first"; case .monthly: "a gentle monthly rhythm"
+        case .yearly: "≈ $5.00 / month · SAVE 50%" } }
+    var reframe: String { switch self {
+        case .weekly: "≈ a falafel a week — flexibility first, cancel anytime."
+        case .monthly: "≈ two coffees a month — a gentle, steady rhythm."
+        case .yearly: "≈ the price of one coffee a month — the whole garden, all seasons." } }
+    var blooms: Int { switch self { case .weekly: 1; case .monthly: 2; case .yearly: 3 } }
+    var butterfly: Bool { self != .weekly }
+    var ribbon: Bool { self == .yearly }
+}
 
 struct PaywallV2View: View {
     var onBack: () -> Void
     var onFinish: () -> Void
+    var stats: (() -> GateStats)? = nil
     @EnvironmentObject private var data: RafeOnboardingData
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @StateObject private var store = RafeStore()
     @State private var plan: Plan = .yearly
-    @State private var entered = false
+    @State private var peek = false
+    @State private var ctaPop = false
 
-    enum Plan: String, CaseIterable {
-        case weekly, monthly, yearly
-        var price: String { switch self { case .weekly: "$4.99"; case .monthly: "$9.99"; case .yearly: "$59.99" } }
-        var per: String { switch self { case .weekly: "per week"; case .monthly: "per month"; case .yearly: "per year" } }
-        var cta: String { self == .yearly ? "Start my 7-day free trial" : "Continue with \(rawValue)" }
-        var micro: String {
-            switch self {
-            case .weekly:  return "$4.99/week · cancel anytime in Settings"
-            case .monthly: return "$9.99/month · cancel anytime in Settings"
-            case .yearly:  return "Then $59.99/year · cancel anytime in Settings · trial reminds you 24h before"
-            }
-        }
+    init(onBack: @escaping () -> Void, onFinish: @escaping () -> Void,
+         stats: (() -> GateStats)? = nil) {
+        self.onBack = onBack
+        self.onFinish = onFinish
+        self.stats = stats
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button("Maybe later") { onFinish() }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.rafeSub)
-            RafeLogoStatic(variant: .full, size: 96)
-                .frame(maxWidth: .infinity).padding(.top, 4)
-            Text("Your whole journey,")
-                .font(.system(size: 29, weight: .bold, design: .serif))
-                .foregroundStyle(Color.rafeStroke)
-                .frame(maxWidth: .infinity)
-            Text("gently guided.")
-                .font(.system(size: 29, weight: .bold, design: .serif).italic())
-                .foregroundStyle(Color.rafeClay)
-                .frame(maxWidth: .infinity)
-            Text(persuasion)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.rafeSub)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity).padding(.top, 8)
-
-            values.padding(.top, 16)
-            plans.padding(.top, 14)
-            Spacer(minLength: 10)
-            ctaBlock
-        }
-        .onAppear { withAnimation(.rafeFade.delay(0.1)) { entered = true } }
-    }
-
-    private var persuasion: String {
-        let n = data.name.trimmingCharacters(in: .whitespaces)
-        let who = n.isEmpty ? "Your" : "\(n), your"
-        return "\(who) \(data.stage?.title.lowercased() ?? "personal") plan is ready —\nunlock everything Rafe can be."
-    }
-private var values: some View {
-        VStack(spacing: 9) {
-            valueRow("AI meal logging in words", "Describe your plate — Rafe estimates it instantly.",
-                     "sparkles", Color.rafeAccentSoft, Color.rafeStroke)
-            valueRow("Targets that listen to your season", "Cycle, pregnancy, nursing — never one-size-fits-all.",
-                     "moon", Color.rafeSelCard, Color.rafeBrand)
-            valueRow("Insights that explain, never judge", "Patterns across weeks, cycles and cravings.",
-                     "chart.line.uptrend.xyaxis", Color.rafeButter.opacity(0.35), Color.rafeClay)
-        }
-    }
-    private func valueRow(_ t: String, _ s: String, _ icon: String, _ bg: Color, _ fg: Color) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(fg).frame(width: 36, height: 36)
-                .background(Circle().fill(bg))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(t).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.rafeStroke)
-                Text(s).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.rafeSub)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 14).padding(.vertical, 11)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.rafeSurf))
-        .opacity(entered ? 1 : 0).offset(y: entered ? 0 : 12)
-    }
-
-    private var plans: some View {
-        VStack(spacing: 10) {
-            planRow(.weekly, eq: "Flexibility first")
-            planRow(.monthly, eq: "A gentle monthly rhythm")
-            planRow(.yearly, eq: "≈ $5.00 / month", badge: "BEST VALUE · 2 MONTHS FREE", save: true)
-        }
-    }
-private func planRow(_ p: Plan, eq: String, badge: String? = nil, save: Bool = false) -> some View {
-        let sel = plan == p
-        return Button {
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-            withAnimation(.rafeSpring) { plan = p }
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().strokeBorder(sel ? Color.rafeBrand : Color.rafeTrack, lineWidth: 1.8)
-                        .frame(width: 22, height: 22)
-                    if sel {
-                        Circle().fill(Color.rafeBrand).frame(width: 22, height: 22)
-                        CheckSmall().stroke(Color.rafeOnBrand,
-                            style: .init(lineWidth: 2.4, lineCap: .round))
-                            .frame(width: 14, height: 14)
-                            .transition(.scale)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(p.rawValue.capitalized).font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Color.rafeStroke)
-                    HStack(spacing: 5) {
-                        Text(eq).font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(Color.rafeSub)
-                        if save {
-                            Text("SAVE 50%").font(.system(size: 10, weight: .bold))
+        ZStack(alignment: .top) {
+            Color.rafeLinen.ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    HStack {
+                        Button(action: onBack) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(Color.rafeStroke)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(Capsule().fill(Color.rafeAccentSoft))
+                                .frame(width: 36, height: 36)
+                                .background(Circle().fill(Color.rafeSurf))
                         }
+                        .accessibilityLabel("Close")
+                        Spacer()
                     }
+                    .padding(.top, 8)
+
+                    Text("\(YouLogic.displayName(data)), your garden\nis ready to open.")
+                        .font(.system(size: 25, weight: .bold, design: .serif))
+                        .foregroundStyle(Color.rafeStroke)
+                        .multilineTextAlignment(.center)
+                    Text(mirrorLine)
+                        .font(.system(size: 12.5, weight: .medium, design: .serif).italic())
+                        .foregroundStyle(Color.rafeSub)
+                        .padding(.top, 6)
+
+                    if let stats {
+                        let current = stats()
+                        Text("\(current.flowers) flowers · \(current.bouquets) bouquets · \(Gatekeeper.shared.seedDay) days seeding")
+                            .font(.system(size: 10, weight: .semibold))
+                            .tracking(1.2)
+                            .foregroundStyle(Color.rafeSub.opacity(0.75))
+                            .padding(.top, 4)
+                    }
+
+                    GardenPreview(peek: peek, plan: plan, reduce: reduce,
+                                  hold: holdHandlers)
+                        .frame(width: 230, height: 230)
+                        .padding(.top, 14)
+
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.on.square.squared")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.rafeAccent)
+                        Text("Your whole garden, on your home screen.")
+                            .font(.system(size: 12.5, weight: .medium, design: .serif).italic())
+                            .foregroundStyle(Color.rafeSub)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.rafeOat))
+                    .padding(.top, 8)
+
+                    VStack(spacing: 9) {
+                        ForEach(Plan.allCases) { option in packet(option) }
+                    }
+                    .padding(.top, 18)
+
+                    Text(plan.reframe)
+                        .font(.system(size: 13, weight: .semibold, design: .serif).italic())
+                        .foregroundStyle(Color.rafeClay)
+                        .padding(.top, 12)
+                        .id(plan)
+                        .transition(.opacity)
+
+                    Button {
+                        Task {
+                            await store.purchase(plan.storeProductId)
+                            if store.isSubscribed { onFinish() }
+                        }
+                    } label: {
+                        Text("Unlock my whole garden — \(plan.price)")
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(Color.rafeOnBrand)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 17)
+                            .background(Capsule().fill(Color.rafeBrand))
+                    }
+                    .padding(.top, 10)
+                    .scaleEffect(ctaPop ? 1.03 : 1)
+                    .animation(reduce ? nil : .spring(response: 0.35, dampingFraction: 0.7), value: ctaPop)
+
+                    if let error = store.lastError {
+                        Text(error)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.rafeBerry)
+                            .padding(.top, 8)
+                            .id(error)
+                    }
+
+                    Text("You already seeded 14 days free — this is the whole garden, yours to keep.\nBilled once via Apple · cancel anytime in Settings · if it doesn’t feel gentler in a week, Apple’s refund is two taps — no forms, no guilt.")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 9)
+
+                    HStack(spacing: 7) {
+                        Button("Restore") {
+                            Task {
+                                await store.restore()
+                                if store.isSubscribed { onFinish() }
+                            }
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.rafeSub)
+                        Text("·").opacity(0.5)
+                        Button("Terms") { }
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.rafeSub)
+                        Text("·").opacity(0.5)
+                        Button("Privacy") { }
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.rafeSub)
+                    }
+                    .padding(.top, 10)
+                    .padding(.bottom, 24)
+                }
+                .padding(.horizontal, 22)
+            }
+        }
+        .animation(reduce ? nil : .rafeFade, value: plan)
+    }
+
+    private var mirrorLine: String {
+        let count = Gatekeeper.shared.knocksAll()
+        return count > 0
+            ? "You knocked on the gate \(count) times — it opens whenever you’re ready."
+            : "Your seed days are yours forever — this is everything beyond them."
+    }
+
+    private var holdHandlers: (begin: () -> Void, end: () -> Void) {
+        (
+            {
+                guard !reduce else { return }
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                withAnimation(.rafeSpring) { peek = true }
+            },
+            {
+                guard !reduce else { return }
+                withAnimation(.rafeFade) { peek = false }
+            }
+        )
+    }
+
+    private func packet(_ option: Plan) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+            withAnimation(reduce ? nil : .rafeSpring) {
+                plan = option
+                ctaPop = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                withAnimation(reduce ? nil : .rafeSpring) { ctaPop = false }
+            }
+        } label: {
+            HStack(spacing: 11) {
+                Text(option.seed)
+                    .font(.system(size: 15))
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Color.rafeAccentSoft))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(option.title)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Color.rafeStroke)
+                    Text(option.tagline)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(p.price).font(.system(size: 19, weight: .bold, design: .serif))
+                    Text(option.price)
+                        .font(.system(size: 16, weight: .bold, design: .serif))
                         .foregroundStyle(Color.rafeStroke)
-                    Text(p.per).font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(Color.rafeSub.opacity(0.7))
+                    Text(option.per)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
                 }
             }
-            .padding(16)
+            .padding(14)
             .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(sel ? Color.rafeSurf : Color.rafeOat))
+                .fill(plan == option ? Color.rafeSurf : Color.rafeOat))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(sel ? Color.rafeBrand : .clear, lineWidth: 1.6))
+                .strokeBorder(plan == option ? Color.rafeBrand : .clear, lineWidth: 1.6))
             .overlay(alignment: .topTrailing) {
-                if let badge {
-                    Text(badge).font(.system(size: 9.5, weight: .bold)).tracking(1)
-                        .foregroundStyle(Color(hex: 0x1F3A34))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
+                if option == .yearly {
+                    Text("BEST VALUE · 2 MONTHS FREE")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(Color.rafeStroke)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
                         .background(Capsule().fill(Color.rafeAccent))
-                        .offset(x: -14, y: -9)
+                        .offset(x: -10, y: -9)
                 }
             }
+            .overlay(alignment: .bottom) {
+                if option == .yearly {
+                    Capsule()
+                        .fill(Color.rafeAccent)
+                        .frame(width: 120, height: 3)
+                        .scaleEffect(x: plan == .yearly ? 1 : 0.2, y: 1)
+                        .opacity(plan == .yearly ? 1 : 0)
+                        .offset(y: 5)
+                }
+            }
+            .offset(y: plan == option ? -2 : 0)
+            .animation(reduce ? nil : .rafeSpring, value: plan == option)
         }
         .buttonStyle(.plain)
-        .opacity(entered ? 1 : 0).offset(y: entered ? 0 : 14)
-    }
-private var ctaBlock: some View {
-        VStack(spacing: 9) {
-            Button { onFinish() } label: {          // TODO: StoreKit purchase flow
-                Text(plan.cta).font(.system(size: 16.5, weight: .semibold))
-                    .foregroundStyle(Color.rafeOnBrand)
-                    .frame(maxWidth: .infinity).padding(.vertical, 18)
-                    .background(Capsule().fill(Color.rafeBrand))
-            }
-            Text(plan.micro).font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.rafeSub.opacity(0.8))
-                .multilineTextAlignment(.center)
-                .id(plan)
-                .transition(.opacity)
-            HStack(spacing: 14) {
-                Button("Restore") { /* TODO: StoreKit restore */ }
-                Text("·"); Button("Terms") { }
-                Text("·"); Button("Privacy") { }
-            }
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(Color.rafeSub.opacity(0.7))
-            .padding(.bottom, 20)
-        }
-        .animation(.rafeFade, value: plan)
     }
 }
-private struct CheckSmall: Shape {
-    func path(in r: CGRect) -> Path {
-        let s = r.width / 24
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX + 6*s, y: r.minY + 12.5*s))
-        p.addLine(to: CGPoint(x: r.minX + 10*s, y: r.minY + 16.5*s))
-        p.addLine(to: CGPoint(x: r.minX + 18*s, y: r.minY + 8*s))
-        return p
+
+struct GardenPreview: View {
+    var peek: Bool
+    var plan: Plan
+    var reduce: Bool
+    var hold: (begin: () -> Void, end: () -> Void)
+    @State private var fly = false
+    private let colors = [Color.rafeBrand, Color.rafeAccent, Color.rafeButter]
+    private var bloomCount: Int { peek ? 3 : plan.blooms }
+    private var showButterfly: Bool { peek ? true : plan.butterfly }
+    private var showRibbon: Bool { peek ? true : plan.ribbon }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.rafeTrack, style: .init(lineWidth: 2, dash: [4, 7]))
+                .frame(width: 172, height: 172)
+            RibbonShape().trim(from: 0, to: showRibbon ? 1 : 0)
+                .stroke(Color.rafeAccent, style: .init(lineWidth: 5, lineCap: .round))
+                .frame(width: 120, height: 26)
+                .offset(y: 74)
+                .animation(reduce ? nil : .easeInOut(duration: 0.6).delay(0.2), value: showRibbon)
+            ForEach(0..<8, id: \.self) { index in
+                let angle = Double(index) / 8 * 2 * .pi - .pi / 2
+                flower(index, locked: index >= 5, bloom: index - 5 < bloomCount)
+                    .offset(x: cos(angle) * 86, y: sin(angle) * 86)
+            }
+            butterfly
+                .opacity(showButterfly ? 1 : 0)
+                .offset(x: fly ? 46 : -10, y: fly ? -18 : 0)
+                .rotationEffect(.degrees(fly ? 8 : -6))
+                .animation(reduce ? nil : .easeInOut(duration: 1.3).repeatForever(autoreverses: true), value: fly)
+            Text(reduce ? "tap to peek the unlocked garden" : "hold to peek the unlocked garden")
+                .font(.system(size: 9.5, weight: .semibold))
+                .tracking(1)
+                .foregroundStyle(Color.rafeSub.opacity(0.7))
+                .offset(y: 104)
+        }
+        .contentShape(Circle())
+        .onLongPressGesture(minimumDuration: 0.15, maximumDistance: 80,
+                            perform: {}, onPressingChanged: { pressing in
+            pressing ? hold.begin() : hold.end()
+        })
+        .onTapGesture {
+            guard reduce else { return }
+            hold.begin()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { hold.end() }
+        }
+        .onAppear {
+            if !reduce {
+                withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true)) {
+                    fly = true
+                }
+            }
+        }
+    }
+
+    private func flower(_ index: Int, locked: Bool, bloom: Bool) -> some View {
+        ZStack {
+            ForEach(0..<5, id: \.self) { petal in
+                Ellipse()
+                    .fill(colors[index % colors.count])
+                    .frame(width: 9, height: 15)
+                    .offset(y: -8)
+                    .rotationEffect(.degrees(Double(petal) * 72))
+                    .opacity(locked ? (bloom ? 1 : 0) : 1)
+                    .animation(reduce ? nil : .easeOut(duration: 0.5)
+                        .delay(Double(max(index - 5, 0)) * 0.12), value: bloom)
+                if locked {
+                    Ellipse()
+                        .stroke(Color.rafeSub.opacity(0.5), style: .init(lineWidth: 1, dash: [2, 3]))
+                        .frame(width: 9, height: 15)
+                        .offset(y: -8)
+                        .rotationEffect(.degrees(Double(petal) * 72))
+                        .opacity(bloom ? 0 : 1)
+                }
+            }
+            Circle()
+                .fill(locked && !bloom ? Color.rafeTrack : Color.rafeSurf)
+                .frame(width: 7, height: 7)
+                .overlay(Circle().stroke(locked && !bloom ? Color.rafeSub.opacity(0.5) : colors[index % colors.count], lineWidth: 1.4))
+        }
+    }
+
+    private var butterfly: some View {
+        ZStack {
+            Ellipse().fill(Color.rafeAccent).frame(width: 12, height: 16).offset(x: -6)
+            Ellipse().fill(Color.rafeButter).frame(width: 12, height: 16).offset(x: 6)
+            Capsule().fill(Color.rafeStroke).frame(width: 2.5, height: 12)
+        }
+        .offset(x: -40, y: -55)
+    }
+}
+
+struct RibbonShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: .init(x: rect.minX, y: rect.minY + rect.height * 0.3))
+        path.addCurve(to: .init(x: rect.maxX, y: rect.minY + rect.height * 0.3),
+                      control1: .init(x: rect.width * 0.3, y: rect.maxY),
+                      control2: .init(x: rect.width * 0.7, y: rect.maxY))
+        return path
     }
 }

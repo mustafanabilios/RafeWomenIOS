@@ -32,14 +32,20 @@ struct AddMealSheet: View {
     var entryDate: Date?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var path: [Route] = []
     @State private var deniedPermission: DeniedPermission?
+    @State private var tasteHint = false
 
-    @State private var mealText = ""
+    @State private var query = ""
+    @State private var debounced = ""
+    @State private var showRoots = false
+    @State private var offline: MealMemory? = nil
     @State private var selectedMealType: MealType = MealDraft.guessedMealType()
     @State private var isRecentsOpen = false
     @State private var isAnalyzing = false
@@ -57,6 +63,7 @@ struct AddMealSheet: View {
     /// The existing meal history, read-only: it feeds quick suggestions
     /// and the recents list. Nothing here writes back.
     @Query private var allMeals: [Meal]
+    @ObservedObject private var rootIndex = RootIndex.shared
 
     private let analysisService: AIService = AIServiceFactory.makeDefault()
 
@@ -82,8 +89,18 @@ struct AddMealSheet: View {
         AddMealPresentationModel.recents(for: selectedMealType, history: historyEntries)
     }
 
+    private var pantryMatches: [(id: UUID, name: String, sub: String)] {
+        let key = RootNorm.key(debounced)
+        guard key.count >= 2 else { return [] }
+        return allMeals
+            .filter { $0.isPantryTemplate && RootNorm.key($0.title).contains(key) }
+            .sorted { ($0.pantrySavedAt ?? $0.createdAt) > ($1.pantrySavedAt ?? $1.createdAt) }
+            .prefix(2)
+            .map { (id: $0.id, name: $0.title, sub: "\(Int($0.calories.rounded())) kcal") }
+    }
+
     private var canAnalyze: Bool {
-        !mealText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Honest busy-hour status while waiting: derived only from the
@@ -100,6 +117,23 @@ struct AddMealSheet: View {
         var stamped = draft
         stamped.entryDate = entryDate
         path.append(.review(stamped))
+    }
+
+    private func rebuildRootIndex() {
+        let sources = allMeals.filter { !$0.isPantryTemplate }.map { meal in
+            let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
+            return RootSource(
+                name: meal.title,
+                portionLabel: grams.map { "\(Int($0)) g" } ?? "",
+                grams: grams,
+                kcal: meal.calories,
+                p: meal.proteinGrams,
+                c: meal.carbohydrateGrams,
+                f: meal.fatGrams,
+                date: meal.createdAt
+            )
+        }
+        rootIndex.rebuild(from: sources)
     }
 
     // MARK: - Body
@@ -141,7 +175,7 @@ struct AddMealSheet: View {
                                 // natural-language flow, prefilled with
                                 // the brand + name from the barcode.
                                 path.removeLast()
-                                mealText = prefill
+                                query = prefill
                             },
                             onManualEntry: {
                                 path.append(.manualEntry)
@@ -155,6 +189,27 @@ struct AddMealSheet: View {
                 }
         }
         .background(Theme.background.ignoresSafeArea())
+        .sheet(item: $offline) { memory in
+            OfflineBreakdown(memory: memory, mealType: selectedMealType.title, onAdd: { payload in
+                let meal = Meal(
+                    createdAt: entryDate ?? .now,
+                    mealType: selectedMealType,
+                    title: memory.name,
+                    calories: payload.kcal,
+                    proteinGrams: payload.p,
+                    carbohydrateGrams: payload.c,
+                    fatGrams: payload.f,
+                    source: .saved,
+                    notes: payload.grams.map { "\(Int($0)) g" }
+                )
+                try? MealReviewView.log(meal, in: modelContext)
+            }, onDismiss: { offline = nil })
+            .presentationDetents([.medium])
+            .presentationBackground(Color.rafeSurf)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
+            DispatchQueue.main.async { rebuildRootIndex() }
+        }
         .alert(alertTitle, isPresented: Binding(
             get: { deniedPermission != nil },
             set: { isPresented in if !isPresented { deniedPermission = nil } }
@@ -184,13 +239,35 @@ struct AddMealSheet: View {
                 MealTypeMenu(selection: $selectedMealType)
 
                 MealInputCard(
-                    text: $mealText,
+                    text: $query,
                     mealType: selectedMealType,
                     focus: $isInputFocused,
                     isRecentsOpen: $isRecentsOpen,
-                    onCamera: { openCamera() },
-                    onBarcode: { openBarcode() },
-                    onSavedMeals: { path.append(.savedMeals) }
+                    tasteHint: tasteHint,
+                    onCamera: {
+                        Gatekeeper.shared.gated(.camera) { openCamera() }
+                    },
+                    onBarcode: {
+                        Gatekeeper.shared.gated(.barcode) { openBarcode() }
+                    },
+                    onSavedMeals: { path.append(.savedMeals) },
+                    rootPanel: showRoots ? RootResultsPanel(
+                        roots: rootIndex.search(debounced),
+                        pantry: pantryMatches,
+                        onRoot: { memory in
+                            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+                            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .rafeFade) {
+                                showRoots = false
+                            }
+                            offline = memory
+                        },
+                        onPantry: { id in
+                            guard let meal = allMeals.first(where: { $0.id == id && $0.isPantryTemplate }) else { return }
+                            showRoots = false
+                            pushReview(MealDraft(from: meal))
+                        },
+                        onForget: { rootIndex.forget($0) }
+                    ) : nil
                 )
 
                 if let errorText {
@@ -226,25 +303,27 @@ struct AddMealSheet: View {
                     .accessibilityElement(children: .combine)
                 }
 
-                if isRecentsOpen {
-                    RecentsList(entries: recents) { entry in
-                        mealText = entry.title
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            isRecentsOpen = false
+                if !showRoots {
+                    if isRecentsOpen {
+                        RecentsList(entries: recents) { entry in
+                            query = entry.title
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                isRecentsOpen = false
+                            }
                         }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    } else {
+                        SuggestionChips(
+                            mealType: selectedMealType,
+                            suggestions: suggestions,
+                            text: query,
+                            onToggle: { chip in
+                                query = AddMealPresentationModel.text(byToggling: chip, in: query)
+                                chipPulse += 1
+                            }
+                        )
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                     }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                } else {
-                    SuggestionChips(
-                        mealType: selectedMealType,
-                        suggestions: suggestions,
-                        text: mealText,
-                        onToggle: { chip in
-                            mealText = AddMealPresentationModel.text(byToggling: chip, in: mealText)
-                            chipPulse += 1
-                        }
-                    )
-                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
                 // Breathing room so content never sticks to the actions.
@@ -275,8 +354,30 @@ struct AddMealSheet: View {
             )
         }
         .onAppear {
-            if let initialMealType {
+            rebuildRootIndex()
+            if let presetType = data.addPresetType {
+                selectedMealType = presetType
+                data.addPresetType = nil
+            } else if let initialMealType {
                 selectedMealType = initialMealType
+            }
+            if !UserDefaults.standard.bool(forKey: "rafe.taste.hintShown"),
+               case .tasteLeft = Gatekeeper.shared.state(.camera) {
+                tasteHint = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                    withAnimation(.rafeFade) { tasteHint = false }
+                    UserDefaults.standard.set(true, forKey: "rafe.taste.hintShown")
+                }
+            }
+        }
+        .onChange(of: query) { _, value in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                guard value == query else { return }
+                debounced = value
+                let shouldShow = RootNorm.key(value).count >= 2
+                withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .rafeFade) {
+                    showRoots = shouldShow
+                }
             }
         }
     }
@@ -288,7 +389,7 @@ struct AddMealSheet: View {
         isAnalyzing = true
         errorText = nil
         analysisStartedAt = Date()
-        let text = mealText
+        let text = query
         let slot = selectedMealType
         Task {
             do {
@@ -310,7 +411,18 @@ struct AddMealSheet: View {
 
     // MARK: - Permission-gated entry points
 
+    private func markTasteHintShown() {
+        UserDefaults.standard.set(true, forKey: "rafe.taste.hintShown")
+        guard tasteHint else { return }
+        if reduceMotion {
+            tasteHint = false
+        } else {
+            withAnimation(.rafeFade) { tasteHint = false }
+        }
+    }
+
     private func openCamera() {
+        markTasteHintShown()
         Task {
             if await PermissionService.requestCameraAccess() {
                 path.append(.camera)
@@ -335,6 +447,7 @@ struct AddMealSheet: View {
     /// scanning experience. Camera permission is requested at this point
     /// of use, exactly like Camera.
     private func openBarcode() {
+        markTasteHintShown()
         Task {
             if await PermissionService.requestCameraAccess() {
                 path.append(.barcodeScanner)
@@ -445,9 +558,13 @@ struct MealInputCard: View {
     let mealType: MealType
     var focus: FocusState<Bool>.Binding
     @Binding var isRecentsOpen: Bool
+    var tasteHint = false
     var onCamera: () -> Void
     var onBarcode: () -> Void
     var onSavedMeals: () -> Void
+    var rootPanel: RootResultsPanel? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var gatekeeper = Gatekeeper.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -468,6 +585,13 @@ struct MealInputCard: View {
             }
             .frame(minHeight: 124, alignment: .top)
 
+            if let rootPanel {
+                rootPanel
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+            }
+
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(AddMealPresentationModel.exampleLine(for: mealType))
                     .font(.footnote)
@@ -484,13 +608,24 @@ struct MealInputCard: View {
                 .frame(height: 1)
 
             HStack(spacing: 0) {
-                actionButton(title: "Camera", icon: "camera", action: onCamera)
+                scanActionButton(title: "Camera", icon: "camera", id: .camera, action: onCamera)
                 Rectangle().fill(Theme.track).frame(width: 1)
-                actionButton(title: "Barcode", icon: "barcode.viewfinder", action: onBarcode)
+                scanActionButton(title: "Barcode", icon: "barcode.viewfinder", id: .barcode, action: onBarcode)
                 Rectangle().fill(Theme.track).frame(width: 1)
                 actionButton(title: "Saved meal", icon: "bookmark", action: onSavedMeals)
             }
-            .frame(height: 56)
+            .frame(height: 64)
+
+            if tasteHint {
+                Text("three free tastes of camera & barcode — then the gate opens wider.")
+                    .font(.system(size: 10.5, weight: .medium, design: .serif).italic())
+                    .foregroundStyle(Color.rafeSub)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 2)
+                    .padding(.bottom, 10)
+                    .transition(.opacity)
+            }
         }
         .background(
             RoundedRectangle(cornerRadius: Theme.summaryCardCornerRadius)
@@ -521,6 +656,42 @@ struct MealInputCard: View {
         .frame(width: 44, height: 44)
         .accessibilityLabel(Text("Recent meals"))
         .accessibilityAddTraits(isRecentsOpen ? [.isSelected] : [])
+    }
+
+    private func scanActionButton(title: String, icon: String, id: GateID,
+                                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.title3)
+                TastePetals(id: id)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(Theme.accent)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .topTrailing) {
+            TasteLockBadge(id: id)
+                .allowsHitTesting(false)
+        }
+        .accessibilityLabel(Text(scanAccessibilityLabel(title: title, id: id)))
+    }
+
+    private func scanAccessibilityLabel(title: String, id: GateID) -> String {
+        switch gatekeeper.state(id) {
+        case .tasteLeft(let remaining):
+            return "\(title), \(remaining) taste scans left"
+        case .locked:
+            return "\(title), 0 taste scans left, locked"
+        default:
+            return title
+        }
     }
 
     private func actionButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -850,6 +1021,7 @@ struct BottomActions: View {
 
 #Preview("Sheet") {
     AddMealSheet()
+        .environmentObject(RafeOnboardingData())
         .modelContainer(for: Meal.self, inMemory: true)
 }
 
@@ -967,12 +1139,14 @@ struct BottomActions: View {
 
 #Preview("Dynamic Type XXL") {
     AddMealSheet()
+        .environmentObject(RafeOnboardingData())
         .environment(\.dynamicTypeSize, .accessibility3)
         .modelContainer(for: Meal.self, inMemory: true)
 }
 
 #Preview("RTL") {
     AddMealSheet()
+        .environmentObject(RafeOnboardingData())
         .environment(\.layoutDirection, .rightToLeft)
         .modelContainer(for: Meal.self, inMemory: true)
 }

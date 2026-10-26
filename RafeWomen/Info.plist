@@ -11,17 +11,28 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.mustafanabil.rafe</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>rafe</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Rafe uses the camera only when you choose to snap your plate, so the meal can be estimated for your review. The photo is analyzed just for that estimate and stays on this device.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Rafe reads a photo only when you choose one from your library, so the meal can be estimated for your review. The photo is analyzed just for that estimate and stays on this device.</string>
+	<string>Rafe uses the camera only when you choose to snap your plate. The photo is sent securely to our AI estimate service (Google Gemini) just to estimate the meal for your review, and is not used for anything else.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Rafe reads your period dates from Apple Health so you do not have to enter them twice. Nothing is read except your cycle records, and they are only used in your own cards in the app.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Rafe writes the period starts you log in the app to Apple Health so your records agree in both places. Nothing is written except the dates you logged yourself.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Rafe uses your photo library only when you choose a photo from your library. The photo is sent securely to our AI estimate service (Google Gemini) just to estimate the meal for your review, and is not used for anything else.</string>
 	<key>UIDeviceFamily</key>
 	<array>
 		<integer>1</integer>

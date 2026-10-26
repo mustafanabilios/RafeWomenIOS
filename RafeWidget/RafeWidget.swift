@@ -1,0 +1,605 @@
+import WidgetKit
+import SwiftUI
+import AppIntents
+import Foundation
+
+// MIRROR COPY — keep byte-identical to its twin (Shared/ vs RafeWidget/).
+struct RafeWidgetSnapshot: Codable {
+    var dayKey: String = ""
+    var loggedKcal: Double = 0
+    var targetKcal: Double = 0
+    var pL: Double = 0
+    var pG: Double = 0
+    var cL: Double = 0
+    var cG: Double = 0
+    var fL: Double = 0
+    var fG: Double = 0
+    var water: Int = 0
+    var waterGoal: Int = 8
+    var stems: [StemSnap] = []
+    var weekFlowers: [Bool] = Array(repeating: false, count: 7)
+    var cycleDay: Int? = nil
+    var phaseName: String? = nil
+    var topRoot: RootSnap? = nil
+    var loggedToday: Bool = false
+    var premium: Bool = false
+
+    struct StemSnap: Codable, Identifiable {
+        var id: UUID
+        var name: String
+        var time: String
+        var kcal: Double
+    }
+
+    struct RootSnap: Codable {
+        var name: String
+        var kcal: Double
+        var portionLabel: String
+        var grams: Double?
+        var p: Double
+        var c: Double
+        var f: Double
+    }
+}
+
+enum RafeWidgetKit {
+    static let group = "group.com.mustafanabil.rafe.shared"
+    static var defaults: UserDefaults { UserDefaults(suiteName: group)! }
+
+    static func dayKey() -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: Date())
+    }
+
+    static var waterKey: String { "rafe.water.\(dayKey())" }
+
+    static func load() -> RafeWidgetSnapshot {
+        guard let data = defaults.data(forKey: "rafe.widget.snapshot"),
+              let snapshot = try? JSONDecoder().decode(RafeWidgetSnapshot.self, from: data) else {
+            return .init()
+        }
+        guard snapshot.dayKey == dayKey() else {
+            var fresh = RafeWidgetSnapshot()
+            fresh.premium = snapshot.premium
+            return fresh
+        }
+        return snapshot
+    }
+
+    static func save(_ snapshot: RafeWidgetSnapshot) {
+        defaults.set(try? JSONEncoder().encode(snapshot), forKey: "rafe.widget.snapshot")
+    }
+
+    static func water() -> Int { defaults.integer(forKey: waterKey) }
+
+    @discardableResult
+    static func addWater(goal: Int = 8) -> Int {
+        let value = min(goal, water() + 1)
+        defaults.set(value, forKey: waterKey)
+        return value
+    }
+
+    @discardableResult
+    static func removeWater(glasses: Int = 1) -> Int {
+        let value = max(0, water() - max(glasses, 0))
+        defaults.set(value, forKey: waterKey)
+        return value
+    }
+
+    struct PendingLog: Codable {
+        var id: UUID
+        var name: String
+        var type: String
+        var date: Date
+        var kcal: Double
+        var p: Double
+        var c: Double
+        var f: Double
+        var grams: Double?
+    }
+
+    static func pending() -> [PendingLog] {
+        guard let data = defaults.data(forKey: "rafe.widget.pending"),
+              let logs = try? JSONDecoder().decode([PendingLog].self, from: data) else { return [] }
+        return logs
+    }
+
+    static func appendPending(_ log: PendingLog) {
+        var logs = pending()
+        logs.append(log)
+        defaults.set(try? JSONEncoder().encode(logs), forKey: "rafe.widget.pending")
+    }
+
+    static func clearPending() { defaults.removeObject(forKey: "rafe.widget.pending") }
+
+    static func mealType(byHour date: Date = .init()) -> String {
+        switch Calendar.current.component(.hour, from: date) {
+        case ..<11: "breakfast"
+        case ..<17: "lunch"
+        case ..<22: "dinner"
+        default: "snack"
+        }
+    }
+}
+
+// mirror of RafeTheme — keep in sync
+private enum WP {
+    static let linen = Color(red: 0.965, green: 0.945, blue: 0.918)
+    static let night = Color(red: 0.059, green: 0.122, blue: 0.110)
+    static let ink = Color(red: 0.122, green: 0.227, blue: 0.204)
+    static let cream = Color(red: 0.949, green: 0.933, blue: 0.902)
+    static let sub = Color(red: 0.314, green: 0.384, blue: 0.349)
+    static let brand = Color(red: 0.184, green: 0.420, blue: 0.353)
+    static let mint = Color(red: 0.561, green: 0.839, blue: 0.729)
+    static let petal = Color(red: 0.910, green: 0.639, blue: 0.682)
+    static let track = Color(red: 0.847, green: 0.804, blue: 0.741)
+    static let aqua = Color(red: 0.616, green: 0.831, blue: 0.859)
+    static let butter = Color(red: 0.949, green: 0.843, blue: 0.549)
+    static let peri = Color(red: 0.663, green: 0.718, blue: 0.910)
+}
+
+private struct RafeEntry: TimelineEntry {
+    let date: Date
+    let snap: RafeWidgetSnapshot
+}
+
+private struct Provider: TimelineProvider {
+    func placeholder(in context: Context) -> RafeEntry {
+        RafeEntry(date: .now, snap: .init())
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (RafeEntry) -> Void) {
+        completion(RafeEntry(date: .now, snap: RafeWidgetKit.load()))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<RafeEntry>) -> Void) {
+        let now = Date()
+        let midnight = Calendar.current.nextDate(
+            after: now,
+            matching: DateComponents(hour: 0, minute: 0),
+            matchingPolicy: .nextTime
+        ) ?? Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
+        let currentSnapshot = RafeWidgetKit.load()
+        var tomorrowSnapshot = RafeWidgetSnapshot()
+        tomorrowSnapshot.premium = currentSnapshot.premium
+        let entries = [
+            RafeEntry(date: now, snap: currentSnapshot),
+            RafeEntry(date: midnight, snap: tomorrowSnapshot)
+        ]
+        completion(Timeline(entries: entries, policy: .after(midnight)))
+    }
+}
+
+private struct WaterPlusIntent: AppIntent {
+    static var title: LocalizedStringResource = "Add a glass of water"
+
+    func perform() async -> some IntentResult {
+        var snapshot = RafeWidgetKit.load()
+        guard snapshot.premium else { return .result() }
+        snapshot.dayKey = RafeWidgetKit.dayKey()
+        snapshot.water = RafeWidgetKit.addWater(goal: snapshot.waterGoal)
+        RafeWidgetKit.defaults.set(true, forKey: "rafe.widget.used")
+        RafeWidgetKit.save(snapshot)
+        WidgetCenter.shared.reloadTimelines(ofKind: "RafeWidget")
+        return .result()
+    }
+}
+
+private struct RootLogIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log remembered stem"
+
+    func perform() async -> some IntentResult {
+        var snapshot = RafeWidgetKit.load()
+        guard snapshot.premium, let root = snapshot.topRoot else { return .result() }
+        RafeWidgetKit.defaults.set(true, forKey: "rafe.widget.used")
+        let now = Date()
+        let id = UUID()
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        RafeWidgetKit.appendPending(.init(
+            id: id,
+            name: root.name,
+            type: RafeWidgetKit.mealType(byHour: now),
+            date: now,
+            kcal: root.kcal,
+            p: root.p,
+            c: root.c,
+            f: root.f,
+            grams: root.grams
+        ))
+        snapshot.stems.insert(.init(id: id, name: root.name, time: formatter.string(from: now), kcal: root.kcal), at: 0)
+        snapshot.loggedKcal += root.kcal
+        snapshot.pL += root.p
+        snapshot.cL += root.c
+        snapshot.fL += root.f
+        snapshot.loggedToday = true
+        RafeWidgetKit.save(snapshot)
+        WidgetCenter.shared.reloadTimelines(ofKind: "RafeWidget")
+        return .result()
+    }
+}
+
+struct RafeWidget: Widget {
+    let kind = "RafeWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: Provider()) { entry in
+            RafeWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Rafe garden")
+        .description("Your day, grown quietly.")
+        .supportedFamilies([
+            .systemSmall, .systemMedium, .systemLarge,
+            .accessoryCircular, .accessoryRectangular, .accessoryInline
+        ])
+    }
+}
+
+@main
+struct RafeWidgetBundle: WidgetBundle {
+    var body: some Widget { RafeWidget() }
+}
+
+private struct RafeWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
+    let entry: RafeEntry
+
+    private var snapshot: RafeWidgetSnapshot { entry.snap }
+    private var dark: Bool { colorScheme == .dark }
+    private var percent: Double {
+        snapshot.targetKcal > 0 ? snapshot.loggedKcal / snapshot.targetKcal : 0
+    }
+
+    var body: some View {
+        Group {
+            if snapshot.premium {
+                familyContent
+            } else {
+                lockedFace
+            }
+        }
+        .containerBackground(for: .widget) {
+            dark ? WP.night : WP.linen
+        }
+        .widgetURL(URL(string: snapshot.premium ? "rafe://home" : "rafe://window"))
+    }
+
+    @ViewBuilder
+    private var familyContent: some View {
+        switch family {
+        case .systemSmall:
+            small
+        case .systemMedium:
+            medium
+        case .systemLarge:
+            large
+        case .accessoryCircular:
+            ring(size: 48, width: 5, accessory: true)
+        case .accessoryRectangular:
+            accessoryRectangular
+        case .accessoryInline:
+            Text("\(Int(percent * 100))% · \(Int(snapshot.loggedKcal)) kcal")
+        default:
+            Text("Rafe · \(Int(percent * 100))% logged")
+        }
+    }
+
+    @ViewBuilder
+    private var lockedFace: some View {
+        switch family {
+        case .accessoryCircular:
+            lockedRing(size: 42)
+        case .accessoryRectangular:
+            HStack(spacing: 8) {
+                lockedRing(size: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Premium room").font(.system(size: 11, weight: .semibold))
+                    Text("tap to open Rafe").font(.system(size: 9, weight: .medium))
+                }
+            }
+        case .accessoryInline:
+            Label("Premium room", systemImage: "lock.fill")
+        default:
+            VStack(spacing: 7) {
+                lockedRing(size: 42)
+                Text("a Premium room")
+                    .font(.system(size: 13, weight: .semibold, design: .serif))
+                    .foregroundStyle(dark ? WP.cream : WP.ink)
+                Text("tap to open Rafe")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func lockedRing(size: CGFloat) -> some View {
+        ZStack {
+            Circle().stroke(dark ? WP.cream.opacity(0.2) : WP.track, lineWidth: 2)
+            Circle().stroke(dark ? WP.cream.opacity(0.45) : WP.sub.opacity(0.5),
+                            style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
+            Image(systemName: "lock.fill")
+                .font(.system(size: size * 0.24, weight: .semibold))
+                .foregroundStyle(dark ? WP.cream : WP.sub)
+        }
+        .frame(width: size, height: size)
+    }
+
+    private var small: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Today").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(dark ? WP.cream : WP.sub)
+                Spacer()
+                FlowerMark(bloom: snapshot.loggedToday, dark: dark)
+            }
+            Spacer(minLength: 4)
+            HStack(spacing: 10) {
+                ring(size: 62, width: 7)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(Int(max(snapshot.targetKcal - snapshot.loggedKcal, 0)))")
+                        .font(.system(size: 20, weight: .bold, design: .serif))
+                        .foregroundStyle(dark ? WP.cream : WP.ink)
+                    Text("kcal left").font(.system(size: 8.5, weight: .semibold))
+                        .tracking(1).foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                    waterDots
+                }
+            }
+            Spacer(minLength: 6)
+            Button(intent: WaterPlusIntent()) {
+                HStack(spacing: 5) {
+                    Image(systemName: "drop.fill").font(.system(size: 9))
+                    Text("\(snapshot.water)/\(snapshot.waterGoal)")
+                        .font(.system(size: 10.5, weight: .bold))
+                }
+                .foregroundStyle(dark ? WP.night : WP.ink)
+                .frame(maxWidth: .infinity).padding(.vertical, 6)
+                .background(Capsule().fill(WP.aqua.opacity(0.4)))
+            }
+        }
+        .widgetURL(URL(string: "rafe://home"))
+    }
+
+    private var medium: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                ring(size: 70, width: 8)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(Int(snapshot.loggedKcal))")
+                        .font(.system(size: 24, weight: .bold, design: .serif))
+                        .foregroundStyle(dark ? WP.cream : WP.ink)
+                    Text("of \(Int(snapshot.targetKcal)) kcal")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                }
+                macroDots
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                if snapshot.stems.isEmpty {
+                    Text("the plot is resting —")
+                        .font(.system(size: 11.5, weight: .medium, design: .serif).italic())
+                    Text("plant something?")
+                        .font(.system(size: 11.5, weight: .medium, design: .serif).italic())
+                        .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                } else {
+                    ForEach(snapshot.stems.prefix(3)) { stem in
+                        HStack(spacing: 6) {
+                            StemMark(dark: dark)
+                            Text(stem.name).font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(dark ? WP.cream : WP.ink).lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text("\(Int(stem.kcal))").font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 6) {
+                    Button(intent: WaterPlusIntent()) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "drop.fill").font(.system(size: 9))
+                            Text("+1").font(.system(size: 10.5, weight: .bold))
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 7)
+                        .background(Capsule().fill(WP.aqua.opacity(0.4)))
+                        .foregroundStyle(dark ? WP.night : WP.ink)
+                    }
+                    Button(intent: RootLogIntent()) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "leaf.fill").font(.system(size: 9))
+                            Text(snapshot.topRoot?.name ?? "log")
+                                .font(.system(size: 10.5, weight: .bold)).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 7)
+                        .background(Capsule().fill(WP.petal.opacity(0.35)))
+                        .foregroundStyle(dark ? WP.night : WP.ink)
+                    }
+                    .disabled(snapshot.topRoot == nil)
+                }
+            }
+        }
+        .widgetURL(URL(string: "rafe://home"))
+    }
+
+    private var large: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                ring(size: 56, width: 6)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(Int(snapshot.loggedKcal)) / \(Int(snapshot.targetKcal)) kcal")
+                        .font(.system(size: 15, weight: .bold, design: .serif))
+                        .foregroundStyle(dark ? WP.cream : WP.ink)
+                    Text(voiceLine)
+                        .font(.system(size: 10.5, weight: .medium, design: .serif).italic())
+                        .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                }
+                Spacer()
+            }
+            HStack {
+                ForEach(0..<7, id: \.self) { index in
+                    VStack(spacing: 3) {
+                        FlowerMark(bloom: snapshot.weekFlowers[safe: index] ?? false, dark: dark, size: 15)
+                        Text(["M", "T", "W", "T", "F", "S", "S"][index])
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(dark ? WP.cream.opacity(0.5) : WP.sub)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            if let phase = snapshot.phaseName, let day = snapshot.cycleDay {
+                HStack(spacing: 6) {
+                    Image(systemName: "moon.fill").font(.system(size: 9))
+                    Text("day \(day) · \(phase)").font(.system(size: 10.5, weight: .semibold))
+                }
+                .foregroundStyle(dark ? WP.night : WP.ink)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(Capsule().fill(WP.petal.opacity(0.25)))
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Button(intent: WaterPlusIntent()) { waterLabel }.buttonStyle(.plain)
+                Button(intent: RootLogIntent()) { rootLabel }.buttonStyle(.plain)
+                Link(destination: URL(string: "rafe://add")!) {
+                    Text("open plot").font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(dark ? WP.cream : WP.ink)
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .background(Capsule().fill((dark ? WP.cream : WP.ink).opacity(0.08)))
+                }
+            }
+        }
+        .widgetURL(URL(string: "rafe://home"))
+    }
+
+    private var accessoryRectangular: some View {
+        HStack(spacing: 8) {
+            ring(size: 35, width: 4, accessory: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(Int(percent * 100))%")
+                    .font(.system(size: 12, weight: .semibold, design: .serif))
+                Text("\(Int(snapshot.loggedKcal)) / \(Int(snapshot.targetKcal)) kcal")
+                    .font(.system(size: 10, weight: .medium))
+            }
+        }
+    }
+
+    private var waterLabel: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "drop.fill").font(.system(size: 9))
+            Text("\(snapshot.water)/\(snapshot.waterGoal)").font(.system(size: 10.5, weight: .bold))
+        }
+        .foregroundStyle(dark ? WP.night : WP.ink)
+        .frame(maxWidth: .infinity).padding(.vertical, 8)
+        .background(Capsule().fill(WP.aqua.opacity(0.4)))
+    }
+
+    private var rootLabel: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "leaf.fill").font(.system(size: 9))
+            Text("remembered").font(.system(size: 10.5, weight: .bold))
+        }
+        .foregroundStyle(dark ? WP.night : WP.ink)
+        .frame(maxWidth: .infinity).padding(.vertical, 8)
+        .background(Capsule().fill(WP.petal.opacity(0.35)))
+    }
+
+    private var voiceLine: String {
+        if snapshot.stems.isEmpty { return "the plot is resting." }
+        if snapshot.targetKcal > 0, snapshot.loggedKcal > snapshot.targetKcal { return "tides, not verdicts." }
+        return "\(snapshot.stems.count) stems today."
+    }
+
+    private var macroDots: some View {
+        HStack(spacing: 7) {
+            dot("P", WP.brand, snapshot.pL, snapshot.pG)
+            dot("C", WP.butter, snapshot.cL, snapshot.cG)
+            dot("F", WP.peri, snapshot.fL, snapshot.fG)
+        }
+    }
+
+    private func dot(_ title: String, _ color: Color, _ logged: Double, _ goal: Double) -> some View {
+        HStack(spacing: 3) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text("\(title) \(Int(logged))/\(Int(goal))")
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(dark ? WP.cream.opacity(0.7) : WP.sub)
+        }
+    }
+
+    private var waterDots: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<max(snapshot.waterGoal, 0), id: \.self) { index in
+                Circle().fill(index < snapshot.water ? WP.aqua : (dark ? WP.cream.opacity(0.2) : WP.track))
+                    .frame(width: 5.5, height: 5.5)
+            }
+        }
+    }
+
+    private func ring(size: CGFloat, width: CGFloat, accessory: Bool = false) -> some View {
+        ZStack {
+            Circle().stroke(dark ? WP.cream.opacity(0.15) : WP.track, lineWidth: width)
+            Circle().trim(from: 0, to: min(max(percent, 0), 1))
+                .stroke(percent > 1 ? WP.petal : (dark ? WP.mint : WP.brand),
+                        style: StrokeStyle(lineWidth: width, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            if !accessory || family != .accessoryCircular {
+                Text("\(Int(percent * 100))%")
+                    .font(.system(size: size * 0.24, weight: .bold, design: .serif))
+                    .foregroundStyle(dark ? WP.cream : WP.ink)
+            } else {
+                Text("\(Int(percent * 100))%")
+                    .font(.system(size: size * 0.24, weight: .bold, design: .serif))
+                    .foregroundStyle(dark ? WP.cream : WP.ink)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+private struct FlowerMark: View {
+    var bloom: Bool
+    var dark: Bool
+    var size: CGFloat = 18
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<5, id: \.self) { index in
+                Ellipse()
+                    .fill(bloom ? WP.petal : .clear)
+                    .overlay(Ellipse().stroke(
+                        bloom ? .clear : (dark ? WP.cream.opacity(0.35) : WP.sub.opacity(0.5)),
+                        style: StrokeStyle(lineWidth: 1, dash: [2, 2])
+                    ))
+                    .frame(width: size * 0.36, height: size * 0.6)
+                    .offset(y: -size * 0.28)
+                    .rotationEffect(.degrees(Double(index) * 72))
+            }
+            Circle().fill(bloom ? WP.butter : .clear).frame(width: size * 0.2)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+private struct StemMark: View {
+    var dark: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height * 0.9)
+            var path = Path()
+            path.move(to: center)
+            path.addLine(to: CGPoint(x: center.x, y: size.height * 0.25))
+            path.addQuadCurve(to: CGPoint(x: size.width * 0.85, y: size.height * 0.1),
+                              control: CGPoint(x: size.width * 0.6, y: size.height * 0.25))
+            context.stroke(path, with: .color(dark ? WP.mint : WP.brand), lineWidth: 1.5)
+        }
+        .frame(width: 11, height: 14)
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}

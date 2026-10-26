@@ -109,7 +109,8 @@ enum SampleData {
                 fiberGrams: fiber,
                 source: .saved,
                 analysisStatus: .notAnalyzed,
-                userEditedAfterAnalysis: false
+                userEditedAfterAnalysis: false,
+                isPantryTemplate: true
             ))
         }
 

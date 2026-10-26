@@ -3,8 +3,10 @@ import SwiftData
 import UserNotifications
 
 struct InsightsV2View: View {
+    @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var life = MeadowLife()
+    @ObservedObject private var gatekeeper = Gatekeeper.shared
 
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
@@ -28,6 +30,7 @@ struct InsightsV2View: View {
     @State private var showPictureBook = false
     @State private var currentWhisper: MeadowWhisper?
     @State private var showPermCard = false
+    @State private var showKind = false
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
@@ -36,6 +39,11 @@ struct InsightsV2View: View {
     private var todayMeals: Int {
         let calendar = Calendar.current
         return allMeals.filter { calendar.isDate($0.createdAt, inSameDayAs: .now) }.count
+    }
+
+    private var bouquetCount: Int {
+        let loggedDays = Set(allMeals.map { Calendar.current.startOfDay(for: $0.createdAt) }).count
+        return loggedDays / 7
     }
 
     private var yesterdayDay: MeadowDay {
@@ -79,27 +87,22 @@ struct InsightsV2View: View {
             PeriodLogRecord(id: $0.id, startDate: $0.startDate, endDate: $0.endDate)
         }
         if !stored.isEmpty { return stored }
-        guard let start = profile?.lastPeriodStartDate else { return [] }
+        guard let start = data.cycleStart ?? profile?.lastPeriodStartDate else { return [] }
         return [PeriodLogRecord(id: UUID(), startDate: start, endDate: nil)]
     }
 
     private var currentCycleSnapshot: CycleSnapshot? {
-        guard profile?.activeLifeStage == .cycle else { return nil }
+        guard YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal) == .cycle else { return nil }
         let records = periodRecords.filter { $0.startDate <= .now }
         guard !records.isEmpty else { return nil }
         return CycleEngine.snapshot(now: .now, logs: records, settings: cycleSettings)
     }
 
     private var targetCalories: Int {
-        let today = Calendar.current.startOfDay(for: .now)
-        if let stored = targetRecords.first(where: {
-            Calendar.current.isDate($0.date, inSameDayAs: today)
-        }), stored.estimatedCalories > 0 {
-            return Int(stored.estimatedCalories.rounded())
-        }
         guard let profile else { return 0 }
+        let snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
         let computed = VersionedNutritionCalculator()
-            .calculateTarget(for: profile.makeSnapshot(), date: .now)
+            .calculateTarget(for: snapshot, date: .now)
         return Int(computed.estimatedCalories.rounded())
     }
 
@@ -179,7 +182,7 @@ struct InsightsV2View: View {
     }
 
     private func cyclePhaseName(on date: Date) -> String? {
-        guard profile?.activeLifeStage == .cycle else { return nil }
+        guard YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal) == .cycle else { return nil }
         let records = periodRecords.filter { $0.startDate <= date }
         guard !records.isEmpty else { return nil }
         switch CycleEngine.snapshot(now: date, logs: records, settings: cycleSettings).phase {
@@ -192,7 +195,22 @@ struct InsightsV2View: View {
     }
 
     private var notes: [String] {
-        MeadowEngine.notes(days: days, target: targetCalories)
+        let grounded = MeadowEngine.notes(days: days, target: targetCalories)
+        guard let day = days.last else { return grounded }
+        return [note(for: day)] + Array(grounded.dropFirst())
+    }
+
+    private func note(for day: MeadowDay) -> String {
+        switch data.stage {
+        case .cycle:
+            return "Your rhythm, honored week by week. Day \(day.cycleDay) is one small part of a wider pattern."
+        case .pregnant:
+            return "We’ll keep it gentle, always. Your garden grows at its own pace."
+        case .breast:
+            return "You feed them; we make sure you’re fed. Every logged day is care for you, too."
+        case .normal, nil:
+            return "Small choices, a bigger tomorrow. Your garden grows at your pace."
+        }
     }
 
     var body: some View {
@@ -238,6 +256,7 @@ struct InsightsV2View: View {
                     .padding(.top, 12)
                 BouquetShelf(weekStems: thisWeekStems)
                     .padding(.top, 18)
+                // Share rating moment intentionally skipped: no herbarium share-completion flow exists yet.
                 peekButton
                     .padding(.top, 18)
                 Spacer(minLength: 20)
@@ -276,9 +295,14 @@ struct InsightsV2View: View {
                     BloomCeremony(day: yesterdayDay) {
                         BloomRitual.markShown()
                         showCeremony = false
+                        if RatingMoments.shouldAskBouquet(bouquets: bouquetCount) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { showKind = true }
+                        }
                         showVisitor = ButterflyRitual.shouldShow()
+                        let canOfferBloomPermission = gatekeeper.premium
                         UNUserNotificationCenter.current().getNotificationSettings { settings in
-                            guard !BloomNotifications.hasAsked,
+                            guard canOfferBloomPermission,
+                                  !BloomNotifications.hasAsked,
                                   settings.authorizationStatus == .notDetermined else { return }
                             DispatchQueue.main.async {
                                 withAnimation(.rafeSpring) { showPermCard = true }
@@ -315,17 +339,20 @@ struct InsightsV2View: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { _ in
             BloomNotifications.reschedule(context: bloomNotifyContext)
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
-            guard BloomRitual.shouldShow() else { return }
-            showCeremony = true
+            presentCeremonyIfAllowed()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeProfileChanged)) { _ in
+            noteIndex = 0
         }
         .onAppear {
             life.start(reduceMotion: reduceMotion) { appeared = true }
             BloomNotifications.reschedule(context: bloomNotifyContext)
             if BloomStory.shouldShow() { showFirstBloomStory = true }
-            if BloomRitual.shouldShow() && todayMeals > 0 { showCeremony = true }
+            if todayMeals > 0 { presentCeremonyIfAllowed() }
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
         }
         .onDisappear { life.stop() }
+        .kindWordHost(show: $showKind)
     }
 
     private var meadow: some View {
@@ -526,29 +553,64 @@ struct InsightsV2View: View {
         }
     }
 
+    private func presentCeremonyIfAllowed() {
+        guard BloomRitual.shouldShow() else { return }
+        switch gatekeeper.state(.ceremony) {
+        case .open, .openGift:
+            _ = gatekeeper.consume(.ceremony)
+            showCeremony = true
+        case .tasteLeft, .limitedLeft, .locked:
+            break
+        }
+    }
+
+    @ViewBuilder
     private var gardenerNote: some View {
-        let currentNote = notes[min(noteIndex, max(notes.count - 1, 0))]
-        return HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "quote.opening")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.petal)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(currentNote)
-                    .font(.system(size: 15.5, weight: .semibold, design: .serif).italic())
-                    .foregroundStyle(Theme.textPrimary)
-                    .id(noteIndex)
-                    .transition(.opacity)
-                Button {
-                    withAnimation(MeadowMotion.slow) {
-                        noteIndex = notes.isEmpty ? 0 : (noteIndex + 1) % notes.count
+        if gatekeeper.premium {
+            let currentNote = notes[min(noteIndex, max(notes.count - 1, 0))]
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "quote.opening")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.petal)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(currentNote)
+                        .font(.system(size: 15.5, weight: .semibold, design: .serif).italic())
+                        .foregroundStyle(Theme.textPrimary)
+                        .id(noteIndex)
+                        .transition(.opacity)
+                    Button {
+                        withAnimation(MeadowMotion.slow) {
+                            noteIndex = notes.isEmpty ? 0 : (noteIndex + 1) % notes.count
+                        }
+                    } label: {
+                        Text("the gardener’s note · tap for another")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary.opacity(0.75))
                     }
-                } label: {
-                    Text("the gardener’s note · tap for another")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(Theme.textSecondary.opacity(0.75))
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+        } else {
+            Button {
+                gatekeeper.requestGate(.gardenerNotes)
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                    Text("The gardener has a note for you — unlock to read.")
+                        .font(.system(size: 14, weight: .semibold, design: .serif).italic())
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .padding(13)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -586,7 +648,7 @@ struct InsightsV2View: View {
     }
 
     private func ringDay(for date: Date) -> Int {
-        if profile?.activeLifeStage == .cycle {
+        if YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal) == .cycle {
             let applicableRecords = periodRecords.filter { $0.startDate <= date }
             if !applicableRecords.isEmpty {
                 return CycleEngine.snapshot(now: date, logs: applicableRecords,

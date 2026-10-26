@@ -13,8 +13,11 @@ workflows:
     environment:
       xcode: latest
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.mustafanabil.rafe
+        provisioning_profiles:
+          - Rafe_store
+          - RafeWidget_store
+        certificates:
+          - rafe_dist
       vars:
         XCODE_PROJECT: "RafeWomen.xcodeproj"
         XCODE_SCHEME: "RafeWomen"
@@ -37,7 +40,15 @@ workflows:
           NEXT=$(( ${TF:-0} > ${AS:-0} ? ${TF:-0} + 1 : ${AS:-0} + 1 ))
           if [ "$NEXT" -le "${BUILD_NUMBER:-0}" ]; then NEXT=$BUILD_NUMBER; fi
           echo "Next build number: $NEXT"
-          agvtool new-version -all $NEXT
+          # Sets CURRENT_PROJECT_VERSION on every target (app, RafeWidget,
+          # tests); Info.plists read $(CURRENT_PROJECT_VERSION).
+          agvtool new-version -all "$NEXT" || true
+          PBX="$XCODE_PROJECT/project.pbxproj"
+          if grep -E 'CURRENT_PROJECT_VERSION = ' "$PBX" | grep -vqE "CURRENT_PROJECT_VERSION = \"?$NEXT\"?;"; then
+            echo "agvtool did not update every target; setting CURRENT_PROJECT_VERSION directly"
+            sed -i '' -E "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $NEXT;/g" "$PBX"
+          fi
+          grep -E 'CURRENT_PROJECT_VERSION|MARKETING_VERSION' "$PBX" | sort | uniq -c
       - name: Build IPA
         script: |
           xcode-project build-ipa \

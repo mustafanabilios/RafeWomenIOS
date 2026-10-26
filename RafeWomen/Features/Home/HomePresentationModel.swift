@@ -34,23 +34,6 @@ struct HomeMacroReadout: Equatable, Identifiable {
     }
 }
 
-/// One meal-type row of the meals list.
-struct HomeMealRowModel: Identifiable {
-    let id: String
-    let type: MealType
-    /// Display name; the snack slot reads plural on Home.
-    let title: String
-    let iconName: String
-    /// Logged calories for the whole slot, 0 when empty.
-    let kcal: Int
-    let isEmpty: Bool
-    /// True only on Today, for the slot matching the current time.
-    let isCurrentMeal: Bool
-    let summary: String
-    /// Logged meals in the slot, newest first; empty when the slot is empty.
-    let meals: [Meal]
-}
-
 /// The life-stage pill under the greeting.
 struct HomeStagePillModel: Equatable {
     var text: String
@@ -137,47 +120,6 @@ enum HomePresenter {
         case 11...15: return .lunch
         case 16...21: return .dinner
         default: return .snack
-        }
-    }
-
-    // MARK: - Meal rows
-
-    /// One row per meal type, in breakfast-lunch-dinner-snacks order,
-    /// including the empty slots.
-    static func rows(
-        for meals: [Meal],
-        isToday: Bool,
-        currentMealType: MealType
-    ) -> [HomeMealRowModel] {
-        MealType.allCases.map { type in
-            let group = meals
-                .filter { $0.mealType == type }
-                .sorted { $0.createdAt > $1.createdAt }
-            let isCurrentMeal = isToday && type == currentMealType
-
-            let summary: String
-            if group.isEmpty {
-                summary = isCurrentMeal
-                    ? "Describe your \(type.title.lowercased()) with the + button"
-                    : "Nothing logged yet"
-            } else {
-                summary = group
-                    .map(\.title)
-                    .filter { !$0.isEmpty }
-                    .joined(separator: ", ")
-            }
-
-            return HomeMealRowModel(
-                id: type.rawValue,
-                type: type,
-                title: type == .snack ? "Snacks" : type.title,
-                iconName: type.iconName,
-                kcal: Int(group.reduce(0) { $0 + $1.calories }.rounded()),
-                isEmpty: group.isEmpty,
-                isCurrentMeal: isCurrentMeal,
-                summary: summary,
-                meals: group
-            )
         }
     }
 
