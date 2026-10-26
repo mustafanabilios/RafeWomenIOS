@@ -14,7 +14,7 @@ workflows:
       xcode: latest
       ios_signing:
         provisioning_profiles:
-          - Rafe_store
+          - Rafe_store_v2
           - RafeWidget_store
         certificates:
           - rafe_dist
