@@ -26,7 +26,7 @@ struct MainShellView: View {
     @State private var selection: Destination = .home
     @State private var isAddMealPresented = false
     @EnvironmentObject private var settingsData: RafeOnboardingData
-    @StateObject private var gatekeeper = Gatekeeper.shared
+    @ObservedObject private var gk = Gatekeeper.shared
     @State private var showPaywall = false
     /// The day Home is showing (0 = Today, 1 = Yesterday, 2 = 2 days
     /// ago), owned here so the floating Add button knows it too.
@@ -111,7 +111,7 @@ struct MainShellView: View {
             settingsData.focusYouRequested = false
             selection = .profile
         }
-        .onChange(of: gatekeeper.premium) { _, isPremium in
+        .onChange(of: gk.premium) { _, isPremium in
             if isPremium {
                 BloomNotifications.reschedule()
             } else {
@@ -119,24 +119,24 @@ struct MainShellView: View {
             }
         }
         .gateHost(
-            gate: $gatekeeper.pendingGate,
+            gate: $gk.pendingGate,
             stats: GateStats(
                 flowers: loggedDayCount,
                 bouquets: loggedDayCount / 7,
-                knocks: gatekeeper.knocksAll()
+                knocks: gk.knocksAll()
             )
         ) { showPaywall = true }
         .overlay(alignment: .top) {
-            if let chip = gatekeeper.pendingChip {
+            if let chip = gk.pendingChip {
                 GateChipView(id: chip) {
-                    gatekeeper.pendingChip = nil
-                    gatekeeper.pendingGate = chip
+                    gk.pendingChip = nil
+                    gk.pendingGate = chip
                 }
                 .padding(.top, 60)
                 .onAppear {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                        if gatekeeper.pendingChip == chip {
-                            gatekeeper.pendingChip = nil
+                        if gk.pendingChip == chip {
+                            gk.pendingChip = nil
                         }
                     }
                 }
@@ -150,7 +150,7 @@ struct MainShellView: View {
                     GateStats(
                         flowers: loggedDayCount,
                         bouquets: loggedDayCount / 7,
-                        knocks: gatekeeper.knocksAll()
+                        knocks: gk.knocksAll()
                     )
                 }
             )

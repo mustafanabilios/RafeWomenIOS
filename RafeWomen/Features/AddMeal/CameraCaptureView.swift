@@ -13,9 +13,6 @@
 
 import SwiftUI
 import UIKit
-// @preconcurrency: AVCaptureSession predates Sendable; the session is
-// only touched from its own queues or the main actor.
-@preconcurrency import AVFoundation
 
 // MARK: - State machine
 
@@ -203,7 +200,7 @@ struct CameraCaptureView: View {
     }
 }
 
-// MARK: - Chrome (mirrors BarcodeScannerScreen's ScannerChrome)
+// MARK: - Camera chrome and controls
 
 private struct ScannerScreenChrome: View {
 
@@ -731,128 +728,6 @@ struct CameraDeniedCard: View {
     }
 }
 
-// MARK: - Capture session
-
-/// Owns the AVCaptureSession: permission handling, photo capture and
-/// torch. Published state is only mutated on the main actor.
-/// @unchecked Sendable: the session and photo output are confined to
-/// their own queues; published properties are main-actor only.
-final class CameraSessionController: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
-
-    let session = AVCaptureSession()
-    private let photoOutput = AVCapturePhotoOutput()
-    private var captureCompletion: ((Data?) -> Void)?
-
-    @Published var isDenied = false
-    @Published var isUnavailable = false
-    @Published var isTorchOn = false
-
-    var hasTorch: Bool {
-        AVCaptureDevice.default(for: .video)?.hasTorch == true
-    }
-
-    func start() {
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            configureAndStart()
-        case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-                DispatchQueue.main.async {
-                    if granted {
-                        self?.configureAndStart()
-                    } else {
-                        self?.isDenied = true
-                    }
-                }
-            }
-        default:
-            isDenied = true
-        }
-    }
-
-    func stop() {
-        setTorch(false)
-        let session = session
-        DispatchQueue.global(qos: .utility).async {
-            if session.isRunning { session.stopRunning() }
-        }
-    }
-
-    private func configureAndStart() {
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-              let input = try? AVCaptureDeviceInput(device: device) else {
-            isUnavailable = true
-            return
-        }
-        session.beginConfiguration()
-        session.sessionPreset = .photo
-        if session.canAddInput(input) { session.addInput(input) }
-        if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
-        session.commitConfiguration()
-        let session = session
-        DispatchQueue.global(qos: .userInitiated).async {
-            if !session.isRunning { session.startRunning() }
-        }
-    }
-
-    func capture(completion: @escaping (Data?) -> Void) {
-        guard session.isRunning, !isDenied, !isUnavailable else {
-            completion(nil)
-            return
-        }
-        captureCompletion = completion
-        photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
-    }
-
-    nonisolated func photoOutput(
-        _ output: AVCapturePhotoOutput,
-        didFinishProcessingPhoto photo: AVCapturePhoto,
-        error: Error?
-    ) {
-        let data = photo.fileDataRepresentation()
-        let completion = captureCompletion
-        captureCompletion = nil
-        DispatchQueue.main.async {
-            completion?(data)
-        }
-    }
-
-    func setTorch(_ on: Bool) {
-        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
-        do {
-            try device.lockForConfiguration()
-            device.torchMode = on ? .on : .off
-            device.unlockForConfiguration()
-            isTorchOn = on
-        } catch {
-            isTorchOn = false
-        }
-    }
-}
-
-// MARK: - Preview layer
-
-struct CameraPreviewLayerView: UIViewRepresentable {
-
-    let session: AVCaptureSession
-
-    func makeUIView(context: Context) -> PreviewUIView {
-        let view = PreviewUIView()
-        view.previewLayer.session = session
-        view.previewLayer.videoGravity = .resizeAspectFill
-        return view
-    }
-
-    func updateUIView(_ uiView: PreviewUIView, context: Context) {
-        uiView.previewLayer.connection?.videoRotationAngle = 90
-    }
-
-    final class PreviewUIView: UIView {
-        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-        var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
-    }
-}
-
 // MARK: - Previews (states × Light/Dark)
 
 private struct CameraStatePreview: View {
@@ -927,4 +802,185 @@ private func sampleDraft(withFiber: Bool) -> MealDraft {
     ))
     draft.analysisSummary = "Chicken breast, rice and salad — estimated from your photo."
     return draft
+}
+
+
+// MARK: - Shared camera viewfinder effects
+
+extension View {
+    /// Dims everything except a rounded cutout (the viewfinder window).
+    func reverseMask(cutout: CGRect) -> some View {
+        mask {
+            Rectangle()
+                .overlay {
+                    RoundedRectangle(cornerRadius: 24)
+                        .frame(width: cutout.width, height: cutout.height)
+                        .offset(y: cutout.origin.y)
+                        .blendMode(.destinationOut)
+                }
+        }
+        .compositingGroup()
+    }
+
+    /// Clips an effect (the scan line) to the viewfinder cutout.
+    func reverseMaskClip(cutout: CGRect) -> some View {
+        mask {
+            RoundedRectangle(cornerRadius: 24)
+                .frame(width: cutout.width, height: cutout.height)
+                .offset(y: cutout.origin.y)
+        }
+    }
+}
+
+/// Four L-shaped corner brackets, with the same gentle breathing camera treatment.
+struct ViewfinderBrackets: View {
+    var reduceMotion: Bool
+    var detectedRect: CGRect?
+    var containerSize: CGSize
+    var wobble: Bool
+
+    @State private var wobbleOffset: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            if let detectedRect {
+                BracketsShape()
+                    .frame(width: detectedRect.width, height: detectedRect.height)
+                    .offset(
+                        x: detectedRect.midX - containerSize.width / 2,
+                        y: detectedRect.midY - containerSize.height / 2
+                    )
+            } else {
+                BracketsShape()
+                    .frame(width: 300, height: 180)
+            }
+        }
+        .modifier(Breathing(disabled: reduceMotion || detectedRect != nil))
+        .modifier(Wobble(offset: $wobbleOffset, active: wobble && !reduceMotion))
+    }
+}
+
+private struct BracketsShape: View {
+    var body: some View {
+        ZStack {
+            ForEach(0..<4, id: \.self) { corner in
+                CornerBracket()
+                    .rotationEffect(.degrees(Double(corner) * 90))
+            }
+        }
+    }
+}
+
+private struct CornerBracket: View {
+    var body: some View {
+        Path { path in
+            path.move(to: CGPoint(x: 28, y: 0))
+            path.addLine(to: CGPoint(x: 0, y: 0))
+            path.addLine(to: CGPoint(x: 0, y: 28))
+        }
+        .stroke(Theme.onScrim, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+        .frame(width: 28, height: 28)
+    }
+}
+
+private struct Breathing: ViewModifier {
+    var disabled: Bool
+    @State private var phase = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(disabled ? 1 : (phase ? 1.025 : 1))
+            .opacity(disabled ? 1 : (phase ? 1 : 0.85))
+            .onAppear {
+                guard !disabled else { return }
+                withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
+                    phase = true
+                }
+            }
+    }
+}
+
+private struct Wobble: ViewModifier {
+    @Binding var offset: CGFloat
+    var active: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: offset)
+            .onChange(of: active) { _, isActive in
+                guard isActive else { return }
+                withAnimation(.easeInOut(duration: 0.25).repeatCount(6, autoreverses: true)) {
+                    offset = 6
+                }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.6))
+                    offset = 0
+                }
+            }
+    }
+}
+
+/// Mint scan line in the viewfinder; Reduce Motion keeps it at center.
+struct ScanLine: View {
+    var reduceMotion: Bool
+    @State private var pulse = false
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            Canvas { canvas, size in
+                let height = size.height
+                let y: CGFloat
+                if reduceMotion {
+                    y = height / 2
+                } else {
+                    let period = 1.8
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: period * 2) / period
+                    let progress = t <= 1 ? t : 2 - t
+                    y = CGFloat(progress) * height
+                }
+
+                let trail = CGRect(x: 0, y: y - 40, width: size.width, height: 40)
+                canvas.opacity = reduceMotion ? (pulse ? 1 : 0.6) : 1
+                canvas.fill(
+                    Path(trail),
+                    with: .linearGradient(
+                        Gradient(colors: [Theme.accent.opacity(0.35), Theme.accent.opacity(0)]),
+                        startPoint: CGPoint(x: 0, y: trail.minY),
+                        endPoint: CGPoint(x: 0, y: trail.maxY)
+                    )
+                )
+                let rect = CGRect(x: 0, y: y - 1, width: size.width, height: 2)
+                canvas.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(Theme.accent))
+            }
+        }
+        .onAppear {
+            guard reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
+    }
+}
+
+/// One ripple ring on photo capture.
+struct RippleRing: View {
+    var reduceMotion: Bool
+    @State private var played = false
+
+    var body: some View {
+        Circle()
+            .stroke(Theme.accent, lineWidth: 2)
+            .scaleEffect(played ? 1.6 : 1)
+            .opacity(played ? 0 : 0.6)
+            .onAppear {
+                guard !reduceMotion else {
+                    played = true
+                    return
+                }
+                withAnimation(.easeOut(duration: 0.7)) {
+                    played = true
+                }
+            }
+    }
 }

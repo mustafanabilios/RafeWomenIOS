@@ -6,7 +6,7 @@ struct InsightsV2View: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var life = MeadowLife()
-    @ObservedObject private var gatekeeper = Gatekeeper.shared
+    @ObservedObject private var gk = Gatekeeper.shared
 
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
@@ -29,6 +29,7 @@ struct InsightsV2View: View {
     @State private var showFirstBloomStory = false
     @State private var showPictureBook = false
     @State private var currentWhisper: MeadowWhisper?
+    @State private var donationCandidate: MealDonationCandidate?
     @State private var showPermCard = false
     @State private var showKind = false
 
@@ -299,7 +300,7 @@ struct InsightsV2View: View {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { showKind = true }
                         }
                         showVisitor = ButterflyRitual.shouldShow()
-                        let canOfferBloomPermission = gatekeeper.premium
+                        let canOfferBloomPermission = gk.premium
                         UNUserNotificationCenter.current().getNotificationSettings { settings in
                             guard canOfferBloomPermission,
                                   !BloomNotifications.hasAsked,
@@ -344,12 +345,20 @@ struct InsightsV2View: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeProfileChanged)) { _ in
             noteIndex = 0
         }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
+            if let candidate = donationCandidate,
+               !allMeals.contains(where: { $0.id == candidate.mealID }) {
+                DonationService.discard(candidate)
+                donationCandidate = nil
+            }
+        }
         .onAppear {
             life.start(reduceMotion: reduceMotion) { appeared = true }
             BloomNotifications.reschedule(context: bloomNotifyContext)
             if BloomStory.shouldShow() { showFirstBloomStory = true }
             if todayMeals > 0 { presentCeremonyIfAllowed() }
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
+            refreshDonationWhisper()
         }
         .onDisappear { life.stop() }
         .kindWordHost(show: $showKind)
@@ -478,7 +487,9 @@ struct InsightsV2View: View {
 
     @ViewBuilder
     private var whisperCard: some View {
-        if let whisper = currentWhisper {
+        if let donationCandidate {
+            donationWhisperCard(donationCandidate)
+        } else if let whisper = currentWhisper {
             HStack(alignment: .top, spacing: 11) {
                 Image(systemName: "sparkle")
                     .font(.system(size: 14, weight: .semibold))
@@ -513,6 +524,61 @@ struct InsightsV2View: View {
                 .strokeBorder(Theme.hairline, lineWidth: 1))
             .transition(.move(edge: .top).combined(with: .opacity))
         }
+    }
+
+    private func refreshDonationWhisper() {
+        guard donationCandidate == nil else { return }
+        let survivingMealIDs = Set(allMeals.filter { !$0.isPantryTemplate }.map(\.id))
+        guard let candidate = DonationService.candidateForNextSession(survivingMealIDs: survivingMealIDs) else { return }
+        withAnimation(MeadowMotion.spring) { donationCandidate = candidate }
+    }
+
+    private func donationWhisperCard(_ candidate: MealDonationCandidate) -> some View {
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: "sparkle")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 30, height: 30)
+                .background(Theme.petal.opacity(0.35), in: Circle())
+            VStack(alignment: .leading, spacing: 7) {
+                Text("A little meadow whisper")
+                    .font(.system(size: 13, weight: .bold, design: .serif))
+                    .foregroundStyle(Theme.textPrimary)
+                Text("share this plate anonymously with the meadow?")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 14) {
+                    Button("share") {
+                        guard allMeals.contains(where: { $0.id == candidate.mealID && !$0.isPantryTemplate }) else {
+                            DonationService.discard(candidate)
+                            donationCandidate = nil
+                            return
+                        }
+                        withAnimation(MeadowMotion.spring) { donationCandidate = nil }
+                        Task { await DonationService.consent(to: candidate) }
+                    }
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                    .buttonStyle(.plain)
+
+                    Button("not now") {
+                        DonationService.decline(candidate)
+                        withAnimation(MeadowMotion.spring) { donationCandidate = nil }
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 2)
+            }
+            Spacer(minLength: 2)
+        }
+        .padding(13)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .strokeBorder(Theme.hairline, lineWidth: 1))
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 
     @ViewBuilder
@@ -555,9 +621,9 @@ struct InsightsV2View: View {
 
     private func presentCeremonyIfAllowed() {
         guard BloomRitual.shouldShow() else { return }
-        switch gatekeeper.state(.ceremony) {
+        switch gk.state(.ceremony) {
         case .open, .openGift:
-            _ = gatekeeper.consume(.ceremony)
+            _ = gk.consume(.ceremony)
             showCeremony = true
         case .tasteLeft, .limitedLeft, .locked:
             break
@@ -566,7 +632,7 @@ struct InsightsV2View: View {
 
     @ViewBuilder
     private var gardenerNote: some View {
-        if gatekeeper.premium {
+        if gk.premium {
             let currentNote = notes[min(noteIndex, max(notes.count - 1, 0))]
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "quote.opening")
@@ -592,7 +658,7 @@ struct InsightsV2View: View {
             }
         } else {
             Button {
-                gatekeeper.requestGate(.gardenerNotes)
+                gk.requestGate(.gardenerNotes)
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "lock.fill")

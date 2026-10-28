@@ -39,7 +39,8 @@ struct MockAIService: AIService {
                     carbohydrateGrams: carbohydrate,
                     fatGrams: fat
                 )
-            ]
+            ],
+            confidence: 0.6
         )
     }
 
@@ -56,7 +57,8 @@ struct MockAIService: AIService {
             fatGrams: Self.macros(fromSeed: seed &+ 3, shareOf: calories, share: 0.30),
             fiberGrams: Double((seed % 7) + 2),
             summary: "Estimated from your photo. Review the values and edit anything that looks off — you know your meal best.",
-            status: .analyzed
+            status: .analyzed,
+            confidence: 0.6
         )
     }
 

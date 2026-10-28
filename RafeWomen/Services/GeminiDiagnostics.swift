@@ -27,6 +27,7 @@ enum GeminiDiagnostics {
         }
 
         var notes: [String] = []
+        let service = AIServiceFactory.makeDefault()
 
         // 1. Key + connection check: which models can this key actually use?
         let apiKey = ApiKeyManager.shared.get(key: GeminiAIService.keyName)
@@ -41,7 +42,7 @@ enum GeminiDiagnostics {
         // 2. Real text analysis.
         do {
             let t0 = Date()
-            let result = try await GeminiAIService().analyzeMealText("one medium banana and a small black coffee")
+            let result = try await service.analyzeMealText("diagnostic plate: moonberry custard with saffron tofu")
             let ms = Int(Date().timeIntervalSince(t0) * 1000)
             notes.append("text OK: \"\(result.title)\" \(Int(result.calories)) kcal in \(ms) ms")
         } catch {
@@ -52,7 +53,7 @@ enum GeminiDiagnostics {
         do {
             let image = testPlateImage
             let t1 = Date()
-            let result = try await GeminiAIService().analyzeMealImage(image)
+            let result = try await service.analyzeMealImage(image)
             let ms = Int(Date().timeIntervalSince(t1) * 1000)
             notes.append("image OK: \"\(result.title)\" \(Int(result.calories)) kcal in \(ms) ms")
         } catch {

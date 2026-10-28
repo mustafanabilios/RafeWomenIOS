@@ -1,5 +1,6 @@
 import SwiftUI
 import StoreKit
+import WidgetKit
 
 enum GateID: String, CaseIterable, Codable, Identifiable {
     case camera, barcode, savedMeals, ceremony, gardenerNotes, herbariumShare, tideInsights, bloomNotify, window
@@ -64,7 +65,23 @@ final class Gatekeeper: ObservableObject {
         Task { await refresh() }
     }
     deinit { listener?.cancel() }
-    func refresh() async { premium = await PremiumStatus.isSubscribed() }
+    func refresh() async {
+        let nowPremium = await PremiumStatus.isSubscribed()
+        let changed = nowPremium != premium
+        premium = nowPremium
+        if premium {
+            pendingGate = nil
+            pendingChip = nil
+        }
+        var snapshot = RafeWidgetKit.load()
+        let snapshotChanged = snapshot.premium != premium
+        snapshot.premium = premium
+        if changed || snapshotChanged {
+            RafeWidgetKit.save(snapshot)
+            WidgetCenter.shared.reloadAllTimelines()
+            NotificationCenter.default.post(name: .rafePremiumChanged, object: premium)
+        }
+    }
 
     var seedDay: Int {
         guard let s = d.object(forKey: "rafe.seed.start") as? Date else { return 1 }
@@ -96,6 +113,7 @@ final class Gatekeeper: ObservableObject {
         hits.append(Date().timeIntervalSince1970)
         log[id.rawValue] = hits
         d.set(log, forKey: "rafe.gate.knocks")
+        usageRevision &+= 1
         let today = hits.filter { Calendar.current.isDateInToday(Date(timeIntervalSince1970: $0)) }.count
         return today > GateConfig.knocksPerDayBeforeChip ? .chip : .card
     }
@@ -157,4 +175,9 @@ final class Gatekeeper: ObservableObject {
     private func knocksLog() -> [String: [Double]] {
         d.dictionary(forKey: "rafe.gate.knocks") as? [String: [Double]] ?? [:]
     }
+}
+
+
+extension Notification.Name {
+    static let rafePremiumChanged = Notification.Name("rafePremiumChanged")
 }

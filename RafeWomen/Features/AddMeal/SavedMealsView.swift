@@ -15,7 +15,7 @@ struct SavedMealsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query(sort: [SortDescriptor<Meal>(\.createdAt, order: .reverse)]) private var allMeals: [Meal]
-    @ObservedObject private var gatekeeper = Gatekeeper.shared
+    @ObservedObject private var gk = Gatekeeper.shared
 
     private var savedMeals: [Meal] { allMeals.filter(\.isPantryTemplate) }
 
@@ -32,13 +32,13 @@ struct SavedMealsView: View {
                     kind: $0.mealType.title
                 )
             },
-            used: gatekeeper.used(.savedMeals),
+            used: gk.used(.savedMeals),
             onLog: { item in
                 guard let meal = savedMeals.first(where: { $0.id == item.id }) else { return }
                 onPick(MealDraft(from: meal))
             },
             onRelease: release,
-            onOpenGate: { gatekeeper.requestGate(.savedMeals) }
+            onOpenGate: { gk.requestGate(.savedMeals) }
         )
         .background(Color.rafeLinen.ignoresSafeArea())
         .navigationTitle(" ")
@@ -59,7 +59,7 @@ struct SavedMealsView: View {
         guard let meal = savedMeals.first(where: { $0.id == item.id }) else { return }
         do {
             if try MealRepository(modelContext: modelContext).releaseFromPantry(meal) {
-                gatekeeper.releaseSavedMealSlot()
+                gk.releaseSavedMealSlot()
             }
         } catch { }
     }

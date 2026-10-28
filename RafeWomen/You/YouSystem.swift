@@ -137,6 +137,9 @@ struct PremiumGate: View {
             }
         }
         .task { isSubscribed = await PremiumStatus.isSubscribed() }
+        .onReceive(NotificationCenter.default.publisher(for: .rafePremiumChanged)) { notification in
+            isSubscribed = notification.object as? Bool ?? true
+        }
     }
 }
 

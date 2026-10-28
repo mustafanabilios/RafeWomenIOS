@@ -4,7 +4,7 @@ struct MeadowDrawerView: View {
     let days: [MeadowDay]
     let target: Int
 
-    @ObservedObject private var gatekeeper = Gatekeeper.shared
+    @ObservedObject private var gk = Gatekeeper.shared
 
     private struct TidePhase: Identifiable {
         let name: String
@@ -90,11 +90,11 @@ struct MeadowDrawerView: View {
 
     @ViewBuilder
     private var bloomTimeCard: some View {
-        if gatekeeper.premium {
+        if gk.premium {
             bloomTimeControls
         } else {
             Button {
-                gatekeeper.requestGate(.bloomNotify)
+                gk.requestGate(.bloomNotify)
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "lock.fill")
@@ -156,11 +156,11 @@ struct MeadowDrawerView: View {
 
     @ViewBuilder
     private var tideCard: some View {
-        if gatekeeper.premium {
+        if gk.premium {
             fullTideCard
         } else {
             Button {
-                gatekeeper.requestGate(.tideInsights)
+                gk.requestGate(.tideInsights)
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {

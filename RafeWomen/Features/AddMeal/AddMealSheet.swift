@@ -34,6 +34,7 @@ struct AddMealSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var data: RafeOnboardingData
+    @ObservedObject private var gk = Gatekeeper.shared
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -46,6 +47,7 @@ struct AddMealSheet: View {
     @State private var debounced = ""
     @State private var showRoots = false
     @State private var offline: MealMemory? = nil
+    @State private var pendingBarcodeCode: String?
     @State private var selectedMealType: MealType = MealDraft.guessedMealType()
     @State private var isRecentsOpen = false
     @State private var isAnalyzing = false
@@ -56,7 +58,10 @@ struct AddMealSheet: View {
     /// Forces a re-render on the light busy-hour poll so the waiting
     /// notice appears and disappears with the analyzer's real signals.
     @State private var busyPoll = 0
+    @State private var analysisMessageIndex = 0
+    @State private var sproutPulse = false
     private let busyPollTimer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+    private let analysisProgressTimer = Timer.publish(every: 0.9, on: .main, in: .common).autoconnect()
 
     @FocusState private var isInputFocused: Bool
 
@@ -101,6 +106,34 @@ struct AddMealSheet: View {
 
     private var canAnalyze: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private let analysisProgressMessages = [
+        "reading your words…",
+        "recalling similar plates…",
+        "weighing portions…"
+    ]
+
+    private var analysisProgressLine: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "leaf.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .scaleEffect(reduceMotion ? 1 : (sproutPulse ? 1.08 : 0.94))
+                .rotationEffect(.degrees(reduceMotion ? 0 : (sproutPulse ? -5 : 5)))
+            Text(analysisProgressMessages[analysisMessageIndex])
+                .font(.system(size: 13, weight: .semibold, design: .serif))
+                .foregroundStyle(Theme.textSecondary)
+                .id(analysisMessageIndex)
+                .transition(.opacity)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: analysisMessageIndex)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: sproutPulse)
+        .accessibilityElement(children: .combine)
     }
 
     /// Honest busy-hour status while waiting: derived only from the
@@ -165,20 +198,32 @@ struct AddMealSheet: View {
                             path.append(.review(draft))
                         }
                     case .barcodeScanner:
-                        BarcodeScannerScreen(
-                            mealType: selectedMealType,
-                            onDraft: { draft in
-                                pushReview(draft)
+                        ScannerScreen(
+                            onDismiss: {
+                                if path.isEmpty {
+                                    dismiss()
+                                } else {
+                                    path.removeLast()
+                                }
                             },
-                            onDescribe: { prefill in
-                                // "Describe it instead": the existing
-                                // natural-language flow, prefilled with
-                                // the brand + name from the barcode.
-                                path.removeLast()
-                                query = prefill
+                            onAdd: { name, kcal, protein, carbs, fat, grams in
+                                let meal = Meal(
+                                    createdAt: entryDate ?? .now,
+                                    mealType: selectedMealType,
+                                    title: name,
+                                    calories: kcal,
+                                    proteinGrams: protein,
+                                    carbohydrateGrams: carbs,
+                                    fatGrams: fat,
+                                    source: .barcode,
+                                    notes: "\(Int(grams)) g"
+                                )
+                                try? MealReviewView.log(meal, in: modelContext)
+                                path.removeAll()
                             },
-                            onManualEntry: {
-                                path.append(.manualEntry)
+                            onDescribe: { code in
+                                pendingBarcodeCode = code
+                                query = "barcode \(code) "
                             }
                         )
                     case .review(let draft):
@@ -245,10 +290,10 @@ struct AddMealSheet: View {
                     isRecentsOpen: $isRecentsOpen,
                     tasteHint: tasteHint,
                     onCamera: {
-                        Gatekeeper.shared.gated(.camera) { openCamera() }
+                        gk.gated(.camera) { openCamera() }
                     },
                     onBarcode: {
-                        Gatekeeper.shared.gated(.barcode) { openBarcode() }
+                        gk.gated(.barcode) { openBarcode() }
                     },
                     onSavedMeals: { path.append(.savedMeals) },
                     rootPanel: showRoots ? RootResultsPanel(
@@ -269,6 +314,11 @@ struct AddMealSheet: View {
                         onForget: { rootIndex.forget($0) }
                     ) : nil
                 )
+
+                if isAnalyzing {
+                    analysisProgressLine
+                        .transition(.opacity)
+                }
 
                 if let errorText {
                     HStack(alignment: .top, spacing: 8) {
@@ -337,6 +387,13 @@ struct AddMealSheet: View {
         .onReceive(busyPollTimer) { _ in
             if isAnalyzing { busyPoll += 1 }
         }
+        .onReceive(analysisProgressTimer) { _ in
+            guard isAnalyzing else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                analysisMessageIndex = (analysisMessageIndex + 1) % analysisProgressMessages.count
+                sproutPulse.toggle()
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             BottomActions(
                 canAnalyze: canAnalyze,
@@ -354,6 +411,7 @@ struct AddMealSheet: View {
             )
         }
         .onAppear {
+            analysisService.prepareForAnalysis()
             rebuildRootIndex()
             if let presetType = data.addPresetType {
                 selectedMealType = presetType
@@ -362,7 +420,7 @@ struct AddMealSheet: View {
                 selectedMealType = initialMealType
             }
             if !UserDefaults.standard.bool(forKey: "rafe.taste.hintShown"),
-               case .tasteLeft = Gatekeeper.shared.state(.camera) {
+               case .tasteLeft = gk.state(.camera) {
                 tasteHint = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                     withAnimation(.rafeFade) { tasteHint = false }
@@ -387,15 +445,27 @@ struct AddMealSheet: View {
     private func analyze() {
         guard canAnalyze, !isAnalyzing else { return }
         isAnalyzing = true
+        analysisMessageIndex = 0
+        sproutPulse = false
         errorText = nil
         analysisStartedAt = Date()
         let text = query
         let slot = selectedMealType
+        let barcodeCode = pendingBarcodeCode
         Task {
             do {
                 let result = try await analysisService.analyzeMealText(text)
-                var draft = MealDraft(analysis: result, source: .text)
+                var draft = MealDraft(analysis: result, source: barcodeCode == nil ? .text : .barcode)
                 draft.mealType = slot
+                if let barcodeCode {
+                    draft.barcodeCode = barcodeCode
+                    let itemGrams = result.items.compactMap { item in
+                        item.portionDescription.flatMap { RootNorm.grams(in: $0) }
+                    }
+                    let totalItemGrams = itemGrams.reduce(0, +)
+                    draft.barcodeGrams = totalItemGrams > 0 ? totalItemGrams : RootNorm.grams(in: text)
+                    pendingBarcodeCode = nil
+                }
                 isAnalyzing = false
                 analysisStartedAt = nil
                 pushReview(draft)
@@ -564,7 +634,7 @@ struct MealInputCard: View {
     var onSavedMeals: () -> Void
     var rootPanel: RootResultsPanel? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ObservedObject private var gatekeeper = Gatekeeper.shared
+    @ObservedObject private var gk = Gatekeeper.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -684,7 +754,7 @@ struct MealInputCard: View {
     }
 
     private func scanAccessibilityLabel(title: String, id: GateID) -> String {
-        switch gatekeeper.state(id) {
+        switch gk.state(id) {
         case .tasteLeft(let remaining):
             return "\(title), \(remaining) taste scans left"
         case .locked:

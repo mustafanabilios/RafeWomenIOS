@@ -18,6 +18,8 @@ struct RafeWomenApp: App {
 
     init() {
         container = ModelContainerFactory.makeShared()
+        DonationService.beginSession()
+        RemotePantryDBLoader.fetchAtLaunch()
         UNUserNotificationCenter.current().delegate = BloomNotificationDelegate.shared
         BloomNotifications.reschedule()
     }

@@ -13,7 +13,7 @@ import Foundation
 
 /// The result of analyzing a meal description or image. Values are
 /// estimates presented for review — never authoritative numbers.
-struct MealAnalysisResult: Equatable, Sendable {
+struct MealAnalysisResult: Equatable, Sendable, Codable {
     var title: String
     var calories: Double
     var proteinGrams: Double
@@ -23,6 +23,12 @@ struct MealAnalysisResult: Equatable, Sendable {
     var summary: String
     var status: AnalysisStatus
     var items: [FoodItem]
+    var confidence: Double?
+    var refinementID: UUID?
+    var isModelGenerated: Bool?
+    var modelName: String?
+    var modelHTTPStatus: Int?
+    var modelLatencyMilliseconds: Int?
 
     init(
         title: String,
@@ -33,7 +39,13 @@ struct MealAnalysisResult: Equatable, Sendable {
         fiberGrams: Double? = nil,
         summary: String,
         status: AnalysisStatus = .analyzed,
-        items: [FoodItem] = []
+        items: [FoodItem] = [],
+        confidence: Double? = nil,
+        refinementID: UUID? = nil,
+        isModelGenerated: Bool? = nil,
+        modelName: String? = nil,
+        modelHTTPStatus: Int? = nil,
+        modelLatencyMilliseconds: Int? = nil
     ) {
         self.title = title
         self.calories = calories
@@ -44,7 +56,19 @@ struct MealAnalysisResult: Equatable, Sendable {
         self.summary = summary
         self.status = status
         self.items = items
+        self.confidence = confidence
+        self.refinementID = refinementID
+        self.isModelGenerated = isModelGenerated
+        self.modelName = modelName
+        self.modelHTTPStatus = modelHTTPStatus
+        self.modelLatencyMilliseconds = modelLatencyMilliseconds
     }
+}
+
+protocol Layer3FailureDetails: Error {
+    var modelName: String { get }
+    var httpStatus: Int? { get }
+    var latencyMilliseconds: Int { get }
 }
 
 protocol AIService {
@@ -57,9 +81,12 @@ protocol AIService {
     /// window (recent overload responses). Used only for honest
     /// waiting copy — never for gating or state changes.
     var isBusyHour: Bool { get }
+    /// Gives network-backed analyzers a chance to warm their reusable session.
+    func prepareForAnalysis()
 }
 
 extension AIService {
     /// Default: a mock or simple analyzer never has busy-hour signals.
     var isBusyHour: Bool { false }
+    func prepareForAnalysis() {}
 }

@@ -26,6 +26,7 @@ struct PaywallV2View: View {
     var onFinish: () -> Void
     var stats: (() -> GateStats)? = nil
     @EnvironmentObject private var data: RafeOnboardingData
+    @ObservedObject private var gk = Gatekeeper.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
     @StateObject private var store = RafeStore()
     @State private var plan: Plan = .yearly
@@ -68,7 +69,7 @@ struct PaywallV2View: View {
 
                     if let stats {
                         let current = stats()
-                        Text("\(current.flowers) flowers · \(current.bouquets) bouquets · \(Gatekeeper.shared.seedDay) days seeding")
+                        Text("\(current.flowers) flowers · \(current.bouquets) bouquets · \(gk.seedDay) days seeding")
                             .font(.system(size: 10, weight: .semibold))
                             .tracking(1.2)
                             .foregroundStyle(Color.rafeSub.opacity(0.75))
@@ -165,7 +166,7 @@ struct PaywallV2View: View {
     }
 
     private var mirrorLine: String {
-        let count = Gatekeeper.shared.knocksAll()
+        let count = gk.knocksAll()
         return count > 0
             ? "You knocked on the gate \(count) times — it opens whenever you’re ready."
             : "Your seed days are yours forever — this is everything beyond them."

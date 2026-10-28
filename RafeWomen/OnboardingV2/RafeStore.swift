@@ -15,11 +15,13 @@ final class RafeStore: ObservableObject {
         updates = Task { [weak self] in
             for await _ in Transaction.updates {
                 await self?.refreshStatus()
+                await Gatekeeper.shared.refresh()
             }
         }
         Task {
             await load()
             await refreshStatus()
+            await Gatekeeper.shared.refresh()
         }
     }
 
@@ -53,6 +55,7 @@ final class RafeStore: ObservableObject {
                 await transaction.finish()
                 lastError = nil
                 await refreshStatus()
+                await Gatekeeper.shared.refresh()
                 if !isSubscribed {
                     lastError = "The subscription isn’t active yet. Please try again."
                 }
@@ -71,6 +74,7 @@ final class RafeStore: ObservableObject {
             try await AppStore.sync()
             lastError = nil
             await refreshStatus()
+            await Gatekeeper.shared.refresh()
             if !isSubscribed {
                 lastError = "No active Rafe subscription was found."
             }

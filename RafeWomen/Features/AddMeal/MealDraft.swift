@@ -30,6 +30,16 @@ struct MealDraft: Hashable {
     /// nil means "now" (today); Home passes its selected day so entries
     /// opened from a past day land on that day.
     var entryDate: Date? = nil
+    /// Barcode origin is carried through review so a described product can
+    /// be learned locally after the user confirms its final values.
+    var barcodeCode: String? = nil
+    var barcodeGrams: Double? = nil
+    /// Optional analysis metadata used for cache refinements; review consumers
+    /// keep their existing fields and value shape.
+    var analysisConfidence: Double? = nil
+    var analysisRefinementID: UUID? = nil
+    var analysisIsModelGenerated: Bool = false
+    var analysisRefreshToken: UUID? = nil
 
     /// Sensible slot guess so the picker rarely needs adjusting.
     static func guessedMealType(for date: Date = .now) -> MealType {
@@ -73,6 +83,9 @@ struct MealDraft: Hashable {
         self.source = source
         analysisStatus = analysis.status
         analysisSummary = analysis.summary
+        analysisConfidence = analysis.confidence
+        analysisRefinementID = analysis.refinementID
+        analysisIsModelGenerated = analysis.isModelGenerated ?? false
         self.imageLocalIdentifier = imageLocalIdentifier
     }
 

@@ -6,12 +6,12 @@ struct WidgetCard: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var gatekeeper = Gatekeeper.shared
+    @ObservedObject private var gk = Gatekeeper.shared
     @State private var snapshot = RafeWidgetKit.load()
     @State private var peek = false
     @State private var used = false
 
-    private var premium: Bool { gatekeeper.premium }
+    private var premium: Bool { gk.premium }
     private var percent: Double {
         snapshot.targetKcal > 0 ? min(snapshot.loggedKcal / snapshot.targetKcal, 1) : 0
     }
@@ -74,7 +74,7 @@ struct WidgetCard: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh() }
         }
-        .onChange(of: gatekeeper.premium) { _, _ in refresh() }
+        .onChange(of: gk.premium) { _, _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in refresh() }
     }
 

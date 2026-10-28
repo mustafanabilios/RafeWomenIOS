@@ -39,7 +39,7 @@ struct HomeDashboardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var data: RafeOnboardingData
-    @StateObject private var gatekeeper = Gatekeeper.shared
+    @ObservedObject private var gk = Gatekeeper.shared
 
     @Query private var profiles: [WomanProfile]
     @Query(sort: [SortDescriptor(\Meal.createdAt, order: .reverse)])
@@ -189,7 +189,7 @@ struct HomeDashboardView: View {
     private var seedMealCount: Int { allMeals.count }
 
     private var seedProgramActive: Bool {
-        !gatekeeper.premium && gatekeeper.seedDay <= 14
+        !gk.premium && gk.seedDay <= 14
     }
 
     private var loggedDayDates: [Date] {
@@ -198,7 +198,7 @@ struct HomeDashboardView: View {
 
     private var mostKnockedGate: (title: String, count: Int)? {
         GateID.allCases
-            .map { (id: $0, count: gatekeeper.knocksTotal($0)) }
+            .map { (id: $0, count: gk.knocksTotal($0)) }
             .filter { $0.count > 0 }
             .max { $0.count < $1.count }
             .map { (title: GateSpec.spec($0.id).title, count: $0.count) }
@@ -303,7 +303,7 @@ struct HomeDashboardView: View {
                 )
 
                 if seedProgramActive {
-                    SeedTickerView(seedDay: gatekeeper.seedDay, flowers: seedFlowerCount)
+                    SeedTickerView(seedDay: gk.seedDay, flowers: seedFlowerCount)
                         .padding(.top, 10)
                     GardenValueStrip(
                         flowers: seedFlowerCount,
@@ -390,7 +390,7 @@ struct HomeDashboardView: View {
         .background(Theme.background.ignoresSafeArea())
         .fullScreenCover(isPresented: $showHarvest) {
             HarvestMomentView(
-                days: min(gatekeeper.seedDay, 21),
+                days: min(gk.seedDay, 21),
                 flowers: seedFlowerCount,
                 meals: seedMealCount,
                 bouquets: seedFlowerCount / 7,
@@ -421,7 +421,7 @@ struct HomeDashboardView: View {
                     GateStats(
                         flowers: seedFlowerCount,
                         bouquets: seedFlowerCount / 7,
-                        knocks: gatekeeper.knocksAll()
+                        knocks: gk.knocksAll()
                     )
                 }
             )
@@ -484,7 +484,7 @@ struct HomeDashboardView: View {
             evaluateHarvestState()
             evaluateSeedMilestone()
         }
-        .onChange(of: gatekeeper.premium) { _, isPremium in
+        .onChange(of: gk.premium) { _, isPremium in
             refreshWidgetSnapshot()
             if isPremium {
                 showHarvest = false
@@ -521,7 +521,7 @@ struct HomeDashboardView: View {
 
     @ViewBuilder
     private var graceCard: some View {
-        if showGrace && !gatekeeper.premium {
+        if showGrace && !gk.premium {
             GraceCardView(
                 flowers: seedFlowerCount,
                 knockTitle: mostKnockedGate?.title,
@@ -550,11 +550,11 @@ struct HomeDashboardView: View {
     }
 
     private func evaluateHarvestState() {
-        guard !gatekeeper.premium, !showHarvest, !showPlans else {
-            if gatekeeper.premium { showGrace = false }
+        guard !gk.premium, !showHarvest, !showPlans else {
+            if gk.premium { showGrace = false }
             return
         }
-        if HarvestLogic.shouldTrigger(seedDay: gatekeeper.seedDay, loggedDays: seedFlowerCount) {
+        if HarvestLogic.shouldTrigger(seedDay: gk.seedDay, loggedDays: seedFlowerCount) {
             showGrace = false
             showHarvest = true
             return
@@ -569,7 +569,7 @@ struct HomeDashboardView: View {
               let next = SeedMilestones.pending(
                 flowers: seedFlowerCount,
                 bouquets: seedFlowerCount / 7,
-                seedDay: gatekeeper.seedDay
+                seedDay: gk.seedDay
               ) else { return }
         milestone = next
     }
@@ -655,10 +655,10 @@ struct HomeDashboardView: View {
     private func saveToPantry(_ entry: MealEntry) {
         guard let meal = storedMeal(for: entry) else { return }
         let draft = MealDraft(from: meal)
-        Gatekeeper.shared.gated(.savedMeals) {
+        gk.gated(.savedMeals) {
             do {
                 try MealRepository(modelContext: modelContext).saveToPantry(
-                    draft, countSlot: !gatekeeper.premium
+                    draft, countSlot: !gk.premium
                 )
                 UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
                 echo("pressed into your pantry 🌿")
@@ -1035,7 +1035,7 @@ struct HomeDashboardView: View {
         RafeWidgetSync.publish(
             meals: todaysMeals,
             target: todaysTarget,
-            premium: gatekeeper.premium,
+            premium: gk.premium,
             waterGoal: waterGoalGlasses,
             weekFlowers: widgetWeekFlowers,
             cycleDay: widgetPhaseName == nil ? nil : currentCycleDay,

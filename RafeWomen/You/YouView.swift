@@ -25,7 +25,7 @@ struct YouView: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var gatekeeper = Gatekeeper.shared
+    @ObservedObject private var gk = Gatekeeper.shared
     @Query(sort: [SortDescriptor<Meal>(\.createdAt, order: .reverse)])
     private var mealStore: [Meal]
     @State private var route: YouRoute? = nil
@@ -295,10 +295,10 @@ struct YouView: View {
             prow("✦", "Rafe Premium", value: nil) { route = .premium }
             prow("", "Account", value: data.appleID == nil ? nil : "Synced") { route = .account }
             prow("square.on.square.squared", "Rafe on your Home Screen",
-                 value: gatekeeper.premium ? (widgetUsed ? "On" : "3 taps") : "Premium") {
+                 value: gk.premium ? (widgetUsed ? "On" : "3 taps") : "Premium") {
                 openWidgetCard()
             }
-            if RatingMoments.chosen == nil && Gatekeeper.shared.seedDay >= 5 {
+            if RatingMoments.chosen == nil && gk.seedDay >= 5 {
                 prow("quote.bubble", "Leave a kind word", value: nil) { showKind = true }
             }
         }
@@ -432,7 +432,7 @@ struct YouView: View {
     }
 
     private func openWidgetCard() {
-        if !gatekeeper.premium { _ = gatekeeper.knock(.window) }
+        if !gk.premium { _ = gk.knock(.window) }
         route = .window
     }
 

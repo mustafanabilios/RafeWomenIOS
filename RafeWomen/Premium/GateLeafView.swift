@@ -83,12 +83,12 @@ struct PetalDot: View {
 
 struct TastePetals: View {
     let id: GateID
-    @ObservedObject private var gatekeeper = Gatekeeper.shared
+    @ObservedObject private var gk = Gatekeeper.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let left: Int = {
-            if case .tasteLeft(let n) = gatekeeper.state(id) { return n }
+            if case .tasteLeft(let n) = gk.state(id) { return n }
             return 0
         }()
         HStack(spacing: 3) {
@@ -103,10 +103,10 @@ struct TastePetals: View {
 
 struct TasteLockBadge: View {
     let id: GateID
-    @ObservedObject private var gatekeeper = Gatekeeper.shared
+    @ObservedObject private var gk = Gatekeeper.shared
 
     var body: some View {
-        if gatekeeper.state(id) == .locked {
+        if gk.state(id) == .locked {
             Image(systemName: "lock.fill")
                 .font(.system(size: 8, weight: .semibold))
                 .foregroundStyle(Color.rafeOnBrand)
@@ -167,18 +167,19 @@ struct SavedMealsMeter: View {
 
 #Preview("Gate lab") {
     struct Lab: View {
+        @ObservedObject private var gk = Gatekeeper.shared
         @State private var gate: GateID? = nil
         var body: some View {
             VStack(spacing: 12) {
-                Text("seed day \(Gatekeeper.shared.seedDay)").font(.headline)
+                Text("seed day \(gk.seedDay)").font(.headline)
                 ForEach([GateID.camera, .savedMeals, .ceremony]) { id in
-                    Button("\(id.rawValue) · \(String(describing: Gatekeeper.shared.state(id))) · consume=\(Gatekeeper.shared.consume(id))") {
-                        _ = Gatekeeper.shared.knock(id); gate = id
+                    Button("\(id.rawValue) · \(String(describing: gk.state(id))) · consume=\(gk.consume(id))") {
+                        _ = gk.knock(id); gate = id
                     }.font(.system(size: 12, weight: .semibold))
                 }
             }
             .gateHost(gate: $gate, stats: GateStats(flowers: 23, bouquets: 2,
-                      knocks: Gatekeeper.shared.knocksAll())) { }
+                      knocks: gk.knocksAll())) { }
         }
     }
     return Lab()

@@ -11,13 +11,17 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct MealReviewView: View {
 
     @State private var draft: MealDraft
+    @State private var showRoutingTrace = false
+    @State private var routingTraceText = ""
     var onSave: () -> Void
 
     @Environment(\.modelContext) private var modelContext
+    @ObservedObject private var gk = Gatekeeper.shared
 
     init(initialDraft: MealDraft, onSave: @escaping () -> Void) {
         _draft = State(initialValue: initialDraft)
@@ -48,6 +52,8 @@ struct MealReviewView: View {
 
                     if !draft.items.isEmpty {
                         MealBreakdownView(items: draft.items, totalCalories: draft.calories)
+                            .id(draft.analysisRefreshToken)
+                            .transition(.opacity)
                     }
 
                     fields
@@ -66,10 +72,10 @@ struct MealReviewView: View {
                 SaveToPantryButton(
                     isSaved: MealRepository(modelContext: modelContext).isSaved(draft),
                     onSave: {
-                        Gatekeeper.shared.gated(.savedMeals) {
+                        gk.gated(.savedMeals) {
                             do {
                                 try MealRepository(modelContext: modelContext).saveToPantry(
-                                    draft, countSlot: !Gatekeeper.shared.premium
+                                    draft, countSlot: !gk.premium
                                 )
                             }
                             catch { }
@@ -80,7 +86,7 @@ struct MealReviewView: View {
                         guard let saved = repository.savedMeal(matching: draft) else { return }
                         do {
                             if try repository.releaseFromPantry(saved) {
-                                Gatekeeper.shared.releaseSavedMealSlot()
+                                gk.releaseSavedMealSlot()
                             }
                         } catch { }
                     }
@@ -97,13 +103,61 @@ struct MealReviewView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RafeColor.background.ignoresSafeArea())
-        .onChange(of: draft) { _, _ in
-            // Any change after an analysis makes the user the source of
-            // truth for this meal.
-            if draft.analysisStatus == .analyzed {
+        .onChange(of: draft) { previous, updated in
+            // A producer refresh is not a user edit; keep normal review edits flagged.
+            guard previous.analysisRefreshToken == updated.analysisRefreshToken else { return }
+            if updated.analysisStatus == .analyzed {
                 draft.userEditedAfterAnalysis = true
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeAnalysisRefined)
+            .receive(on: DispatchQueue.main)) { notification in
+                guard let published = notification.object as? AnalysisRefinement else { return }
+                let update = AnalysisRefinementStore.shared.take(published.id) ?? published
+                applyRefinement(update)
+            }
+        .onAppear { consumePendingRefinement() }
+        .alert("Routing trace", isPresented: $showRoutingTrace) {
+            Button("Copy") { UIPasteboard.general.string = routingTraceText }
+            Button("Done", role: .cancel) {}
+        } message: {
+            Text(routingTraceText)
+                .font(.system(.footnote, design: .monospaced))
+        }
+    }
+
+    private func consumePendingRefinement() {
+        guard let id = draft.analysisRefinementID,
+              let update = AnalysisRefinementStore.shared.take(id) else { return }
+        applyRefinement(update)
+    }
+
+    private func applyRefinement(_ update: AnalysisRefinement) {
+        guard update.id == draft.analysisRefinementID, !draft.userEditedAfterAnalysis else { return }
+        let analysis = update.analysis
+        var refreshed = draft
+        refreshed.title = analysis.title
+        refreshed.calories = analysis.calories
+        refreshed.proteinGrams = analysis.proteinGrams
+        refreshed.carbohydrateGrams = analysis.carbohydrateGrams
+        refreshed.fatGrams = analysis.fatGrams
+        refreshed.fiberGrams = analysis.fiberGrams
+        refreshed.analysisSummary = analysis.summary
+        refreshed.analysisConfidence = analysis.confidence
+        refreshed.analysisIsModelGenerated = analysis.isModelGenerated ?? false
+        refreshed.analysisStatus = analysis.status
+        refreshed.analysisRefinementID = nil
+        refreshed.analysisRefreshToken = UUID()
+
+        var previousItems = draft.items
+        refreshed.items = analysis.items.map { incoming in
+            var item = incoming
+            if let index = previousItems.firstIndex(where: { RootNorm.key($0.name) == RootNorm.key(incoming.name) }) {
+                item.id = previousItems.remove(at: index).id
+            }
+            return item
+        }
+        withAnimation(.easeInOut(duration: 0.25)) { draft = refreshed }
     }
 
     private var canSave: Bool {
@@ -115,6 +169,11 @@ struct MealReviewView: View {
     private var statusRow: some View {
         HStack(spacing: RafeSpacing.m) {
             AnalysisStatusBadge(status: draft.analysisStatus)
+                .onLongPressGesture(minimumDuration: 0.55) {
+                    guard draft.analysisStatus == .analyzed else { return }
+                    routingTraceText = AnalysisPipeline.lastRoutingTraceJSON() ?? "No routing trace is stored yet."
+                    showRoutingTrace = true
+                }
             Spacer(minLength: 0)
             if let identifier = draft.imageLocalIdentifier {
                 MealPhotoThumbnail(identifier: identifier)
@@ -173,12 +232,35 @@ struct MealReviewView: View {
 
     private func save() {
         do {
-            try Self.log(draft.makeMeal(), in: modelContext)
+            let meal = draft.makeMeal()
+            try Self.log(meal, in: modelContext)
+            rememberBarcodeMeal()
+            DonationService.recordModelMeal(meal: meal, draft: draft)
         } catch {
             // Persistence failures surface through the disabled save
             // state staying available; the draft is not lost.
         }
         onSave()
+    }
+
+    private func rememberBarcodeMeal() {
+        guard let code = draft.barcodeCode else { return }
+        let itemGrams = draft.items.compactMap { item in
+            item.portionDescription.flatMap { RootNorm.grams(in: $0) }
+        }.reduce(0, +)
+        let grams = RootNorm.grams(in: draft.notes)
+            ?? RootNorm.grams(in: draft.title)
+            ?? draft.barcodeGrams
+            ?? (itemGrams > 0 ? itemGrams : 100)
+        guard grams > 0, grams.isFinite else { return }
+        BarcodeMemory.remember(code, .init(
+            name: draft.title,
+            kcalPer100: draft.calories * 100 / grams,
+            p: draft.proteinGrams * 100 / grams,
+            c: draft.carbohydrateGrams * 100 / grams,
+            f: draft.fatGrams * 100 / grams,
+            grams: grams
+        ))
     }
 }
 

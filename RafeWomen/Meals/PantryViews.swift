@@ -18,6 +18,7 @@ struct SaveToPantryButton: View {
     var onSave: () -> Void
     var onRelease: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var gk = Gatekeeper.shared
     @State private var burstProgress: CGFloat = 0
     @State private var echo = false
 
@@ -28,7 +29,7 @@ struct SaveToPantryButton: View {
                     onRelease()
                     echo = false
                 } else {
-                    let isLocked = Gatekeeper.shared.state(.savedMeals) == .locked
+                    let isLocked = gk.state(.savedMeals) == .locked
                     onSave()
                     guard !isLocked else { return }
                     if !reduceMotion {
