@@ -38,7 +38,7 @@ struct ScanPhotoView: View {
             )
 
             if isAnalyzing {
-                MealAnalyzingView(headline: "Estimating your meal…", busyNotice: busyNoticeText)
+                MealAnalyzingView(headline: "Estimating your meal…", busyNotice: busyNoticeText, photoProgress: true)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if let errorText {
                 RafeInfoNote(iconName: "exclamationmark.triangle", text: errorText)
@@ -89,6 +89,7 @@ struct ScanPhotoView: View {
         }
         .navigationTitle("Scan")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden()
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Back") { dismiss() }

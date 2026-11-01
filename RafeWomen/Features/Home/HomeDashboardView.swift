@@ -55,6 +55,7 @@ struct HomeDashboardView: View {
     @State private var expandedPeriod: MealType? = nil
     @State private var breakdown: MealMemory? = nil
     @State private var homeEcho: String? = nil
+    @State private var showHistory = false
     @State private var widgetWaterRevision = 0
     @State private var milestone: SeedMilestone?
     @State private var showHarvest = false
@@ -297,6 +298,18 @@ struct HomeDashboardView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                GeometryReader { proxy in
+                    Color.clear
+                        .preference(
+                            key: ScrollOffsetKey.self,
+                            value: proxy.frame(in: .named("pullspace")).minY
+                        )
+                        .background(PullScrollBounceDisabler().frame(width: 0, height: 0))
+                }
+                .frame(height: 1)
+                .opacity(0)
+                .accessibilityHidden(true)
+
                 HomeHeader(
                     name: YouLogic.displayName(data),
                     action: onOpenProfile
@@ -385,7 +398,8 @@ struct HomeDashboardView: View {
             .padding(.horizontal, Theme.screenPadding)
             .padding(.bottom, 160)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .modifier(PullToSearch(showHistory: $showHistory))
+        .pullToSearchDepth(progress: showHistory ? 1 : 0, reduceMotion: reduceMotion)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .background(Theme.background.ignoresSafeArea())
         .fullScreenCover(isPresented: $showHarvest) {
@@ -515,6 +529,14 @@ struct HomeDashboardView: View {
                     .shadow(color: Color.rafeStroke.opacity(0.14), radius: 12, y: 6)
                     .padding(.top, 58)
                     .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .overlay(alignment: .top) {
+            if showHistory {
+                HistoryPanel(show: $showHistory)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top))
+                    .zIndex(50)
             }
         }
     }

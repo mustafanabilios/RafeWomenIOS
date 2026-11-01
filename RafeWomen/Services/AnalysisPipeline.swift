@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import UIKit
 import os
 
 struct AnalysisRefinement: Sendable {
@@ -59,7 +60,68 @@ extension Notification.Name {
     static let rafeAnalysisRefined = Notification.Name("rafeAnalysisRefined")
 }
 
-/// Local, permanent LRU for complete analysis view models.
+enum MealImageNormalizer {
+    static let maximumDimension: CGFloat = 1024
+    private static let stageOneMaximumBytes = 300_000
+    private static let stageTwoMaximumBytes = 250_000
+    private static let stageThreeMaximumBytes = 200_000
+
+    static func normalize(_ data: Data) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let pixelWidth = image.size.width * image.scale
+        let pixelHeight = image.size.height * image.scale
+        let longestSide = max(pixelWidth, pixelHeight)
+        guard longestSide.isFinite, longestSide > 0 else { return nil }
+
+        let scale = min(1, maximumDimension / longestSide)
+        let targetSize = CGSize(
+            width: max(1, floor(pixelWidth * scale)),
+            height: max(1, floor(pixelHeight * scale))
+        )
+        let normalized = render(image, size: targetSize)
+
+        if let jpeg = normalized.jpegData(compressionQuality: 0.80),
+           jpeg.count <= stageOneMaximumBytes {
+            return jpeg
+        }
+        if let jpeg = normalized.jpegData(compressionQuality: 0.55),
+           jpeg.count <= stageTwoMaximumBytes {
+            return jpeg
+        }
+
+        var compactImage = normalized
+        while true {
+            guard let jpeg = compactImage.jpegData(compressionQuality: 0.35) else { return nil }
+            if jpeg.count <= stageThreeMaximumBytes { return jpeg }
+
+            let smallerSize = CGSize(
+                width: max(1, floor(compactImage.size.width * 0.85)),
+                height: max(1, floor(compactImage.size.height * 0.85))
+            )
+            if smallerSize == compactImage.size {
+                return compactImage.jpegData(compressionQuality: 0.01)
+            }
+            compactImage = render(compactImage, size: smallerSize)
+        }
+    }
+
+    private static func render(_ image: UIImage, size: CGSize) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        return renderer.image { context in
+            context.cgContext.setFillColor(UIColor.white.cgColor)
+            context.cgContext.fill(CGRect(origin: .zero, size: size))
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
+
+private struct MealImageNormalizationFailure: LocalizedError {
+    var errorDescription: String? { "That photo couldn't be prepared. Try another image." }
+}
+
 enum MealCache {
     static let defaultsKey = "rafe.analysis.cache-v2"
     static let capacity = 400
@@ -125,7 +187,6 @@ enum MealCache {
     }
 }
 
-/// Single analysis entry point. Cache and local matches return before any model call.
 final class AnalysisPipeline: AIService, @unchecked Sendable {
     private final class ServiceBox: @unchecked Sendable {
         let service: AIService
@@ -148,12 +209,18 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         var cacheHit = false
         var localMatch: LocalMatchRoute?
         var layer3: Layer3Route?
+        var layer3Attempts: [Layer3Attempt]?
         var finalSource = "pending"
+        var imgBytes: Int?
+        var imgModel: String?
+        var thinkingOff: Bool?
+        var escalated: Bool?
         let timestamp: Date
         let rawQueryText: String
 
         private enum CodingKeys: String, CodingKey {
-            case cacheKeyPrefix8, cacheHit, localMatch, layer3, finalSource, timestamp, rawQueryText
+            case cacheKeyPrefix8, cacheHit, localMatch, layer3, layer3Attempts, finalSource, imgBytes, imgModel
+            case thinkingOff, escalated, timestamp, rawQueryText
         }
 
         func encode(to encoder: Encoder) throws {
@@ -162,7 +229,12 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             try container.encode(cacheHit, forKey: .cacheHit)
             try container.encode(localMatch, forKey: .localMatch)
             try container.encode(layer3, forKey: .layer3)
+            try container.encodeIfPresent(layer3Attempts, forKey: .layer3Attempts)
             try container.encode(finalSource, forKey: .finalSource)
+            try container.encodeIfPresent(imgBytes, forKey: .imgBytes)
+            try container.encodeIfPresent(imgModel, forKey: .imgModel)
+            try container.encodeIfPresent(thinkingOff, forKey: .thinkingOff)
+            try container.encodeIfPresent(escalated, forKey: .escalated)
             try container.encode(timestamp, forKey: .timestamp)
             try container.encode(rawQueryText, forKey: .rawQueryText)
         }
@@ -215,8 +287,11 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
     }
 
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
-        let digest = SHA256.hash(data: imageData).map { String(format: "%02x", $0) }.joined()
-        return await analyze(.image(imageData), key: "img:" + digest)
+        guard let normalized = MealImageNormalizer.normalize(imageData) else {
+            throw MealImageNormalizationFailure()
+        }
+        let digest = SHA256.hash(data: normalized).map { String(format: "%02x", $0) }.joined()
+        return await analyze(.image(normalized), key: "img:" + digest)
     }
 
     private static func textCacheKey(_ normalizedText: String) -> String {
@@ -230,12 +305,18 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             timestamp: .now,
             rawQueryText: input.textValue ?? ""
         )
+        if case .image(let imageData) = input {
+            route.imgBytes = imageData.count
+            route.thinkingOff = true
+            route.escalated = false
+        }
         defer { Self.logRouting(route) }
 
         let cacheStart = Date()
         if let key, let cached = MealCache.value(for: key) {
             route.cacheHit = true
             route.finalSource = "cache"
+            route.imgModel = cached.modelName
             if let requestID = cached.refinementID {
                 scheduleRefinement(input, key: key, id: requestID)
             }
@@ -259,17 +340,33 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         let localTime = Date().timeIntervalSince(localStart)
 
         let netStart = Date()
-        let fallbackModel = Self.firstModel(for: input, service: model.service)
+        let fallbackModel = Self.firstModel(service: model.service)
         do {
             let raw = try await Self.request(input, using: model.service)
-            let result = Self.reconcile(raw)
+            var result = Self.reconcile(raw)
             let modelRoute = Layer3Route(
                 model: result.modelName ?? fallbackModel,
                 httpStatus: result.modelHTTPStatus,
                 ms: result.modelLatencyMilliseconds ?? Int(Date().timeIntervalSince(netStart) * 1000)
             )
             route.layer3 = modelRoute
+            route.layer3Attempts = result.layer3Attempts
             route.finalSource = "model"
+            if case .image(let imageData) = input {
+                route.imgBytes = imageData.count
+                route.imgModel = result.modelName ?? fallbackModel
+                route.thinkingOff = true
+                if model.service is GeminiAIService,
+                   (result.modelName ?? fallbackModel) != fallbackModel {
+                    route.escalated = true
+                }
+                if model.service is GeminiAIService, let confidence = result.confidence, confidence < 0.5 {
+                    let requestID = UUID()
+                    result.refinementID = requestID
+                    route.escalated = true
+                    if let key { scheduleRefinement(input, key: key, id: requestID) }
+                }
+            }
             Self.logLayer3Invocation(modelRoute)
             if let key { MealCache.store(result, for: key) }
             Self.log(cache: cacheTime, local: localTime, net: Date().timeIntervalSince(netStart),
@@ -284,6 +381,7 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                     ms: details.latencyMilliseconds
                 )
                 route.layer3 = modelRoute
+                route.layer3Attempts = details.layer3Attempts
                 Self.logLayer3Invocation(modelRoute)
             } else {
                 let modelRoute = Layer3Route(model: fallbackModel, httpStatus: nil, ms: elapsed)
@@ -292,6 +390,12 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             }
 
             let requestID = UUID()
+            if case .image(let imageData) = input {
+                route.imgBytes = imageData.count
+                route.imgModel = (error as? Layer3FailureDetails)?.modelName ?? fallbackModel
+                route.thinkingOff = true
+                route.escalated = model.service is GeminiAIService
+            }
             let localFallback = input.textValue.flatMap {
                 LocalPantryDB.match($0, minimumCoverage: 0, confidence: 0.4, note: Self.offlineNote)?.analysis
             }
@@ -308,9 +412,9 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         }
     }
 
-    private static func firstModel(for input: Input, service: AIService) -> String {
+    private static func firstModel(service: AIService) -> String {
         guard service is GeminiAIService else { return "MockAIService" }
-        return input.textValue == nil ? "gemini-2.5-flash" : "gemini-2.5-flash-lite"
+        return "gemini-3.5-flash-lite"
     }
 
     private static func logLayer3Invocation(_ layer: Layer3Route) {
@@ -420,11 +524,11 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             isModelGenerated: analysis.isModelGenerated,
             modelName: analysis.modelName,
             modelHTTPStatus: analysis.modelHTTPStatus,
-            modelLatencyMilliseconds: analysis.modelLatencyMilliseconds
+            modelLatencyMilliseconds: analysis.modelLatencyMilliseconds,
+            layer3Attempts: analysis.layer3Attempts
         )
     }
 
-    /// Expands integer calorie shares into per-item macros with largest-remainder allocation.
     static func expand(items: [(n: String, s: Int)],
                        totals: (kcal: Double, p: Double, c: Double, f: Double)) -> [FoodItem] {
         guard !items.isEmpty else { return [] }
@@ -465,7 +569,6 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
     }
 }
 
-/// Embedded, offline pantry index with normalized token overlap and bounded edit distance.
 enum LocalPantryDB {
     private struct Food: Decodable {
         let n: String
@@ -514,7 +617,8 @@ enum LocalPantryDB {
     private static let stopWords: Set<String> = [
         "a", "an", "the", "of", "with", "and", "plus", "one", "two", "three", "small", "medium", "large",
         "plate", "bowl", "serving", "portion", "pieces", "piece", "cup", "spoon", "spoons", "tablespoon", "tbsp",
-        "teaspoon", "tsp", "can", "glass", "g", "gram", "grams", "kg", "ml", "for", "on", "in", "و", "مع", "من", "في", "كوب", "ملعقة"
+        "teaspoon", "tsp", "can", "glass", "g", "gram", "grams", "kg", "ml", "for", "on", "in", "و", "مع", "من", "في", "كوب", "ملعقة",
+        "جرام", "جرامات", "غرام", "غرامات", "مل"
     ]
 
     private static let data = #"""
@@ -558,7 +662,194 @@ enum LocalPantryDB {
       {"n":"orange juice cup","al":["عصير"],"k":45,"p":1,"c":10,"f":0,"piece":250},
       {"n":"tea with sugar","al":["شاي"],"k":30,"p":0,"c":8,"f":0,"piece":200},
       {"n":"arabic coffee","al":["قهوة"],"k":2,"p":0,"c":0,"f":0,"piece":60},
-      {"n":"latte","al":["لاتيه"],"k":60,"p":3,"c":5,"f":3,"piece":240}
+      {"n":"latte","al":["لاتيه"],"k":60,"p":3,"c":5,"f":3,"piece":240},
+      {"n":"brown bread","al":["خبز أسمر","خبز القمح"],"k":247,"p":13,"c":41,"f":3},
+      {"n":"saj bread","al":["خبز صاج","shrak"],"k":275,"p":9,"c":55,"f":1},
+      {"n":"croissant","al":["كرواسون"],"k":406,"p":8,"c":45,"f":21,"piece":60},
+      {"n":"toast bread","al":["توست","خبز محمص"],"k":266,"p":9,"c":49,"f":3,"piece":30},
+      {"n":"pizza slice","al":["بيتزا"],"k":266,"p":11,"c":33,"f":10,"piece":110},
+      {"n":"manakish zaatar","al":["مناقيش زعتر","manakeesh"],"k":310,"p":8,"c":40,"f":14,"piece":120},
+      {"n":"cheese fatayer","al":["فطيرة جبن","فطاير جبنة"],"k":295,"p":10,"c":34,"f":13,"piece":90},
+      {"n":"spinach fatayer","al":["فطيرة سبانخ"],"k":245,"p":8,"c":32,"f":10,"piece":85},
+      {"n":"lahm bi ajeen","al":["لحم بعجين"],"k":285,"p":14,"c":28,"f":13,"piece":70},
+      {"n":"burger beef","al":["برجر لحم","beef burger"],"k":295,"p":17,"c":24,"f":16,"piece":150},
+      {"n":"shawarma beef","al":["شاورما لحم"],"k":220,"p":18,"c":14,"f":11},
+      {"n":"shawarma sandwich","al":["ساندويتش شاورما"],"k":240,"p":13,"c":26,"f":9,"piece":280},
+      {"n":"falafel sandwich","al":["ساندويتش فلافل"],"k":230,"p":9,"c":30,"f":9,"piece":260},
+      {"n":"club sandwich","al":["كلوب ساندويتش"],"k":220,"p":12,"c":22,"f":10,"piece":240},
+      {"n":"waffle","al":["وافل"],"k":291,"p":7,"c":37,"f":13,"piece":75},
+      {"n":"pancakes","al":["بانكيك","pancake"],"k":227,"p":6,"c":28,"f":10,"piece":60},
+      {"n":"muffin","al":["مافن","كعكة"],"k":297,"p":6,"c":46,"f":10,"piece":115},
+      {"n":"donut","al":["دونات","donut"],"k":421,"p":5,"c":52,"f":22,"piece":65},
+      {"n":"french toast","al":["توست فرنسي"],"k":239,"p":9,"c":24,"f":12,"piece":90},
+      {"n":"bagel","al":["بايغل","bagel"],"k":257,"p":10,"c":50,"f":2,"piece":90},
+      {"n":"tortilla wrap","al":["تورتيلا","wrap"],"k":297,"p":8,"c":51,"f":8,"piece":50},
+      {"n":"naan bread","al":["نان","خبز هندي"],"k":262,"p":9,"c":45,"f":5,"piece":80},
+      {"n":"biryani chicken","al":["برياني دجاج","biryani"],"k":175,"p":10,"c":22,"f":6},
+      {"n":"biryani lamb","al":["برياني لحم"],"k":195,"p":12,"c":22,"f":7},
+      {"n":"mandi chicken","al":["مندي دجاج","مندي"],"k":180,"p":11,"c":23,"f":5},
+      {"n":"majboos","al":["مجبوس"],"k":170,"p":9,"c":24,"f":5},
+      {"n":"mansaf","al":["منسف"],"k":210,"p":11,"c":22,"f":9},
+      {"n":"maqluba eggplant","al":["مقلوبة باذنجان"],"k":165,"p":6,"c":22,"f":6},
+      {"n":"maftool","al":["مفتول","moghrabieh"],"k":180,"p":7,"c":28,"f":5},
+      {"n":"musakhan","al":["مسخن"],"k":260,"p":12,"c":22,"f":14,"piece":350},
+      {"n":"mac and cheese","al":["ماك اند تشيز","macaroni cheese"],"k":210,"p":8,"c":24,"f":9},
+      {"n":"spaghetti bolognese","al":["سباغيتي بولونيز","معكرونة لحم"],"k":165,"p":9,"c":22,"f":5},
+      {"n":"pasta bechamel","al":["مكرونة بالبشاميل","pasta bechamel"],"k":180,"p":9,"c":22,"f":7},
+      {"n":"lasagna","al":["لازانيا"],"k":185,"p":10,"c":18,"f":8,"piece":250},
+      {"n":"ravioli","al":["رافيولي"],"k":175,"p":8,"c":24,"f":5,"piece":200},
+      {"n":"couscous","al":["كسكس","couscous"],"k":112,"p":4,"c":23,"f":0},
+      {"n":"rice with vermicelli","al":["رز بالشعيرية"],"k":145,"p":3,"c":29,"f":2},
+      {"n":"stuffed zucchini","al":["محشي كوسا","kousa mahshi"],"k":135,"p":6,"c":16,"f":5},
+      {"n":"stuffed eggplant","al":["محشي باذنجان","sheikh mahshi"],"k":150,"p":7,"c":15,"f":7},
+      {"n":"kebab","al":["كباب","kebab"],"k":250,"p":18,"c":3,"f":19,"piece":100},
+      {"n":"shish tawook","al":["شيش طاووق","tawook"],"k":165,"p":26,"c":2,"f":6,"piece":120},
+      {"n":"grilled lamb","al":["لحم مشوي","lamb grill"],"k":220,"p":24,"c":0,"f":14},
+      {"n":"beef steak","al":["ستيك لحم","steak"],"k":195,"p":26,"c":0,"f":10,"piece":200},
+      {"n":"grilled minced meat","al":["كفتة مشوية","kofta"],"k":245,"p":17,"c":4,"f":18,"piece":120},
+      {"n":"fried chicken","al":["دجاج مقلي","crispy chicken"],"k":245,"p":19,"c":11,"f":14,"piece":150},
+      {"n":"roast chicken","al":["دجاج مشوي بالفرن"],"k":190,"p":25,"c":0,"f":9,"piece":180},
+      {"n":"chicken curry","al":["دجاج بالكاري","curry chicken"],"k":175,"p":14,"c":8,"f":10},
+      {"n":"chicken lemon","al":["دجاج بالليمون"],"k":160,"p":22,"c":3,"f":7},
+      {"n":"tandoori chicken","al":["دجاج تندوري","tandoori"],"k":165,"p":24,"c":4,"f":6},
+      {"n":"turkey breast","al":["ديك رومي","turkey"],"k":135,"p":28,"c":0,"f":2},
+      {"n":"mortadella","al":["مرتديلا"],"k":280,"p":11,"c":4,"f":25,"piece":15},
+      {"n":"bacon","al":["لحم مقدد","bacon"],"k":541,"p":37,"c":1,"f":42,"piece":10},
+      {"n":"sausage","al":["سجق","سوسيس"],"k":301,"p":18,"c":3,"f":25,"piece":50},
+      {"n":"fried fish","al":["سمك مقلي"],"k":205,"p":20,"c":6,"f":11,"piece":150},
+      {"n":"salmon fillet","al":["سلمون","salmon"],"k":208,"p":20,"c":0,"f":13,"piece":150},
+      {"n":"shrimp","al":["جمبري","روبيان"],"k":99,"p":24,"c":0,"f":0,"piece":100},
+      {"n":"calamari","al":["كاليماري","حبار"],"k":175,"p":18,"c":8,"f":7,"piece":120},
+      {"n":"seafood mix","al":["مأكولات بحرية","seafood"],"k":145,"p":18,"c":3,"f":6},
+      {"n":"sardines canned","al":["سردين معلب","sardines"],"k":208,"p":25,"c":0,"f":11,"piece":90},
+      {"n":"fish fillet grilled","al":["فيليه سمك مشوي"],"k":135,"p":23,"c":0,"f":4,"piece":150},
+      {"n":"boiled chickpeas","al":["حمص مسلوق"],"k":164,"p":9,"c":27,"f":3},
+      {"n":"red lentils cooked","al":["عدس أحمر","shorbet adas"],"k":116,"p":9,"c":20,"f":0},
+      {"n":"white beans","al":["فاصوليا بيضاء","fasolia"],"k":139,"p":9,"c":25,"f":0},
+      {"n":"lobya","al":["لوبيا","black eyed peas"],"k":115,"p":8,"c":20,"f":0},
+      {"n":"peas cooked","al":["بازلاء","bassela"],"k":79,"p":5,"c":14,"f":0},
+      {"n":"molokhia","al":["ملوخية"],"k":55,"p":4,"c":7,"f":1},
+      {"n":"bamya","al":["بامية","okra"],"k":33,"p":2,"c":7,"f":0},
+      {"n":"fried eggplant","al":["باذنجان مقلي","magdous"],"k":240,"p":2,"c":12,"f":21},
+      {"n":"roasted eggplant","al":["باذنجان مشوي","babaganoush base"],"k":35,"p":1,"c":9,"f":0},
+      {"n":"mashed potato","al":["بطاطا مهروسة","puree"],"k":88,"p":2,"c":18,"f":1},
+      {"n":"cheddar cheese","al":["جبنة شيدر","cheddar"],"k":403,"p":25,"c":1,"f":33,"piece":30},
+      {"n":"feta cheese","al":["جبنة فيتا","feta"],"k":264,"p":14,"c":4,"f":21,"piece":30},
+      {"n":"mozzarella","al":["موزاريلا"],"k":280,"p":22,"c":2,"f":20,"piece":30},
+      {"n":"parmesan cheese","al":["بارميزان"],"k":431,"p":38,"c":4,"f":29,"piece":5},
+      {"n":"cream cheese","al":["جبنة كريمية","kiri"],"k":342,"p":6,"c":4,"f":34,"piece":20},
+      {"n":"ashta cream","al":["قشطة","ashta"],"k":235,"p":3,"c":4,"f":23,"piece":30},
+      {"n":"butter","al":["زبدة"],"k":717,"p":1,"c":0,"f":81,"piece":10},
+      {"n":"ghee","al":["سمن","samneh"],"k":900,"p":0,"c":0,"f":100,"piece":15},
+      {"n":"whole milk","al":["حليب كامل","milk"],"k":61,"p":3,"c":5,"f":3,"piece":240},
+      {"n":"skim milk","al":["حليب خالي الدسم"],"k":35,"p":3,"c":5,"f":0,"piece":240},
+      {"n":"laban rayeb","al":["لبن رايب","ayran"],"k":40,"p":3,"c":5,"f":1,"piece":240},
+      {"n":"halloumi grilled","al":["حلوم مشوي","halloumi grill"],"k":320,"p":22,"c":2,"f":26,"piece":60},
+      {"n":"fried egg","al":["بيض مقلي","fried egg"],"k":196,"p":14,"c":1,"f":15,"piece":55},
+      {"n":"omelette","al":["عجة","eggs omelette"],"k":154,"p":11,"c":2,"f":11,"piece":120},
+      {"n":"scrambled eggs","al":["بيض مخفوق","scrambled"],"k":149,"p":10,"c":2,"f":11,"piece":100},
+      {"n":"green salad","al":["سلطة خضراء","salad"],"k":20,"p":1,"c":4,"f":0,"piece":150},
+      {"n":"greek salad","al":["سلطة يونانية"],"k":95,"p":3,"c":6,"f":7,"piece":200},
+      {"n":"caesar salad","al":["سلطة سيزر","caesar"],"k":135,"p":6,"c":9,"f":9,"piece":200},
+      {"n":"cucumber","al":["خيار","cucumber"],"k":16,"p":1,"c":4,"f":0,"piece":100},
+      {"n":"tomato","al":["طماطم","bandora"],"k":18,"p":1,"c":4,"f":0,"piece":120},
+      {"n":"lettuce","al":["خس","khas"],"k":15,"p":1,"c":3,"f":0,"piece":60},
+      {"n":"carrot","al":["جزر","carrot"],"k":41,"p":1,"c":10,"f":0,"piece":75},
+      {"n":"bell pepper","al":["فلفل","felfel"],"k":31,"p":1,"c":6,"f":0,"piece":120},
+      {"n":"onion","al":["بصل","basal"],"k":40,"p":1,"c":9,"f":0,"piece":80},
+      {"n":"mushrooms","al":["فطر","mushrooms"],"k":22,"p":3,"c":3,"f":0,"piece":80},
+      {"n":"corn cup","al":["ذرة","corn"],"k":86,"p":3,"c":19,"f":1,"piece":160},
+      {"n":"olives","al":["زيتون","zeitoun"],"k":115,"p":1,"c":6,"f":11,"piece":30},
+      {"n":"avocado","al":["أفوكادو","avocado"],"k":160,"p":2,"c":9,"f":15,"piece":150},
+      {"n":"orange","al":["برتقال","burtuqal"],"k":47,"p":1,"c":12,"f":0,"piece":180},
+      {"n":"grapes","al":["عنب","enab"],"k":69,"p":1,"c":18,"f":0,"piece":150},
+      {"n":"strawberries","al":["فراولة","frawla"],"k":32,"p":1,"c":8,"f":0,"piece":150},
+      {"n":"blueberries","al":["توت","berries"],"k":57,"p":1,"c":14,"f":0,"piece":100},
+      {"n":"kiwi","al":["كيوي","kiwi"],"k":61,"p":1,"c":15,"f":1,"piece":75},
+      {"n":"watermelon","al":["بطيخ","bateekh"],"k":30,"p":1,"c":8,"f":0,"piece":300},
+      {"n":"melon","al":["شمام","shamam"],"k":34,"p":1,"c":8,"f":0,"piece":250},
+      {"n":"mango","al":["مانجو","manga"],"k":60,"p":1,"c":15,"f":0,"piece":200},
+      {"n":"pineapple","al":["أناناس","ananas"],"k":50,"p":1,"c":13,"f":0,"piece":165},
+      {"n":"peach","al":["خوخ","khokh"],"k":39,"p":1,"c":10,"f":0,"piece":150},
+      {"n":"apricot","al":["مشمش","mishmish"],"k":48,"p":1,"c":11,"f":0,"piece":35},
+      {"n":"fig fresh","al":["تين","teen"],"k":74,"p":1,"c":19,"f":0,"piece":50},
+      {"n":"pomegranate","al":["رمان","roman"],"k":83,"p":2,"c":19,"f":1,"piece":150},
+      {"n":"almonds","al":["لوز","loz"],"k":579,"p":21,"c":22,"f":50,"piece":30},
+      {"n":"cashews","al":["كاجو","cashew"],"k":553,"p":18,"c":30,"f":44,"piece":30},
+      {"n":"pistachios","al":["فستق","fostoq"],"k":560,"p":20,"c":28,"f":45,"piece":30},
+      {"n":"walnuts","al":["جوز","joz"],"k":654,"p":15,"c":14,"f":65,"piece":25},
+      {"n":"hazelnuts","al":["بندق","bondoq"],"k":628,"p":15,"c":17,"f":61,"piece":25},
+      {"n":"raisins","al":["زبيب","zabib"],"k":299,"p":3,"c":79,"f":0,"piece":30},
+      {"n":"dried figs","al":["تين مجفف"],"k":249,"p":3,"c":64,"f":1,"piece":10},
+      {"n":"prunes","al":["قراصيا","prunes"],"k":240,"p":2,"c":64,"f":0,"piece":30},
+      {"n":"medjool dates","al":["تمر مجهول","majhool"],"k":277,"p":2,"c":75,"f":0,"piece":24},
+      {"n":"dried apricot","al":["مشمش مجفف","qamaraddin"],"k":241,"p":3,"c":63,"f":0,"piece":15},
+      {"n":"kunafa","al":["كنافة","kunafeh"],"k":385,"p":7,"c":42,"f":21,"piece":120},
+      {"n":"baklava","al":["بقلاوة","baqlawa"],"k":428,"p":6,"c":43,"f":27,"piece":40},
+      {"n":"harissa","al":["هريسة","basbousa similar"],"k":375,"p":5,"c":52,"f":17,"piece":80},
+      {"n":"basbousa","al":["بسبوسة","namoura"],"k":395,"p":4,"c":55,"f":18,"piece":70},
+      {"n":"um ali","al":["أم علي","om ali"],"k":280,"p":5,"c":32,"f":15,"piece":180},
+      {"n":"qatayef","al":["قطايف","ataif"],"k":275,"p":6,"c":38,"f":12,"piece":50},
+      {"n":"awwama","al":["عوامة","luqaimat"],"k":370,"p":4,"c":52,"f":17,"piece":30},
+      {"n":"luqaimat","al":["لقيمات","lugaimat"],"k":365,"p":4,"c":51,"f":16,"piece":30},
+      {"n":"chocolate cake","al":["كيك شوكولاتة","choco cake"],"k":371,"p":5,"c":52,"f":16,"piece":110},
+      {"n":"vanilla cake","al":["كيك فانيليا","cake"],"k":297,"p":4,"c":52,"f":9,"piece":100},
+      {"n":"cheesecake","al":["تشيز كيك","cheesecake"],"k":321,"p":6,"c":26,"f":22,"piece":125},
+      {"n":"ice cream scoop","al":["آيس كريم","ice cream"],"k":207,"p":4,"c":24,"f":11,"piece":75},
+      {"n":"creme caramel","al":["كريم كراميل","flan"],"k":147,"p":3,"c":23,"f":5,"piece":120},
+      {"n":"muhallabia","al":["مهلبية","mhallabi"],"k":140,"p":3,"c":20,"f":6,"piece":150},
+      {"n":"rice pudding","al":["أرز بحليب","riz bi haleeb"],"k":135,"p":3,"c":22,"f":4,"piece":150},
+      {"n":"turkish coffee","al":["قهوة تركية","turkish coffee"],"k":5,"p":0,"c":1,"f":0,"piece":60},
+      {"n":"americano","al":["قهوة أمريكية","black coffee"],"k":2,"p":0,"c":0,"f":0,"piece":240},
+      {"n":"cappuccino","al":["كابتشينو"],"k":50,"p":3,"c":4,"f":3,"piece":180},
+      {"n":"espresso","al":["إسبريسو"],"k":2,"p":0,"c":0,"f":0,"piece":30},
+      {"n":"mocha","al":["موكا","cafe mocha"],"k":85,"p":3,"c":12,"f":3,"piece":240},
+      {"n":"green tea","al":["شاي أخضر","green tea"],"k":2,"p":0,"c":0,"f":0,"piece":240},
+      {"n":"mint tea","al":["شاي نعناع","mint tea"],"k":15,"p":0,"c":4,"f":0,"piece":200},
+      {"n":"fresh orange juice","al":["عصير برتقال طازج","fresh juice"],"k":45,"p":1,"c":10,"f":0,"piece":250},
+      {"n":"lemonade","al":["ليموناضة","lemonana"],"k":40,"p":0,"c":10,"f":0,"piece":300},
+      {"n":"mango smoothie","al":["سموذي مانجو","smoothie"],"k":90,"p":1,"c":19,"f":1,"piece":300},
+      {"n":"hot chocolate","al":["شوكولاتة ساخنة","hot choc"],"k":89,"p":3,"c":14,"f":3,"piece":240},
+      {"n":"apple juice","al":["عصير تفاح","apple juice"],"k":46,"p":0,"c":11,"f":0,"piece":250},
+      {"n":"coconut water","al":["ماء جوز الهند","coconut water"],"k":19,"p":1,"c":4,"f":0,"piece":250},
+      {"n":"strawberry juice","al":["عصير فراولة"],"k":50,"p":0,"c":13,"f":0,"piece":250},
+      {"n":"hummus with tahini","al":["حمص بالطحينة"],"k":177,"p":8,"c":14,"f":10},
+      {"n":"toum","al":["ثومية","toom"],"k":470,"p":1,"c":12,"f":48},
+      {"n":"mayonnaise","al":["مايونيز","mayo"],"k":680,"p":1,"c":1,"f":75,"piece":15},
+      {"n":"ketchup","al":["كاتشب","ketchup"],"k":112,"p":2,"c":26,"f":0,"piece":15},
+      {"n":"mustard","al":["مستردة","mustard"],"k":66,"p":4,"c":6,"f":4,"piece":5},
+      {"n":"soy sauce","al":["صوص صويا","soy sauce"],"k":53,"p":8,"c":5,"f":0,"piece":15},
+      {"n":"olive oil tbsp","al":["ملعقة زيت زيتون","olive oil"],"k":884,"p":0,"c":0,"f":100,"piece":14},
+      {"n":"honey tbsp","al":["ملعقة عسل","honey"],"k":304,"p":0,"c":82,"f":0,"piece":21},
+      {"n":"jam tbsp","al":["ملعقة مربى","jam"],"k":262,"p":0,"c":69,"f":0,"piece":20},
+      {"n":"nutella tbsp","al":["نوتيلا"],"k":539,"p":6,"c":58,"f":31,"piece":15},
+      {"n":"peanut butter tbsp","al":["زبدة فول سوداني","peanut butter"],"k":588,"p":25,"c":20,"f":50,"piece":16},
+      {"n":"almond butter tbsp","al":["زبدة لوز"],"k":614,"p":21,"c":19,"f":56,"piece":16},
+      {"n":"dark chocolate","al":["شوكولاتة داكنة","dark chocolate"],"k":546,"p":5,"c":60,"f":31,"piece":20},
+      {"n":"taco","al":["تاكو","taco"],"k":226,"p":11,"c":21,"f":11,"piece":170},
+      {"n":"burrito","al":["بوريتو","burrito"],"k":180,"p":8,"c":22,"f":7,"piece":350},
+      {"n":"sushi roll","al":["سوشي","sushi"],"k":150,"p":6,"c":25,"f":3,"piece":120},
+      {"n":"spring roll","al":["سبرينج رول","spring roll"],"k":195,"p":5,"c":22,"f":9,"piece":50},
+      {"n":"hot dog","al":["هوت دوغ","hotdog"],"k":247,"p":11,"c":20,"f":14,"piece":150},
+      {"n":"beef shawarma plate","al":["صحن شاورما لحم"],"k":210,"p":15,"c":18,"f":9},
+      {"n":"chicken shawarma plate","al":["صحن شاورما دجاج"],"k":195,"p":18,"c":16,"f":7},
+      {"n":"mixed grill","al":["مشاوي مشكلة","mixed grill"],"k":230,"p":20,"c":5,"f":15,"piece":250},
+      {"n":"meat with rice","al":["لحم مع رز"],"k":185,"p":11,"c":22,"f":6},
+      {"n":"chicken and fries","al":["دجاج مع بطاطا","chicken fries"],"k":235,"p":15,"c":22,"f":10},
+      {"n":"butter chicken","al":["دجاج بالزبدة","butter chicken"],"k":185,"p":12,"c":8,"f":12},
+      {"n":"chicken tikka","al":["تكا دجاج","tikka"],"k":175,"p":22,"c":5,"f":7},
+      {"n":"gyro","al":["جيرو","gyros"],"k":215,"p":14,"c":18,"f":10,"piece":280},
+      {"n":"falafel plate","al":["صحن فلافل"],"k":250,"p":11,"c":26,"f":12},
+      {"n":"stuffed vine leaves","al":["ورق عنب محشي"],"k":168,"p":4,"c":20,"f":9,"piece":50},
+      {"n":"rice and yogurt","al":["رز ولبن","ryce laban"],"k":95,"p":4,"c":16,"f":2},
+      {"n":"freekeh with chicken","al":["فريكة دجاج"],"k":205,"p":15,"c":25,"f":5},
+      {"n":"freekeh with meat","al":["فريكة لحم"],"k":220,"p":16,"c":24,"f":7},
+      {"n":"baked kibbeh","al":["كبة بالصينية","kibbeh bil saneh"],"k":240,"p":10,"c":22,"f":13,"piece":120},
+      {"n":"yogurt soup","al":["شوربة لبن","laban soup"],"k":70,"p":4,"c":8,"f":2,"piece":250},
+      {"n":"vegetable soup","al":["شوربة خضار","veg soup"],"k":45,"p":2,"c":7,"f":1,"piece":250},
+      {"n":"chicken soup","al":["شوربة دجاج","chicken soup"],"k":55,"p":5,"c":4,"f":2,"piece":250},
+      {"n":"beef stew","al":["يخنة لحم","stew"],"k":145,"p":10,"c":10,"f":7},
+      {"n":"musakhan roll","al":["مسخن رول","musakhan wrap"],"k":245,"p":11,"c":22,"f":13,"piece":200}
     ]
     """#
 
@@ -760,4 +1051,3 @@ enum LocalPantryDB {
         return (value, unit)
     }
 }
-

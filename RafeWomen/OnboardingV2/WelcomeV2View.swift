@@ -1,8 +1,11 @@
 import SwiftUI
+import AuthenticationServices
 
 struct WelcomeV2View: View {
     var onNext: () -> Void
     @EnvironmentObject private var data: RafeOnboardingData
+    @State private var signInEcho: String? = nil
+    @State private var hasAdvanced = false
 
     var body: some View {
         ZStack {
@@ -39,7 +42,7 @@ struct WelcomeV2View: View {
                     .foregroundStyle(Color.rafeSub)
                     .padding(.top, 16)
 
-                Button(action: onNext) {
+                Button(action: advance) {
                     Text("Get Started")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.rafeOnBrand)
@@ -50,10 +53,23 @@ struct WelcomeV2View: View {
                 .padding(.top, 30)
 
                 Button {
-                    signInApple { userID in
-                        data.appleID = userID
-                        data.persist()
-                    }
+                    signInEcho = nil
+                    signInApple(
+                        onID: { userID in
+                            Task { @MainActor in
+                                data.appleID = userID
+                                data.persist()
+                                advance()
+                            }
+                        },
+                        onError: { error in
+                            Task { @MainActor in
+                                if let appleError = error as? ASAuthorizationError,
+                                   appleError.code == .canceled { return }
+                                signInEcho = "the gate didn't open — try again when you're ready."
+                            }
+                        }
+                    )
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "apple.logo")
@@ -69,6 +85,16 @@ struct WelcomeV2View: View {
                 .clipShape(Capsule())
                 .padding(.top, 12)
 
+                if let signInEcho {
+                    Text(signInEcho)
+                        .font(.system(size: 12, weight: .medium, design: .serif).italic())
+                        .foregroundStyle(Color.rafeSub)
+                        .frame(maxWidth: .infinity)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 8)
+                        .transition(.opacity)
+                }
+
                 Text("Everything stays on your device unless you choose to sync.")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Color.rafeSub.opacity(0.7))
@@ -77,6 +103,12 @@ struct WelcomeV2View: View {
                 Spacer()
             }
         }
+    }
+
+    private func advance() {
+        guard !hasAdvanced else { return }
+        hasAdvanced = true
+        onNext()
     }
 }
 

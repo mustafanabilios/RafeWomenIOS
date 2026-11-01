@@ -11,6 +11,13 @@
 
 import Foundation
 
+struct Layer3Attempt: Equatable, Sendable, Codable {
+    var model: String
+    var httpStatus: Int?
+    var ms: Int
+    var err: String?
+}
+
 /// The result of analyzing a meal description or image. Values are
 /// estimates presented for review — never authoritative numbers.
 struct MealAnalysisResult: Equatable, Sendable, Codable {
@@ -29,6 +36,7 @@ struct MealAnalysisResult: Equatable, Sendable, Codable {
     var modelName: String?
     var modelHTTPStatus: Int?
     var modelLatencyMilliseconds: Int?
+    var layer3Attempts: [Layer3Attempt]?
 
     init(
         title: String,
@@ -45,7 +53,8 @@ struct MealAnalysisResult: Equatable, Sendable, Codable {
         isModelGenerated: Bool? = nil,
         modelName: String? = nil,
         modelHTTPStatus: Int? = nil,
-        modelLatencyMilliseconds: Int? = nil
+        modelLatencyMilliseconds: Int? = nil,
+        layer3Attempts: [Layer3Attempt]? = nil
     ) {
         self.title = title
         self.calories = calories
@@ -62,6 +71,7 @@ struct MealAnalysisResult: Equatable, Sendable, Codable {
         self.modelName = modelName
         self.modelHTTPStatus = modelHTTPStatus
         self.modelLatencyMilliseconds = modelLatencyMilliseconds
+        self.layer3Attempts = layer3Attempts
     }
 }
 
@@ -69,6 +79,11 @@ protocol Layer3FailureDetails: Error {
     var modelName: String { get }
     var httpStatus: Int? { get }
     var latencyMilliseconds: Int { get }
+    var layer3Attempts: [Layer3Attempt]? { get }
+}
+
+extension Layer3FailureDetails {
+    var layer3Attempts: [Layer3Attempt]? { nil }
 }
 
 protocol AIService {

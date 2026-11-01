@@ -173,65 +173,109 @@ struct AddMealSheet: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            composer
-                .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .camera:
-                        CameraCaptureView(service: analysisService) { draft in
-                            pushReview(draft)
-                        } onDescribe: {
-                            // "Describe it instead": back to the composer,
-                            // same as the barcode screen's escape hatch.
-                            path.removeLast()
-                        }
-                    case .scan:
-                        ScanPhotoView(service: analysisService) { draft in
-                            pushReview(draft)
-                        }
-                    case .savedMeals:
-                        SavedMealsView { draft in
-                            pushReview(draft)
-                        }
-                    case .manualEntry:
-                        ManualEntryView(mealType: $selectedMealType) { draft in
-                            path.append(.review(draft))
-                        }
-                    case .barcodeScanner:
-                        ScannerScreen(
-                            onDismiss: {
-                                if path.isEmpty {
-                                    dismiss()
-                                } else {
-                                    path.removeLast()
-                                }
-                            },
-                            onAdd: { name, kcal, protein, carbs, fat, grams in
-                                let meal = Meal(
-                                    createdAt: entryDate ?? .now,
-                                    mealType: selectedMealType,
-                                    title: name,
-                                    calories: kcal,
-                                    proteinGrams: protein,
-                                    carbohydrateGrams: carbs,
-                                    fatGrams: fat,
-                                    source: .barcode,
-                                    notes: "\(Int(grams)) g"
-                                )
-                                try? MealReviewView.log(meal, in: modelContext)
-                                path.removeAll()
-                            },
-                            onDescribe: { code in
-                                pendingBarcodeCode = code
-                                query = "barcode \(code) "
+            RafeSheetScaffold {
+                headerRow
+            } card: {
+                inputCardSlot
+            } actions: {
+                analyzeRowSlot
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .camera:
+                    CameraCaptureView(service: analysisService) { draft in
+                        pushReview(draft)
+                    } onDescribe: {
+                        // "Describe it instead": back to the composer,
+                        // same as the barcode screen's escape hatch.
+                        path.removeLast()
+                    }
+                case .scan:
+                    ScanPhotoView(service: analysisService) { draft in
+                        pushReview(draft)
+                    }
+                case .savedMeals:
+                    SavedMealsView { draft in
+                        pushReview(draft)
+                    }
+                case .manualEntry:
+                    ManualEntryView(mealType: $selectedMealType) { draft in
+                        path.append(.review(draft))
+                    }
+                case .barcodeScanner:
+                    ScannerScreen(
+                        onDismiss: {
+                            if path.isEmpty {
+                                dismiss()
+                            } else {
+                                path.removeLast()
                             }
-                        )
-                    case .review(let draft):
-                        MealReviewView(initialDraft: draft) {
-                            dismiss()
+                        },
+                        onAdd: { name, kcal, protein, carbs, fat, grams in
+                            let meal = Meal(
+                                createdAt: entryDate ?? .now,
+                                mealType: selectedMealType,
+                                title: name,
+                                calories: kcal,
+                                proteinGrams: protein,
+                                carbohydrateGrams: carbs,
+                                fatGrams: fat,
+                                source: .barcode,
+                                notes: "\(Int(grams)) g"
+                            )
+                            try? MealReviewView.log(meal, in: modelContext)
+                            path.removeAll()
+                        },
+                        onDescribe: { code in
+                            pendingBarcodeCode = code
+                            query = "barcode \(code) "
                         }
+                    )
+                case .review(let draft):
+                    MealReviewView(initialDraft: draft) {
+                        dismiss()
                     }
                 }
+            }
+            .onReceive(busyPollTimer) { _ in
+                if isAnalyzing { busyPoll += 1 }
+            }
+            .onReceive(analysisProgressTimer) { _ in
+                guard isAnalyzing else { return }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                    analysisMessageIndex = (analysisMessageIndex + 1) % analysisProgressMessages.count
+                    sproutPulse.toggle()
+                }
+            }
+            .onAppear {
+                analysisService.prepareForAnalysis()
+                rebuildRootIndex()
+                if let presetType = data.addPresetType {
+                    selectedMealType = presetType
+                    data.addPresetType = nil
+                } else if let initialMealType {
+                    selectedMealType = initialMealType
+                }
+                if !UserDefaults.standard.bool(forKey: "rafe.taste.hintShown"),
+                   case .tasteLeft = gk.state(.camera) {
+                    tasteHint = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                        withAnimation(.rafeFade) { tasteHint = false }
+                        UserDefaults.standard.set(true, forKey: "rafe.taste.hintShown")
+                    }
+                }
+            }
+            .onChange(of: query) { _, value in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    guard value == query else { return }
+                    debounced = value
+                    let shouldShow = RootNorm.key(value).count >= 2
+                    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .rafeFade) {
+                        showRoots = shouldShow
+                    }
+                }
+            }
         }
         .background(Theme.background.ignoresSafeArea())
         .sheet(item: $offline) { memory in
@@ -275,169 +319,123 @@ struct AddMealSheet: View {
 
     // MARK: - Composer
 
-    private var composer: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                AddMealHeader(onClose: { dismiss() })
-                    .padding(.bottom, 2)
+    private var headerRow: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            AddMealHeader(onClose: { dismiss() })
+            MealTypeMenu(selection: $selectedMealType)
+        }
+    }
 
-                MealTypeMenu(selection: $selectedMealType)
-
-                MealInputCard(
-                    text: $query,
-                    mealType: selectedMealType,
-                    focus: $isInputFocused,
-                    isRecentsOpen: $isRecentsOpen,
-                    tasteHint: tasteHint,
-                    onCamera: {
-                        gk.gated(.camera) { openCamera() }
-                    },
-                    onBarcode: {
-                        gk.gated(.barcode) { openBarcode() }
-                    },
-                    onSavedMeals: { path.append(.savedMeals) },
-                    rootPanel: showRoots ? RootResultsPanel(
-                        roots: rootIndex.search(debounced),
-                        pantry: pantryMatches,
-                        onRoot: { memory in
-                            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
-                            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .rafeFade) {
-                                showRoots = false
-                            }
-                            offline = memory
-                        },
-                        onPantry: { id in
-                            guard let meal = allMeals.first(where: { $0.id == id && $0.isPantryTemplate }) else { return }
+    private var inputCardSlot: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            MealInputCard(
+                text: $query,
+                mealType: selectedMealType,
+                focus: $isInputFocused,
+                isRecentsOpen: $isRecentsOpen,
+                tasteHint: tasteHint,
+                onCamera: {
+                    gk.gated(.camera) { openCamera() }
+                },
+                onBarcode: {
+                    gk.gated(.barcode) { openBarcode() }
+                },
+                onSavedMeals: { path.append(.savedMeals) },
+                rootPanel: showRoots ? RootResultsPanel(
+                    roots: rootIndex.search(debounced),
+                    pantry: pantryMatches,
+                    onRoot: { memory in
+                        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+                        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .rafeFade) {
                             showRoots = false
-                            pushReview(MealDraft(from: meal))
-                        },
-                        onForget: { rootIndex.forget($0) }
-                    ) : nil
-                )
-
-                if isAnalyzing {
-                    analysisProgressLine
-                        .transition(.opacity)
-                }
-
-                if let errorText {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.onBerry)
-                        Text(errorText)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.onBerry)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.berryAlert, in: RoundedRectangle(cornerRadius: 16))
-                    .transition(.opacity)
-                }
-
-                if let busyNoticeText {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "hourglass")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.onPetal)
-                        Text(busyNoticeText)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.onPetal)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.petal, in: RoundedRectangle(cornerRadius: 16))
-                    .transition(.opacity)
-                    .accessibilityElement(children: .combine)
-                }
-
-                if !showRoots {
-                    if isRecentsOpen {
-                        RecentsList(entries: recents) { entry in
-                            query = entry.title
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                isRecentsOpen = false
-                            }
                         }
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                    } else {
-                        SuggestionChips(
-                            mealType: selectedMealType,
-                            suggestions: suggestions,
-                            text: query,
-                            onToggle: { chip in
-                                query = AddMealPresentationModel.text(byToggling: chip, in: query)
-                                chipPulse += 1
-                            }
-                        )
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-                }
-
-                // Breathing room so content never sticks to the actions.
-                Color.clear.frame(height: 24)
-            }
-            .padding(.horizontal, Theme.screenPadding)
-            .padding(.top, 4)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .sensoryFeedback(.selection, trigger: chipPulse)
-        .onReceive(busyPollTimer) { _ in
-            if isAnalyzing { busyPoll += 1 }
-        }
-        .onReceive(analysisProgressTimer) { _ in
-            guard isAnalyzing else { return }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-                analysisMessageIndex = (analysisMessageIndex + 1) % analysisProgressMessages.count
-                sproutPulse.toggle()
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            BottomActions(
-                canAnalyze: canAnalyze,
-                isAnalyzing: isAnalyzing,
-                analysisStartedAt: analysisStartedAt,
-                reduceTransparency: reduceTransparency,
-                reduceMotion: reduceMotion,
-                onAnalyze: { analyze() },
-                onManual: {
-                    // The "+" circle opens the manual-entry page; its
-                    // draft flows into the shared review screen like
-                    // every other input method.
-                    path.append(.manualEntry)
-                }
+                        offline = memory
+                    },
+                    onPantry: { id in
+                        guard let meal = allMeals.first(where: { $0.id == id && $0.isPantryTemplate }) else { return }
+                        showRoots = false
+                        pushReview(MealDraft(from: meal))
+                    },
+                    onForget: { rootIndex.forget($0) }
+                ) : nil
             )
-        }
-        .onAppear {
-            analysisService.prepareForAnalysis()
-            rebuildRootIndex()
-            if let presetType = data.addPresetType {
-                selectedMealType = presetType
-                data.addPresetType = nil
-            } else if let initialMealType {
-                selectedMealType = initialMealType
+
+            if isAnalyzing {
+                analysisProgressLine
+                    .transition(.opacity)
             }
-            if !UserDefaults.standard.bool(forKey: "rafe.taste.hintShown"),
-               case .tasteLeft = gk.state(.camera) {
-                tasteHint = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                    withAnimation(.rafeFade) { tasteHint = false }
-                    UserDefaults.standard.set(true, forKey: "rafe.taste.hintShown")
+
+            if let errorText {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.onBerry)
+                    Text(errorText)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.onBerry)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.berryAlert, in: RoundedRectangle(cornerRadius: 16))
+                .transition(.opacity)
+            }
+
+            if let busyNoticeText {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "hourglass")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.onPetal)
+                    Text(busyNoticeText)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.onPetal)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.petal, in: RoundedRectangle(cornerRadius: 16))
+                .transition(.opacity)
+                .accessibilityElement(children: .combine)
+            }
+
+            if !showRoots {
+                if isRecentsOpen {
+                    RecentsList(entries: recents) { entry in
+                        query = entry.title
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isRecentsOpen = false
+                        }
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                } else {
+                    SuggestionChips(
+                        mealType: selectedMealType,
+                        suggestions: suggestions,
+                        text: query,
+                        onToggle: { chip in
+                            query = AddMealPresentationModel.text(byToggling: chip, in: query)
+                            chipPulse += 1
+                        }
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
         }
-        .onChange(of: query) { _, value in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                guard value == query else { return }
-                debounced = value
-                let shouldShow = RootNorm.key(value).count >= 2
-                withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .rafeFade) {
-                    showRoots = shouldShow
-                }
+        .sensoryFeedback(.selection, trigger: chipPulse)
+    }
+
+    private var analyzeRowSlot: some View {
+        BottomActions(
+            canAnalyze: canAnalyze,
+            isAnalyzing: isAnalyzing,
+            analysisStartedAt: analysisStartedAt,
+            reduceTransparency: reduceTransparency,
+            reduceMotion: reduceMotion,
+            onAnalyze: { analyze() },
+            onManual: {
+                path.append(.manualEntry)
             }
-        }
+        )
     }
 
     // MARK: - Analyze (same service call and destination as before)
@@ -986,15 +984,16 @@ struct BottomActions: View {
     var onAnalyze: () -> Void
     var onManual: () -> Void
 
+    private var actionButtons: some View {
+        HStack(spacing: 12) {
+            analyzeButton
+            manualButton
+        }
+    }
+
     var body: some View {
         GlassEffectContainer(spacing: 12) {
-            HStack(spacing: 12) {
-                analyzeButton
-                manualButton
-            }
-            .padding(.horizontal, Theme.screenPadding)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
+            actionButtons
         }
     }
 

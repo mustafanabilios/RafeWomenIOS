@@ -30,6 +30,11 @@ final class AuthService: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
     private(set) var session: AppleSession?
     private var authorizationController: ASAuthorizationController?
     private var pendingIDCallback: ((String) -> Void)?
+    private var pendingErrorCallback: ((Error) -> Void)?
+
+    private enum AuthorizationFailure: Error {
+        case invalidAppleCredential
+    }
 
     /// nil means "not checked yet".
     private(set) var isICloudAvailable: Bool?
@@ -48,7 +53,15 @@ final class AuthService: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
 
     /// Uses the app's existing AuthService for Apple's stable user identifier.
     func signInWithApple(onID: @escaping (String) -> Void) {
+        signInWithApple(onID: onID, onError: { _ in })
+    }
+
+    func signInWithApple(
+        onID: @escaping (String) -> Void,
+        onError: @escaping (Error) -> Void
+    ) {
         pendingIDCallback = onID
+        pendingErrorCallback = onError
         let request = ASAuthorizationAppleIDProvider().createRequest()
         request.requestedScopes = [.fullName, .email]
         let controller = ASAuthorizationController(authorizationRequests: [request])
@@ -70,19 +83,30 @@ final class AuthService: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.handleAuthorization(.success(authorization))
-            if let credential = authorization.credential as? ASAuthorizationAppleIDCredential {
-                let completion = self.pendingIDCallback
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
+                let failure = self.pendingErrorCallback
                 self.pendingIDCallback = nil
-                completion?(credential.user)
+                self.pendingErrorCallback = nil
+                self.authorizationController = nil
+                failure?(AuthorizationFailure.invalidAppleCredential)
+                return
             }
+            let completion = self.pendingIDCallback
+            self.pendingIDCallback = nil
+            self.pendingErrorCallback = nil
+            completion?(credential.user)
             self.authorizationController = nil
         }
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
         DispatchQueue.main.async { [weak self] in
-            self?.pendingIDCallback = nil
-            self?.authorizationController = nil
+            guard let self else { return }
+            let failure = self.pendingErrorCallback
+            self.pendingIDCallback = nil
+            self.pendingErrorCallback = nil
+            self.authorizationController = nil
+            failure?(error)
         }
     }
 

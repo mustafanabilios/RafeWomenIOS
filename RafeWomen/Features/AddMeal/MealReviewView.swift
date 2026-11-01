@@ -37,7 +37,11 @@ struct MealReviewView: View {
                         subtitle: "Everything below is editable — you know your meal best."
                     )
 
-                    statusRow
+                    if draft.analysisStatus == .analyzed {
+                        statusCard
+                    } else {
+                        statusRow
+                    }
 
                     if let entryDate = draft.entryDate {
                         RafeInfoNote(
@@ -46,7 +50,7 @@ struct MealReviewView: View {
                         )
                     }
 
-                    if let summary = draft.analysisSummary {
+                    if draft.analysisStatus != .analyzed, let summary = draft.analysisSummary {
                         RafeInfoNote(iconName: "sparkles", text: summary)
                     }
 
@@ -178,6 +182,47 @@ struct MealReviewView: View {
             if let identifier = draft.imageLocalIdentifier {
                 MealPhotoThumbnail(identifier: identifier)
             }
+        }
+    }
+
+    private var statusCard: some View {
+        HStack(alignment: .top, spacing: 12) {
+            // أيقونة صغيرة
+            Image(systemName: "sparkles")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color.rafeBrand)
+                .padding(.top, 2)
+
+            // المحتوى
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Analyzed estimate")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.rafeBrand)
+
+                Text(draft.analysisSummary ?? "Estimated from familiar pantry foods — review portions and adjust what feels right.")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+            if let identifier = draft.imageLocalIdentifier {
+                MealPhotoThumbnail(identifier: identifier)
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.rafeBrand.opacity(0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.rafeBrand.opacity(0.15), lineWidth: 1)
+        )
+        .onLongPressGesture(minimumDuration: 0.55) {
+            routingTraceText = AnalysisPipeline.lastRoutingTraceJSON() ?? "No routing trace is stored yet."
+            showRoutingTrace = true
         }
     }
 

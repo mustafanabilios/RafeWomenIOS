@@ -32,6 +32,7 @@ struct InsightsV2View: View {
     @State private var donationCandidate: MealDonationCandidate?
     @State private var showPermCard = false
     @State private var showKind = false
+    @State private var showHistory = false
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
@@ -218,10 +219,16 @@ struct InsightsV2View: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: MeadowScrollOffsetPreferenceKey.self,
-                        value: proxy.frame(in: .named("meadowScroll")).minY
-                    )
+                    Color.clear
+                        .preference(
+                            key: MeadowScrollOffsetPreferenceKey.self,
+                            value: proxy.frame(in: .named("meadowScroll")).minY
+                        )
+                        .preference(
+                            key: ScrollOffsetKey.self,
+                            value: proxy.frame(in: .named("pullspace")).minY - 12
+                        )
+                        .background(PullScrollBounceDisabler().frame(width: 0, height: 0))
                 }
                 .frame(height: 1)
                 .opacity(0)
@@ -266,8 +273,9 @@ struct InsightsV2View: View {
             .padding(.top, 12)
             .padding(.bottom, 130)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .coordinateSpace(name: "meadowScroll")
+        .modifier(PullToSearch(showHistory: $showHistory))
+        .pullToSearchDepth(progress: showHistory ? 1 : 0, reduceMotion: reduceMotion)
         .onPreferenceChange(MeadowScrollOffsetPreferenceKey.self) { life.updateScrollOffset($0) }
         .onChange(of: reduceMotion) { _, newValue in life.setReduceMotion(newValue) }
         .background(Theme.background.ignoresSafeArea())
@@ -362,6 +370,14 @@ struct InsightsV2View: View {
         }
         .onDisappear { life.stop() }
         .kindWordHost(show: $showKind)
+        .overlay(alignment: .top) {
+            if showHistory {
+                HistoryPanel(show: $showHistory)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top))
+                    .zIndex(50)
+            }
+        }
     }
 
     private var meadow: some View {

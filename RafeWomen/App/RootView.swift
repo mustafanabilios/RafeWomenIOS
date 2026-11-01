@@ -56,7 +56,10 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: hasOnboarded)
         .environmentObject(onboardingData)
-        .onAppear { onboardingData.restore() }
+        .onAppear {
+            _ = KeyboardMetrics.shared
+            onboardingData.restore()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .rafeReset)) { _ in
             profiles.first?.isOnboardingComplete = false
         }

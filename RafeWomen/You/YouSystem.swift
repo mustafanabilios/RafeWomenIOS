@@ -12,6 +12,11 @@ func signInApple(onID: @escaping (String) -> Void) {
     AuthService.shared.signInWithApple(onID: onID)
 }
 
+@MainActor
+func signInApple(onID: @escaping (String) -> Void, onError: @escaping (Error) -> Void) {
+    AuthService.shared.signInWithApple(onID: onID, onError: onError)
+}
+
 private struct ExportWeight: Codable {
     let date: Date
     let kg: Double

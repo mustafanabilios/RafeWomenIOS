@@ -19,10 +19,17 @@ struct MealAnalyzingView: View {
     /// real busy hour (recent overload signals), so a long wait feels
     /// explained rather than stuck. Never shown otherwise.
     var busyNotice: String? = nil
+    var photoProgress: Bool = false
 
     @State private var messageIndex = 0
 
-    private let messages = [
+    static let photoProgressMessages = [
+        "Reading your plate…",
+        "Identifying each ingredient…",
+        "Estimating portions and macros…"
+    ]
+
+    private let standardMessages = [
         "Reading your plate…",
         "Weighing each part…",
         "Balancing the macros…",
@@ -30,6 +37,11 @@ struct MealAnalyzingView: View {
     ]
 
     private let messageTimer = Timer.publish(every: 1.9, on: .main, in: .common).autoconnect()
+    private let photoMessageTimer = Timer.publish(every: 1.2, on: .main, in: .common).autoconnect()
+
+    private var messages: [String] {
+        photoProgress ? Self.photoProgressMessages : standardMessages
+    }
 
     private var foreground: Color { dark ? Theme.onScrim : RafeColor.textPrimary }
     private var softForeground: Color { dark ? Theme.onScrim.opacity(0.75) : RafeColor.textSecondary }
@@ -87,10 +99,18 @@ struct MealAnalyzingView: View {
             }
         )
         .onReceive(messageTimer) { _ in
+            guard !photoProgress else { return }
             withAnimation(.easeInOut(duration: 0.4)) {
                 messageIndex = (messageIndex + 1) % messages.count
             }
         }
+        .onReceive(photoMessageTimer) { _ in
+            guard photoProgress else { return }
+            withAnimation(.easeInOut(duration: 0.3)) {
+                messageIndex = (messageIndex + 1) % messages.count
+            }
+        }
+        .onChange(of: photoProgress) { _, _ in messageIndex = 0 }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text("\(headline) \(messages[messageIndex])"))
     }

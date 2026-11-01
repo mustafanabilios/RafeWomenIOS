@@ -39,6 +39,7 @@ struct MealDraft: Hashable {
     var analysisConfidence: Double? = nil
     var analysisRefinementID: UUID? = nil
     var analysisIsModelGenerated: Bool = false
+    var analysisFinalSource: String? = nil
     var analysisRefreshToken: UUID? = nil
 
     /// Sensible slot guess so the picker rarely needs adjusting.

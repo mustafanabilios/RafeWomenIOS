@@ -2,13 +2,10 @@
 //  CameraCaptureView.swift
 //  RafeWomen
 //
-//  In-app camera capture, restyled to be one uniform scan experience
-//  with the barcode scanner: always-dark system-camera chrome (dim layer
-//  with a viewfinder cutout, breathing corner brackets, Liquid Glass
-//  controls), then the same skeleton waiting card and the same
-//  found-card language (Home-style ring + macro bars + Petal badge)
-//  while the photo is analyzed. The photo is stored locally and
-//  temporarily through ImageStorageService; nothing is uploaded.
+//  In-app camera capture with Rafe's Garden Frame overlay, followed by
+//  the same skeleton waiting card and found-card language. The photo is
+//  stored locally and temporarily through ImageStorageService; nothing
+//  is uploaded.
 //
 
 import SwiftUI
@@ -31,20 +28,19 @@ struct CameraCaptureView: View {
 
     let service: AIService
     var onAnalyzed: (MealDraft) -> Void
-    /// Optional escape hatch to the natural-language composer, wired
-    /// exactly like the barcode screen's "Describe it instead".
+    /// Optional escape hatch to the natural-language composer.
     var onDescribe: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var userScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @State private var state: CameraScanState = .framing
     @State private var isTorchOn = false
     @State private var capturePulse = 0
     @State private var showStageLine = false
     @State private var showLongWait = false
+    @State private var photoProgressIndex = 0
     @State private var analyzeTask: Task<Void, Never>?
     /// Light poll so the busy-hour stage line tracks the analyzer's
     /// real signals while an analysis is in flight.
@@ -61,22 +57,14 @@ struct CameraCaptureView: View {
         return "The analyzer is busy right now — racing every model for the fastest answer."
     }
 
-    /// A generous frame for a plate, slightly above center like the
-    /// barcode viewfinder.
-    private var viewfinderRect: CGRect {
-        CGRect(x: 0, y: -30, width: 300, height: 220)
-    }
-
     var body: some View {
         ScannerScreenChrome(
             state: state,
-            viewfinderRect: viewfinderRect,
-            isTorchOn: $isTorchOn,
-            capturePulse: capturePulse,
+            isTorchOn: isTorchOn,
             showStageLine: $showStageLine,
             showLongWait: $showLongWait,
+            photoProgressIndex: $photoProgressIndex,
             reduceMotion: reduceMotion,
-            reduceTransparency: reduceTransparency,
             userScheme: userScheme,
             busyAnalyzerNotice: busyAnalyzerNoticeText,
             session: session,
@@ -86,12 +74,17 @@ struct CameraCaptureView: View {
             onDescribe: describeInstead,
             onRetake: retake,
             onOpenSettings: openSettings,
-            onReviewDraft: onAnalyzed
+            onReviewDraft: onAnalyzed,
+            onPhotoPicked: { image in
+                guard case .framing = state,
+                      let data = image.jpegData(compressionQuality: 1) else { return }
+                analyze(data: data)
+            }
         )
         // Camera chrome is always dark like the system camera; result
         // cards re-apply the user's own scheme inside.
         .environment(\.colorScheme, .dark)
-        .sensoryFeedback(.impact(weight: .light), trigger: capturePulse)
+        .navigationBarBackButtonHidden()
         .onChange(of: session.isDenied) { _, denied in
             if denied { state = .cameraDenied }
         }
@@ -141,6 +134,7 @@ struct CameraCaptureView: View {
     private func analyze(data: Data) {
         showStageLine = false
         showLongWait = false
+        photoProgressIndex = 0
         withAnimation(.spring(duration: 0.35, bounce: 0.15)) {
             state = .analyzing
         }
@@ -151,6 +145,7 @@ struct CameraCaptureView: View {
                 let identifier = try? imageStorage.store(imageData: data)
                 let result = try await service.analyzeMealImage(data)
                 var draft = MealDraft(analysis: result, source: .camera)
+                draft.analysisFinalSource = finalSource(for: result)
                 draft.imageLocalIdentifier = identifier
                 // The skeleton stays visible at least 350 ms so the
                 // reveal never flickers.
@@ -178,6 +173,17 @@ struct CameraCaptureView: View {
         }
     }
 
+    private func finalSource(for result: MealAnalysisResult) -> String {
+        guard service is AnalysisPipeline,
+              let trace = AnalysisPipeline.lastRoutingTraceJSON(),
+              let data = trace.data(using: .utf8),
+              let values = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let source = values["finalSource"] as? String else {
+            return result.isModelGenerated == true ? "model" : "fallback"
+        }
+        return source
+    }
+
     private func describeInstead() {
         analyzeTask?.cancel()
         onDescribe?()
@@ -188,6 +194,7 @@ struct CameraCaptureView: View {
         analyzeTask?.cancel()
         showStageLine = false
         showLongWait = false
+        photoProgressIndex = 0
         withAnimation(.easeInOut(duration: 0.2)) {
             state = .framing
         }
@@ -205,16 +212,12 @@ struct CameraCaptureView: View {
 private struct ScannerScreenChrome: View {
 
     var state: CameraScanState
-    var viewfinderRect: CGRect
-    @Binding var isTorchOn: Bool
-    var capturePulse: Int
+    var isTorchOn: Bool
     @Binding var showStageLine: Bool
     @Binding var showLongWait: Bool
+    @Binding var photoProgressIndex: Int
     var reduceMotion: Bool
-    var reduceTransparency: Bool
     var userScheme: ColorScheme
-    /// Shown on the waiting stage line when the analyzer reports a real
-    /// busy hour (recent overload signals) — honest copy, never invented.
     var busyAnalyzerNotice: String? = nil
     @ObservedObject var session: CameraSessionController
     var onClose: () -> Void
@@ -224,6 +227,7 @@ private struct ScannerScreenChrome: View {
     var onRetake: () -> Void
     var onOpenSettings: () -> Void
     var onReviewDraft: (MealDraft) -> Void
+    var onPhotoPicked: (UIImage) -> Void
 
     private var isFraming: Bool {
         if case .framing = state { return true }
@@ -231,36 +235,14 @@ private struct ScannerScreenChrome: View {
     }
 
     private var cardTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .opacity.combined(with: .move(edge: .bottom))
+        reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom))
     }
 
     var body: some View {
         ZStack {
-            GeometryReader { proxy in
-                ZStack {
-                    if state != .unavailable, state != .cameraDenied {
-                        CameraPreviewLayerView(session: session.session)
-                            .ignoresSafeArea()
-                            .overlay(
-                                Theme.background.opacity(0.55)
-                                    .reverseMask(cutout: viewfinderRect)
-                                    .ignoresSafeArea()
-                            )
-                    }
-
-                    VStack {
-                        topControls
-                        Spacer()
-                        viewfinder(containerSize: proxy.size)
-                            .padding(.bottom, 8)
-                        guidanceText
-                        Spacer()
-                        bottomControls
-                    }
-                }
-                .frame(width: proxy.size.width, height: proxy.size.height)
+            if state != .unavailable, state != .cameraDenied {
+                CameraPreviewLayerView(session: session.session)
+                    .ignoresSafeArea()
             }
 
             if case .analyzing = state {
@@ -287,125 +269,38 @@ private struct ScannerScreenChrome: View {
                 CameraDeniedCard(onOpenSettings: onOpenSettings, onDescribe: onDescribe)
             case .unavailable:
                 unavailableCard
-            default:
+            case .framing, .analyzing:
                 EmptyView()
             }
+
+            GardenCameraOverlay(
+                onCapture: { image in
+                    guard isFraming else { return }
+                    onPhotoPicked(image)
+                },
+                onShutter: onShutter,
+                onDescribe: onDescribe,
+                onDismiss: onClose,
+                torchOn: isTorchOn,
+                onTorch: onToggleTorch,
+                grabImage: { UIImage(systemName: "leaf.fill") },
+                isActive: isFraming,
+                hasTorch: isFraming && session.hasTorch
+            )
         }
         .background(Color.black.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.25), value: state)
-    }
-
-    // MARK: Viewfinder effects (same components the barcode screen uses)
-
-    private func viewfinder(containerSize: CGSize) -> some View {
-        ZStack {
-            ViewfinderBrackets(
-                reduceMotion: reduceMotion,
-                detectedRect: nil,
-                containerSize: containerSize,
-                wobble: false
-            )
-            if isFraming {
-                ScanLine(reduceMotion: reduceMotion)
-                    .reverseMaskClip(cutout: viewfinderRect)
-            }
-            if capturePulse > 0, case .analyzing = state {
-                RippleRing(reduceMotion: reduceMotion)
-            }
-        }
-        .frame(width: viewfinderRect.width, height: viewfinderRect.height)
-        .offset(y: viewfinderRect.origin.y)
-    }
-
-    private var topControls: some View {
-        GlassEffectContainer(spacing: 12) {
-            HStack {
-                glassCircleButton(icon: "xmark", label: "Close") {
-                    onClose()
-                }
-                Spacer()
-                if session.hasTorch {
-                    glassCircleButton(
-                        icon: isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill",
-                        label: isTorchOn ? "Torch on" : "Torch"
-                    ) {
-                        onToggleTorch()
-                    }
+        .task(id: showStageLine) {
+            guard showStageLine, case .analyzing = state else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1.2))
+                guard !Task.isCancelled, case .analyzing = state else { return }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                    photoProgressIndex = (photoProgressIndex + 1) % MealAnalyzingView.photoProgressMessages.count
                 }
             }
-            .padding(.horizontal, 24)
         }
     }
-
-    @ViewBuilder
-    private var guidanceText: some View {
-        switch state {
-        case .framing, .analyzing:
-            Text(isFraming ? "Frame your meal inside the frame" : "Estimating your meal…")
-                .font(.body.weight(.medium))
-                .foregroundStyle(Theme.onScrim)
-        default:
-            EmptyView()
-        }
-    }
-
-    private var bottomControls: some View {
-        GlassEffectContainer(spacing: 12) {
-            VStack(spacing: 12) {
-                Button {
-                    onShutter()
-                } label: {
-                    Image(systemName: "circle.inset.filled")
-                        .font(.system(size: 34, weight: .medium))
-                        .foregroundStyle(Theme.onScrim)
-                        .frame(width: 72, height: 72)
-                        .contentShape(Circle())
-                }
-                .glassEffect(glass, in: .circle)
-                .disabled(!isFraming)
-                .accessibilityLabel(Text("Take photo"))
-
-                Button {
-                    onDescribe()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "character.cursor.ibeam")
-                        Text("Describe it instead")
-                    }
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.onScrim)
-                    .padding(.horizontal, 20)
-                    .frame(height: 50)
-                    .contentShape(Capsule())
-                }
-                .glassEffect(glass, in: .capsule)
-                .padding(.bottom, 12)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var glass: Glass {
-        reduceTransparency ? .regular.tint(Theme.surface) : .regular.interactive()
-    }
-
-    private func glassCircleButton(
-        icon: String,
-        label: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .glassEffect(glass, in: .circle)
-        .accessibilityLabel(Text(label))
-    }
-
-    // MARK: Waiting (same skeleton card as the barcode flow)
 
     private var waitingCard: some View {
         VStack(spacing: 12) {
@@ -413,10 +308,18 @@ private struct ScannerScreenChrome: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
             if showStageLine {
-                Text(busyAnalyzerNotice ?? "Reading your plate…")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Theme.textSecondary)
-                    .transition(.opacity)
+                VStack(spacing: 4) {
+                    Text(MealAnalyzingView.photoProgressMessages[photoProgressIndex])
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Theme.textSecondary)
+                    if let busyAnalyzerNotice {
+                        Text(busyAnalyzerNotice)
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .transition(.opacity)
             }
             if showLongWait {
                 HStack(spacing: 16) {
@@ -445,16 +348,13 @@ private struct ScannerScreenChrome: View {
         .environment(\.colorScheme, userScheme)
         .transition(cardTransition)
         .task {
-            // Stage line only after 600 ms to avoid flicker; honest
-            // escape hatch at 4 s.
             try? await Task.sleep(for: .milliseconds(600))
+            photoProgressIndex = 0
             withAnimation { showStageLine = true }
             try? await Task.sleep(for: .seconds(3.4))
             withAnimation { showLongWait = true }
         }
     }
-
-    // MARK: Unavailable
 
     private var unavailableCard: some View {
         VStack(spacing: RafeSpacing.l) {
@@ -539,8 +439,11 @@ struct CameraEstimateCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .topTrailing) {
             if badgeVisible {
-                Text("Estimated by AI")
+                Text(draft.analysisFinalSource == "model" ? "Estimated by AI" : "Offline estimate — Rafe will refine")
                     .font(.caption2.weight(.semibold))
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(2)
+                    .frame(maxWidth: 150, alignment: .trailing)
                     .foregroundStyle(Theme.onPetal)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -741,17 +644,15 @@ private struct CameraStatePreview: View {
     var body: some View {
         ScannerScreenChrome(
             state: state,
-            viewfinderRect: CGRect(x: 0, y: -30, width: 300, height: 220),
-            isTorchOn: $isTorchOn,
-            capturePulse: 0,
+            isTorchOn: isTorchOn,
             showStageLine: $showStageLine,
             showLongWait: $showLongWait,
+            photoProgressIndex: .constant(0),
             reduceMotion: false,
-            reduceTransparency: false,
             userScheme: .light,
             session: session,
             onClose: {}, onToggleTorch: {}, onShutter: {}, onDescribe: {},
-            onRetake: {}, onOpenSettings: {}, onReviewDraft: { _ in }
+            onRetake: {}, onOpenSettings: {}, onReviewDraft: { _ in }, onPhotoPicked: { _ in }
         )
         .environment(\.colorScheme, .dark)
     }
@@ -805,182 +706,4 @@ private func sampleDraft(withFiber: Bool) -> MealDraft {
 }
 
 
-// MARK: - Shared camera viewfinder effects
 
-extension View {
-    /// Dims everything except a rounded cutout (the viewfinder window).
-    func reverseMask(cutout: CGRect) -> some View {
-        mask {
-            Rectangle()
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24)
-                        .frame(width: cutout.width, height: cutout.height)
-                        .offset(y: cutout.origin.y)
-                        .blendMode(.destinationOut)
-                }
-        }
-        .compositingGroup()
-    }
-
-    /// Clips an effect (the scan line) to the viewfinder cutout.
-    func reverseMaskClip(cutout: CGRect) -> some View {
-        mask {
-            RoundedRectangle(cornerRadius: 24)
-                .frame(width: cutout.width, height: cutout.height)
-                .offset(y: cutout.origin.y)
-        }
-    }
-}
-
-/// Four L-shaped corner brackets, with the same gentle breathing camera treatment.
-struct ViewfinderBrackets: View {
-    var reduceMotion: Bool
-    var detectedRect: CGRect?
-    var containerSize: CGSize
-    var wobble: Bool
-
-    @State private var wobbleOffset: CGFloat = 0
-
-    var body: some View {
-        ZStack {
-            if let detectedRect {
-                BracketsShape()
-                    .frame(width: detectedRect.width, height: detectedRect.height)
-                    .offset(
-                        x: detectedRect.midX - containerSize.width / 2,
-                        y: detectedRect.midY - containerSize.height / 2
-                    )
-            } else {
-                BracketsShape()
-                    .frame(width: 300, height: 180)
-            }
-        }
-        .modifier(Breathing(disabled: reduceMotion || detectedRect != nil))
-        .modifier(Wobble(offset: $wobbleOffset, active: wobble && !reduceMotion))
-    }
-}
-
-private struct BracketsShape: View {
-    var body: some View {
-        ZStack {
-            ForEach(0..<4, id: \.self) { corner in
-                CornerBracket()
-                    .rotationEffect(.degrees(Double(corner) * 90))
-            }
-        }
-    }
-}
-
-private struct CornerBracket: View {
-    var body: some View {
-        Path { path in
-            path.move(to: CGPoint(x: 28, y: 0))
-            path.addLine(to: CGPoint(x: 0, y: 0))
-            path.addLine(to: CGPoint(x: 0, y: 28))
-        }
-        .stroke(Theme.onScrim, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-        .frame(width: 28, height: 28)
-    }
-}
-
-private struct Breathing: ViewModifier {
-    var disabled: Bool
-    @State private var phase = false
-
-    func body(content: Content) -> some View {
-        content
-            .scaleEffect(disabled ? 1 : (phase ? 1.025 : 1))
-            .opacity(disabled ? 1 : (phase ? 1 : 0.85))
-            .onAppear {
-                guard !disabled else { return }
-                withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
-                    phase = true
-                }
-            }
-    }
-}
-
-private struct Wobble: ViewModifier {
-    @Binding var offset: CGFloat
-    var active: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .offset(x: offset)
-            .onChange(of: active) { _, isActive in
-                guard isActive else { return }
-                withAnimation(.easeInOut(duration: 0.25).repeatCount(6, autoreverses: true)) {
-                    offset = 6
-                }
-                Task {
-                    try? await Task.sleep(for: .seconds(1.6))
-                    offset = 0
-                }
-            }
-    }
-}
-
-/// Mint scan line in the viewfinder; Reduce Motion keeps it at center.
-struct ScanLine: View {
-    var reduceMotion: Bool
-    @State private var pulse = false
-
-    var body: some View {
-        TimelineView(.animation) { timeline in
-            Canvas { canvas, size in
-                let height = size.height
-                let y: CGFloat
-                if reduceMotion {
-                    y = height / 2
-                } else {
-                    let period = 1.8
-                    let t = timeline.date.timeIntervalSinceReferenceDate
-                        .truncatingRemainder(dividingBy: period * 2) / period
-                    let progress = t <= 1 ? t : 2 - t
-                    y = CGFloat(progress) * height
-                }
-
-                let trail = CGRect(x: 0, y: y - 40, width: size.width, height: 40)
-                canvas.opacity = reduceMotion ? (pulse ? 1 : 0.6) : 1
-                canvas.fill(
-                    Path(trail),
-                    with: .linearGradient(
-                        Gradient(colors: [Theme.accent.opacity(0.35), Theme.accent.opacity(0)]),
-                        startPoint: CGPoint(x: 0, y: trail.minY),
-                        endPoint: CGPoint(x: 0, y: trail.maxY)
-                    )
-                )
-                let rect = CGRect(x: 0, y: y - 1, width: size.width, height: 2)
-                canvas.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(Theme.accent))
-            }
-        }
-        .onAppear {
-            guard reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
-                pulse = true
-            }
-        }
-    }
-}
-
-/// One ripple ring on photo capture.
-struct RippleRing: View {
-    var reduceMotion: Bool
-    @State private var played = false
-
-    var body: some View {
-        Circle()
-            .stroke(Theme.accent, lineWidth: 2)
-            .scaleEffect(played ? 1.6 : 1)
-            .opacity(played ? 0 : 0.6)
-            .onAppear {
-                guard !reduceMotion else {
-                    played = true
-                    return
-                }
-                withAnimation(.easeOut(duration: 0.7)) {
-                    played = true
-                }
-            }
-    }
-}

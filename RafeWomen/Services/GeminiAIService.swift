@@ -19,7 +19,6 @@
 //
 
 import Foundation
-import UIKit
 import os
 
 struct GeminiAIService: AIService {
@@ -32,7 +31,11 @@ struct GeminiAIService: AIService {
         "gemini-3.1-flash-lite",
         "gemini-3.5-flash"
     ]
-    private static let imageModels = ["gemini-3.5-flash", "gemini-3.1-flash-image"]
+    private static let imageModels = [
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash"
+    ]
     private static let excludedModelFragments = [
         "-tts", "-transcribe", "omni", "computer-use", "robotics", "lyria",
         "antigravity", "deep-research", "embedding", "nano-banana"
@@ -87,6 +90,7 @@ struct GeminiAIService: AIService {
 
     private let session: URLSession
     private let refinementSession: URLSession
+    private let imageSession: URLSession
 
     init(timeout: TimeInterval = 4) {
         let config = URLSessionConfiguration.default
@@ -95,9 +99,14 @@ struct GeminiAIService: AIService {
         self.session = URLSession(configuration: config)
 
         let refinementConfig = URLSessionConfiguration.default
-        refinementConfig.timeoutIntervalForRequest = 10
-        refinementConfig.timeoutIntervalForResource = 10
+        refinementConfig.timeoutIntervalForRequest = 12
+        refinementConfig.timeoutIntervalForResource = 12
         self.refinementSession = URLSession(configuration: refinementConfig)
+
+        let imageConfig = URLSessionConfiguration.default
+        imageConfig.timeoutIntervalForRequest = 15
+        imageConfig.timeoutIntervalForResource = 15
+        self.imageSession = URLSession(configuration: imageConfig)
     }
 
     // MARK: - AIService
@@ -119,10 +128,11 @@ struct GeminiAIService: AIService {
     }
 
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
-        let payload = Self.downscaled(imageData, maxDimension: 1280, quality: 0.72) ?? imageData
-        return try await performFast(prompt: Self.basePrompt, imageData: payload,
-                                     mimeType: Self.sniffedMimeType(for: payload),
-                                     models: Self.usableModels(Self.imageModels, image: true), timeout: 4, trace: .none)
+        return try await performFast(prompt: Self.basePrompt, imageData: imageData,
+                                     mimeType: "image/jpeg",
+                                     models: Self.usableModels(Self.imageModels, image: true),
+                                     timeout: 10,
+                                     trace: .text)
     }
 
     func refineMealText(_ text: String) async throws -> MealAnalysisResult {
@@ -132,10 +142,9 @@ struct GeminiAIService: AIService {
     }
 
     func refineMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
-        let payload = Self.downscaled(imageData, maxDimension: 1280, quality: 0.72) ?? imageData
-        return try await performFast(prompt: Self.basePrompt, imageData: payload,
-                                     mimeType: Self.sniffedMimeType(for: payload),
-                                     models: Self.usableModels(Self.imageModels, image: true), timeout: 10, trace: .backgroundRefine)
+        return try await performFast(prompt: Self.basePrompt, imageData: imageData,
+                                     mimeType: "image/jpeg",
+                                     models: ["gemini-3.5-flash"], timeout: 15, trace: .backgroundRefine)
     }
 
     private func performFast(
@@ -159,40 +168,267 @@ struct GeminiAIService: AIService {
         if let imageData, let mimeType {
             parts.append(["inlineData": ["mimeType": mimeType, "data": imageData.base64EncodedString()]])
         }
+        var generationConfig: [String: Any] = [
+            "maxOutputTokens": imageData == nil ? 200 : 120,
+            "temperature": 0.2,
+            "responseMimeType": "application/json",
+            "responseSchema": Self.responseSchema
+        ]
         let body: [String: Any] = [
             "contents": [["parts": parts]],
-            "generationConfig": [
-                "maxOutputTokens": 200,
-                "temperature": 0.2,
-                "responseMimeType": "application/json",
-                "responseSchema": Self.responseSchema
-            ]
+            "generationConfig": generationConfig
         ]
 
+        if imageData != nil {
+            return try await performImageFast(apiKey: apiKey, body: body, models: models,
+                                              timeout: timeout, trace: trace)
+        }
+
         var lastModelNotFound: ModelNotFound?
+        var lastImageParsingFailure: Error?
         var transientRetryUsed = false
+        var failedModels: [String] = []
+
         for model in models {
             do {
-                return try await sendOnce(model: model, apiKey: apiKey, body: body,
-                                          requestTimeout: timeout, trace: trace)
+                #if DEBUG
+                if imageData != nil {
+                    print("[Gemini image] Trying model: \(model), imgBytes: \(imageData!.count)")
+                }
+                #endif
+                return try await sendFastOnce(model: model, apiKey: apiKey, body: body,
+                                              requestTimeout: timeout, trace: trace)
             } catch let missing as ModelNotFound {
+                failedModels.append("\(model): 404")
                 lastModelNotFound = missing
                 continue
+            } catch let thinking as ThinkingNotSupported {
+                #if DEBUG
+                if imageData != nil {
+                    print("[Gemini image] Model \(model) rejected thinkingConfig, retrying without it")
+                }
+                #endif
+                do {
+                    var fallbackBody = body
+                    var config = (body["generationConfig"] as? [String: Any]) ?? [:]
+                    config.removeValue(forKey: "thinkingConfig")
+                    fallbackBody["generationConfig"] = config
+                    return try await sendOnce(model: model, apiKey: apiKey, body: fallbackBody,
+                                              requestTimeout: timeout, trace: trace)
+                } catch {
+                    if imageData != nil, Self.isImageParsingFailure(error) {
+                        lastImageParsingFailure = error
+                    }
+                    failedModels.append("\(model): thinkingConfig retry failed")
+                    continue
+                }
+            } catch let httpFailure as GeminiHTTPFailure {
+                if imageData != nil, Self.isImageParsingFailure(httpFailure) {
+                    lastImageParsingFailure = httpFailure
+                    failedModels.append("\(model): image parsing failed")
+                    #if DEBUG
+                    print("[Gemini image] Parse failed for \(model); continuing to the next model")
+                    #endif
+                } else {
+                    failedModels.append("\(model): \(httpFailure.httpStatus ?? 0)")
+                }
+                #if DEBUG
+                if imageData != nil {
+                    print("[Gemini image] Model \(model) failed with HTTP \(httpFailure.httpStatus ?? 0): \(httpFailure.message)")
+                }
+                #endif
+                continue
+            } catch let transport as GeminiTransportFailure {
+                failedModels.append("\(model): transport(\(transport.underlying.localizedDescription))")
+                #if DEBUG
+                if imageData != nil {
+                    print("[Gemini image] Model \(model) transport failure: \(transport.underlying.localizedDescription)")
+                }
+                #endif
+                continue
             } catch {
-                guard !transientRetryUsed, Self.isTransientNetworkFailure(error) else { throw error }
+                if imageData != nil, Self.isImageParsingFailure(error) {
+                    lastImageParsingFailure = error
+                    failedModels.append("\(model): image parsing failed")
+                    continue
+                }
+                guard !transientRetryUsed, Self.isTransientNetworkFailure(error) else {
+                    failedModels.append("\(model): \(error)")
+                    continue
+                }
                 transientRetryUsed = true
                 try await Task.sleep(for: .milliseconds(800))
                 do {
-                    return try await sendOnce(model: model, apiKey: apiKey, body: body,
-                                              requestTimeout: timeout, trace: trace)
+                    return try await sendFastOnce(model: model, apiKey: apiKey, body: body,
+                                                  requestTimeout: timeout, trace: trace)
                 } catch let missing as ModelNotFound {
+                    failedModels.append("\(model): 404 (retry)")
                     lastModelNotFound = missing
+                    continue
+                } catch {
+                    if imageData != nil, Self.isImageParsingFailure(error) {
+                        lastImageParsingFailure = error
+                    }
+                    failedModels.append("\(model): retry failed")
                     continue
                 }
             }
         }
+
+        #if DEBUG
+        if imageData != nil {
+            print("[Gemini image] All models failed: \(failedModels.joined(separator: ", "))")
+        }
+        #endif
+
+        if let lastImageParsingFailure { throw lastImageParsingFailure }
         if let lastModelNotFound { throw lastModelNotFound }
-        throw AnalysisError.requestFailed("No configured Gemini model was available.")
+        throw AnalysisError.requestFailed("No configured Gemini model was available. Tried: \(failedModels.joined(separator: ", "))")
+    }
+
+    private enum ImageAttemptOutcome {
+        case success(MealAnalysisResult, Layer3Attempt)
+        case failure(Error, Layer3Attempt)
+    }
+
+    private struct ImageAttemptsFailure: LocalizedError, Layer3FailureDetails {
+        let modelName: String
+        let httpStatus: Int?
+        let latencyMilliseconds: Int
+        let layer3Attempts: [Layer3Attempt]?
+        let message: String
+
+        var errorDescription: String? { message }
+    }
+
+    private func performImageFast(
+        apiKey: String,
+        body: [String: Any],
+        models: [String],
+        timeout: TimeInterval,
+        trace: DiagnosticTrace
+    ) async throws -> MealAnalysisResult {
+        var attempts: [Layer3Attempt] = []
+        var lastFailure: Error?
+        var lastParsingFailure: Error?
+        var transientRetryUsed = false
+
+        imageModelLoop: for model in models {
+            var requestBody = body
+            var usedSchemaFallback = false
+
+            while true {
+                switch await sendImageAttempt(model: model, apiKey: apiKey, body: requestBody,
+                                              requestTimeout: timeout, trace: trace) {
+                case .success(var result, let attempt):
+                    attempts.append(attempt)
+                    result.layer3Attempts = attempts
+                    return result
+                case .failure(let error, let attempt):
+                    attempts.append(attempt)
+                    lastFailure = error
+                    if Self.isImageParsingFailure(error) { lastParsingFailure = error }
+
+                    if error is ModelNotFound {
+                        continue imageModelLoop
+                    }
+                    if let failure = error as? GeminiHTTPFailure, failure.httpStatus == 400 {
+                        guard !usedSchemaFallback else { continue imageModelLoop }
+                        var config = (requestBody["generationConfig"] as? [String: Any]) ?? [:]
+                        config.removeValue(forKey: "responseSchema")
+                        config.removeValue(forKey: "responseMimeType")
+                        requestBody["generationConfig"] = config
+                        usedSchemaFallback = true
+                        continue
+                    }
+                    if Self.isTransientNetworkFailure(error), !transientRetryUsed {
+                        transientRetryUsed = true
+                        try await Task.sleep(for: .milliseconds(800))
+                        continue
+                    }
+                    continue imageModelLoop
+                }
+            }
+        }
+
+        let failure = lastParsingFailure ?? lastFailure
+            ?? AnalysisError.requestFailed("No configured Gemini model was available.")
+        let details = failure as? Layer3FailureDetails
+        let lastAttempt = attempts.last
+        throw ImageAttemptsFailure(
+            modelName: details?.modelName ?? lastAttempt?.model ?? models.last ?? "unknown",
+            httpStatus: details?.httpStatus ?? lastAttempt?.httpStatus,
+            latencyMilliseconds: details?.latencyMilliseconds ?? lastAttempt?.ms ?? 0,
+            layer3Attempts: attempts,
+            message: failure.localizedDescription
+        )
+    }
+
+    private func sendImageAttempt(
+        model: String,
+        apiKey: String,
+        body: [String: Any],
+        requestTimeout: TimeInterval,
+        trace: DiagnosticTrace
+    ) async -> ImageAttemptOutcome {
+        let startedAt = Date()
+        do {
+            let result = try await sendOnce(model: model, apiKey: apiKey, body: body,
+                                            requestTimeout: requestTimeout, trace: trace)
+            let elapsed = Int(Date().timeIntervalSince(startedAt) * 1000)
+            return .success(result, Layer3Attempt(
+                model: result.modelName ?? model,
+                httpStatus: result.modelHTTPStatus,
+                ms: result.modelLatencyMilliseconds ?? elapsed,
+                err: nil
+            ))
+        } catch {
+            let elapsed = Int(Date().timeIntervalSince(startedAt) * 1000)
+            let details = error as? Layer3FailureDetails
+            let errorText: String
+            if let failure = error as? GeminiHTTPFailure {
+                errorText = failure.rawBody
+            } else if let failure = error as? ModelNotFound {
+                errorText = failure.rawBody
+            } else if let failure = error as? TransientFailure {
+                errorText = failure.message
+            } else if let failure = error as? GeminiTransportFailure {
+                errorText = failure.underlying.localizedDescription
+            } else {
+                errorText = error.localizedDescription
+            }
+            return .failure(error, Layer3Attempt(
+                model: details?.modelName ?? model,
+                httpStatus: details?.httpStatus,
+                ms: details?.latencyMilliseconds ?? elapsed,
+                err: String(errorText.prefix(160))
+            ))
+        }
+    }
+
+    private func sendFastOnce(
+        model: String,
+        apiKey: String,
+        body: [String: Any],
+        requestTimeout: TimeInterval,
+        trace: DiagnosticTrace
+    ) async throws -> MealAnalysisResult {
+        return try await sendOnce(model: model, apiKey: apiKey, body: body,
+                                  requestTimeout: requestTimeout, trace: trace)
+    }
+
+    private static func isImageParsingFailure(_ error: Error) -> Bool {
+        let message: String
+        if let failure = error as? GeminiHTTPFailure {
+            message = failure.message
+        } else if let failure = error as? AnalysisError,
+                  case .requestFailed(let requestMessage) = failure {
+            message = requestMessage
+        } else {
+            return false
+        }
+        let lowered = message.lowercased()
+        return lowered.contains("unreadable") || lowered.contains("unclear")
     }
 
     static func isTransientNetworkFailure(_ error: Error) -> Bool {
@@ -437,6 +673,14 @@ struct GeminiAIService: AIService {
         }
     }
 
+    private static func hasInlineImage(in body: [String: Any]) -> Bool {
+        guard let contents = body["contents"] as? [[String: Any]] else { return false }
+        return contents.contains { content in
+            guard let parts = content["parts"] as? [[String: Any]] else { return false }
+            return parts.contains { $0["inlineData"] != nil }
+        }
+    }
+
     private func sendOnce(
         model: String,
         apiKey: String,
@@ -461,7 +705,9 @@ struct GeminiAIService: AIService {
         let startedAt = Date()
         let data: Data
         let response: URLResponse
-        let activeSession = requestTimeout > 4 ? refinementSession : session
+        let activeSession = Self.hasInlineImage(in: body)
+            ? imageSession
+            : (requestTimeout > 4 ? refinementSession : session)
         do {
             (data, response) = try await activeSession.data(for: request)
         } catch {
@@ -520,8 +766,16 @@ struct GeminiAIService: AIService {
         let message = Self.serverMessage(in: data)
             ?? "The analyzer is unavailable right now (\(http.statusCode))."
         let loweredBody = rawBody.lowercased()
+        let generationConfig = body["generationConfig"] as? [String: Any]
+        if http.statusCode == 400,
+           generationConfig?["thinkingConfig"] != nil,
+           Self.isThinkingConfigRejection(loweredBody) {
+            throw ThinkingNotSupported()
+        }
+        let responseFormatRejected = loweredBody.contains("responseschema")
+            || loweredBody.contains("responsemimetype")
         if http.statusCode == 404 || loweredBody.contains("model_not_found")
-            || (http.statusCode == 400 && Self.isModelUnavailable(message)) {
+            || (http.statusCode == 400 && Self.isModelUnavailable(message) && !responseFormatRejected) {
             throw ModelNotFound(modelName: model, statusCode: http.statusCode,
                                 latencyMilliseconds: elapsed, rawBody: rawBody)
         }
@@ -539,6 +793,15 @@ struct GeminiAIService: AIService {
     /// Raised when a model version does not accept thinkingConfig; the
     /// caller retries the same request without the field.
     private struct ThinkingNotSupported: Error {}
+
+    private static func isThinkingConfigRejection(_ body: String) -> Bool {
+        let mentionsThinking = body.contains("thinkingconfig") || body.contains("thinking budget")
+        let rejectsField = [
+            "not supported", "unsupported", "unknown name", "unknown field",
+            "unrecognized", "cannot find field", "not allowed", "invalid argument"
+        ].contains(where: { body.contains($0) })
+        return mentionsThinking && rejectsField
+    }
 
     /// True when the API's error indicates the requested model itself is
     /// gone or unknown — worth retrying with a different model — rather
@@ -873,39 +1136,6 @@ struct GeminiAIService: AIService {
     }
 
     // MARK: - Helpers
-
-    /// Re-encodes an image so its longest side is at most maxDimension.
-    /// Used for every photo analysis to keep upload and vision
-    /// processing fast. Returns nil when the image cannot be decoded or
-    /// is already small enough.
-    private static func downscaled(_ data: Data, maxDimension: CGFloat, quality: CGFloat) -> Data? {
-        guard let image = UIImage(data: data) else { return nil }
-        let longest = max(image.size.width, image.size.height) * image.scale
-        guard longest > maxDimension else { return nil }
-        let factor = maxDimension / longest
-        let targetSize = CGSize(
-            width: (image.size.width * factor).rounded(.down),
-            height: (image.size.height * factor).rounded(.down)
-        )
-        let renderer = UIGraphicsImageRenderer(size: targetSize)
-        let resized = renderer.image { _ in
-            image.draw(in: CGRect(origin: .zero, size: targetSize))
-        }
-        return resized.jpegData(compressionQuality: quality)
-    }
-
-    private static func sniffedMimeType(for data: Data) -> String {
-        if data.starts(with: [0xFF, 0xD8]) { return "image/jpeg" }
-        if data.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
-        if data.count > 12, let range = data.range(of: Data("ftyp".utf8), in: 4..<12),
-           data.count > range.upperBound + 3 {
-            let brand = String(decoding: data[(range.upperBound)..<(range.upperBound + 4)], as: UTF8.self)
-            if brand.lowercased().hasPrefix("heic") || brand.lowercased().hasPrefix("heix") {
-                return "image/heic"
-            }
-        }
-        return "image/jpeg"
-    }
 
     enum AnalysisError: LocalizedError {
         case missingKey
