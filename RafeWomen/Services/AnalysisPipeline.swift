@@ -350,7 +350,9 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                 ms: result.modelLatencyMilliseconds ?? Int(Date().timeIntervalSince(netStart) * 1000)
             )
             route.layer3 = modelRoute
-            route.layer3Attempts = result.layer3Attempts
+            route.layer3Attempts = GeminiAIService.drainAttemptLog().map {
+                Layer3Attempt(model: $0.model, httpStatus: $0.httpStatus, ms: $0.ms, err: $0.err)
+            }
             route.finalSource = "model"
             if case .image(let imageData) = input {
                 route.imgBytes = imageData.count
@@ -381,11 +383,16 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                     ms: details.latencyMilliseconds
                 )
                 route.layer3 = modelRoute
-                route.layer3Attempts = details.layer3Attempts
+                route.layer3Attempts = GeminiAIService.drainAttemptLog().map {
+                    Layer3Attempt(model: $0.model, httpStatus: $0.httpStatus, ms: $0.ms, err: $0.err)
+                }
                 Self.logLayer3Invocation(modelRoute)
             } else {
                 let modelRoute = Layer3Route(model: fallbackModel, httpStatus: nil, ms: elapsed)
                 route.layer3 = modelRoute
+                route.layer3Attempts = GeminiAIService.drainAttemptLog().map {
+                    Layer3Attempt(model: $0.model, httpStatus: $0.httpStatus, ms: $0.ms, err: $0.err)
+                }
                 Self.logLayer3Invocation(modelRoute)
             }
 
