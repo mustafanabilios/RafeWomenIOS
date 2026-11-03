@@ -5,7 +5,6 @@ import UserNotifications
 struct InsightsV2View: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var life = MeadowLife()
     @ObservedObject private var gk = Gatekeeper.shared
 
     @Query private var profiles: [WomanProfile]
@@ -18,14 +17,11 @@ struct InsightsV2View: View {
     @Query(sort: [SortDescriptor<DailyTargetRecord>(\DailyTargetRecord.date, order: .reverse)])
     private var targetRecords: [DailyTargetRecord]
 
-    @State private var appeared = false
     @State private var selected: MeadowDay?
-    @State private var holding = false
+    @State private var summaryDay: MeadowDay?
     @State private var noteIndex = 0
     @State private var showDrawer = false
     @State private var showCeremony = false
-    @State private var showVisitor = false
-    @State private var meadowSize: CGSize = .zero
     @State private var showFirstBloomStory = false
     @State private var showPictureBook = false
     @State private var currentWhisper: MeadowWhisper?
@@ -91,13 +87,6 @@ struct InsightsV2View: View {
         if !stored.isEmpty { return stored }
         guard let start = data.cycleStart ?? profile?.lastPeriodStartDate else { return [] }
         return [PeriodLogRecord(id: UUID(), startDate: start, endDate: nil)]
-    }
-
-    private var currentCycleSnapshot: CycleSnapshot? {
-        guard YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal) == .cycle else { return nil }
-        let records = periodRecords.filter { $0.startDate <= .now }
-        guard !records.isEmpty else { return nil }
-        return CycleEngine.snapshot(now: .now, logs: records, settings: cycleSettings)
     }
 
     private var targetCalories: Int {
@@ -221,10 +210,6 @@ struct InsightsV2View: View {
                 GeometryReader { proxy in
                     Color.clear
                         .preference(
-                            key: MeadowScrollOffsetPreferenceKey.self,
-                            value: proxy.frame(in: .named("meadowScroll")).minY
-                        )
-                        .preference(
                             key: ScrollOffsetKey.self,
                             value: proxy.frame(in: .named("pullspace")).minY - 12
                         )
@@ -255,30 +240,27 @@ struct InsightsV2View: View {
                     .foregroundStyle(Theme.textSecondary)
                     .padding(.top, 4)
 
-                meadow
+                meadowPanel
                     .padding(.top, 8)
-                    .offset(y: life.parallax(life.scrollOffset))
                 gardenerNote
                     .padding(.top, 14)
                 whisperCard
-                    .padding(.top, 12)
+                    .padding(.top, 14)
                 BouquetShelf(weekStems: thisWeekStems)
-                    .padding(.top, 18)
+                    .padding(.top, 14)
                 // Share rating moment intentionally skipped: no herbarium share-completion flow exists yet.
                 peekButton
-                    .padding(.top, 18)
+                    .padding(.top, 14)
                 Spacer(minLength: 20)
             }
             .padding(.horizontal, Theme.screenPadding)
             .padding(.top, 12)
-            .padding(.bottom, 130)
+            .padding(.bottom, 120)
         }
-        .coordinateSpace(name: "meadowScroll")
         .modifier(PullToSearch(showHistory: $showHistory))
         .pullToSearchDepth(progress: showHistory ? 1 : 0, reduceMotion: reduceMotion)
-        .onPreferenceChange(MeadowScrollOffsetPreferenceKey.self) { life.updateScrollOffset($0) }
-        .onChange(of: reduceMotion) { _, newValue in life.setReduceMotion(newValue) }
         .background(Theme.background.ignoresSafeArea())
+        .accessibilityHidden(summaryDay != nil)
         .sheet(isPresented: $showDrawer) {
             MeadowDrawerView(days: days, target: targetCalories)
                 .presentationDetents([.large])
@@ -307,7 +289,6 @@ struct InsightsV2View: View {
                         if RatingMoments.shouldAskBouquet(bouquets: bouquetCount) {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { showKind = true }
                         }
-                        showVisitor = ButterflyRitual.shouldShow()
                         let canOfferBloomPermission = gk.premium
                         UNUserNotificationCenter.current().getNotificationSettings { settings in
                             guard canOfferBloomPermission,
@@ -361,14 +342,12 @@ struct InsightsV2View: View {
             }
         }
         .onAppear {
-            life.start(reduceMotion: reduceMotion) { appeared = true }
             BloomNotifications.reschedule(context: bloomNotifyContext)
             if BloomStory.shouldShow() { showFirstBloomStory = true }
             if todayMeals > 0 { presentCeremonyIfAllowed() }
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
             refreshDonationWhisper()
         }
-        .onDisappear { life.stop() }
         .kindWordHost(show: $showKind)
         .overlay(alignment: .top) {
             if showHistory {
@@ -378,127 +357,174 @@ struct InsightsV2View: View {
                     .zIndex(50)
             }
         }
+        .overlay {
+            if let summaryDay {
+                DaySummaryView(
+                    day: summaryDay,
+                    meals: meals(for: summaryDay),
+                    targetCalories: targetCalories,
+                    onBack: closeSummary
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.meadowLinen.ignoresSafeArea())
+                .transition(reduceMotion ? .identity : .move(edge: .trailing))
+                .zIndex(100)
+            }
+        }
+    }
+
+    private var meadowPanel: some View {
+        VStack(spacing: 12) {
+            meadow
+            if selected != nil {
+                Rectangle()
+                    .fill(Theme.meadowTrack.opacity(0.4))
+                    .frame(height: 1)
+                    .padding(.horizontal, 12)
+            }
+            dayInfoSlot
+        }
+        .padding(12)
+        .background(Theme.meadowOat, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     private var meadow: some View {
         GeometryReader { geometry in
-            let side = min(geometry.size.width, 340)
+            let width = geometry.size.width
+            let center = CGPoint(x: width / 2, y: 330 * 0.4)
+            let orbitX = min(150, max(0, width / 2 - 18))
             ZStack {
-                tideArcs(side: side)
+                Circle()
+                    .fill(AngularGradient(
+                        colors: [Theme.meadowMint, Theme.meadowButter, Theme.meadowBerry,
+                                 Theme.meadowLilac, Theme.meadowMint],
+                        center: .center
+                    ))
+                    .frame(width: 150, height: 150)
+                    .mask(Circle().stroke(lineWidth: 10))
+                    .position(center)
 
-                VStack(spacing: 2) {
-                    if let cycleDay = currentCycleSnapshot?.dayOfCycle {
-                        Text("\(cycleDay)")
-                            .font(.system(size: 26, weight: .heavy, design: .serif))
-                            .monospacedDigit()
-                            .foregroundStyle(Theme.textPrimary)
-                        Text(phaseTitle.uppercased())
-                            .font(.system(size: 9, weight: .semibold))
-                            .tracking(1.5)
-                            .foregroundStyle(Theme.textSecondary)
-                    } else {
-                        Image(systemName: "leaf")
-                            .font(.system(size: 23, weight: .medium))
-                            .foregroundStyle(Theme.accent)
-                        Text("YOUR MEADOW")
-                            .font(.system(size: 9, weight: .semibold))
-                            .tracking(1.5)
-                            .foregroundStyle(Theme.textSecondary)
-                    }
+                VStack(spacing: 3) {
+                    Image(systemName: "leaf")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.meadowMint)
+                    Text("YOUR MEADOW")
+                        .font(.system(size: 9, weight: .semibold))
+                        .tracking(1.5)
+                        .foregroundStyle(Theme.meadowSub)
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(currentCycleSnapshot.map {
-                    "Cycle day \($0.dayOfCycle), \(phaseTitle) phase"
-                } ?? "Your nutrition meadow")
+                .accessibilityLabel("Your nutrition meadow")
+                .position(center)
 
                 ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
-                    let position = MeadowEngine.ringPosition(cycleDay: day.cycleDay, in: side)
-                    Button {
-                        withAnimation(MeadowMotion.spring) { selected = day }
-                    } label: {
-                        FlowerView(day: day, life: life, appeared: appeared || reduceMotion)
-                            .animation(
-                                reduceMotion ? nil : MeadowMotion.grow.delay(
-                                    Double(index) * MeadowMotion.bloomPetalStagger
-                                ),
-                                value: appeared
-                            )
-                            .overlay(alignment: .top) {
-                                if holding && !day.isFallow {
-                                    Text("\(day.kcal.formatted())")
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(Theme.textSecondary)
-                                        .offset(y: -day.size - 10)
-                                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                                }
+                    let angle = (20 + Double(index) * 140 / Double(max(days.count - 1, 1))) * .pi / 180
+                    let x = center.x + CGFloat(cos(angle)) * orbitX
+                    let y = center.y + CGFloat(sin(angle)) * 150 * 0.78
+                    let isSelected = selected?.id == day.id
+
+                    Group {
+                        if day.isFallow {
+                            Circle()
+                                .fill(Theme.meadowMint.opacity(0.22))
+                                .frame(width: 5, height: 5)
+                                .opacity(selected == nil ? 1 : 0.4)
+                                .accessibilityHidden(true)
+                        } else {
+                            Button {
+                                select(day)
+                            } label: {
+                                MeadowFivePetalFlower(
+                                    centerColor: day.isOver ? Theme.meadowMintSoft : Theme.meadowBerry
+                                )
+                                .frame(width: 24, height: 24)
+                                .scaleEffect(isSelected ? 1.12 : 1)
+                                .opacity(selected == nil || isSelected ? 1 : 0.4)
+                                .shadow(
+                                    color: isSelected && !reduceMotion ? Theme.meadowButter.opacity(0.85) : .clear,
+                                    radius: isSelected && !reduceMotion ? 10 : 0
+                                )
                             }
+                            .buttonStyle(.plain)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Circle())
+                            .accessibilityLabel(flowerAccessibility(day))
+                            .accessibilityHint("Selects or clears this day's meadow detail")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .frame(width: day.size * 2.4, height: day.size * 2.4)
-                    .position(position)
-                    .accessibilityLabel(flowerAccessibility(day))
-                    .accessibilityHint("Shows this day's meadow detail")
-                }
-
-                if life.showFireflies {
-                    MeadowFireflyField(life: life)
-                        .frame(width: side, height: side)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-
-                if showVisitor {
-                    ButterflyVisitor(
-                        target: MeadowEngine.ringPosition(
-                            cycleDay: yesterdayDay.cycleDay,
-                            in: meadowSize.width > 0 ? meadowSize.width : side
-                        ),
-                        onFinish: { showVisitor = false }
-                    )
-                    .frame(width: side, height: side)
-                    .zIndex(5)
+                    .position(x: x, y: y)
                 }
             }
-            .frame(width: side, height: side)
-            .frame(maxWidth: .infinity)
-            .onAppear { meadowSize = CGSize(width: side, height: side) }
-            .onChange(of: side) { _, updatedSide in meadowSize = CGSize(width: updatedSide, height: updatedSide) }
-            .background(life.duskTint())
-            .contentShape(Rectangle())
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: MeadowMotion.holdDelay)
-                    .onEnded { _ in revealDew() }
-            )
+            .frame(width: width, height: 330)
+            .clipShape(Rectangle())
         }
-        .frame(height: 340)
-        .overlay(alignment: .bottom) { leafCard }
+        .frame(height: 330)
     }
 
-    private func tideArcs(side: CGFloat) -> some View {
-        let spans: [(Int, Int, Color)] = [
-            (1, 5, Theme.periwinkle),
-            (6, 13, Theme.aquaMist),
-            (14, 16, Theme.petal),
-            (17, 28, Theme.butter)
-        ]
-        return ZStack {
-            ForEach(spans.indices, id: \.self) { index in
-                Circle()
-                    .trim(from: CGFloat(spans[index].0 - 1) / 28,
-                          to: CGFloat(spans[index].1) / 28)
-                    .stroke(
-                        spans[index].2.opacity(index == 3 ? 0.30 : 0.22),
-                        style: StrokeStyle(lineWidth: 11, lineCap: .butt)
+    private var dayInfoSlot: some View {
+        ZStack {
+            if let day = selected {
+                HStack(spacing: 10) {
+                    MeadowFivePetalFlower(
+                        centerColor: day.isOver ? Theme.meadowMintSoft : Theme.meadowBerry
                     )
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: side * 0.31, height: side * 0.31)
-                    .scaleEffect(life.tideScale())
-                    .animation(
-                        MeadowMotion.tideAnimation,
-                        value: life.tideBreathing
-                    )
+                    .frame(width: 26, height: 26)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(day.date.formatted(.dateTime.month(.abbreviated).day())) · \(day.kcal.formatted(.number.locale(Locale(identifier: "en_US")))) kcal")
+                            .font(.system(size: 15, weight: .bold, design: .serif))
+                            .foregroundStyle(Theme.meadowInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                        Text("Top: \(day.topMeal ?? "—") · \(day.petals) petals")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Theme.meadowSub)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Spacer(minLength: 2)
+                    if day.isOver {
+                        bloomPill("wide bloom", opensSummary: false, day: day)
+                    } else {
+                        bloomPill("full bloom", opensSummary: true, day: day)
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+            } else {
+                Text("tap a bloom to remember its day")
+                    .font(.system(size: 13, weight: .regular, design: .serif).italic())
+                    .foregroundStyle(Theme.meadowSub)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(reduceMotion ? .identity : .opacity)
             }
         }
+        .frame(height: 92)
+        .animation(reduceMotion ? nil : .timingCurve(0.34, 1.25, 0.64, 1, duration: 0.55), value: selected?.id)
+    }
+
+    @ViewBuilder
+    private func bloomPill(_ title: String, opensSummary: Bool, day: MeadowDay) -> some View {
+        if opensSummary {
+            Button { openSummary(for: day) } label: {
+                bloomPillLabel(title)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens this day's summary")
+        } else {
+            bloomPillLabel(title)
+        }
+    }
+
+    private func bloomPillLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(Theme.meadowMint)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Theme.meadowMintSoft, in: Capsule())
     }
 
     @ViewBuilder
@@ -597,44 +623,6 @@ struct InsightsV2View: View {
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 
-    @ViewBuilder
-    private var leafCard: some View {
-        if let day = selected {
-            HStack(spacing: 11) {
-                FlowerView(day: day, life: life)
-                    .frame(width: 40, height: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(day.isFallow ? "Resting soil" : "\(day.kcal.formatted()) kcal · \(day.date.formatted(.dateTime.month(.abbreviated).day()))")
-                        .font(.system(size: 14.5, weight: .bold, design: .serif))
-                        .foregroundStyle(Theme.textPrimary)
-                    Text(day.isFallow
-                         ? "Gardens rest — then they bloom again."
-                         : "Top: \(day.topMeal ?? "Meal") · \(day.petals) petals")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Theme.textSecondary)
-                }
-                Spacer(minLength: 4)
-                if !day.isFallow {
-                    Text(day.isOver ? "wide bloom" : "full bloom")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(day.isOver ? Theme.coralClay : Theme.accent)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(day.isOver
-                            ? Theme.coralClay.opacity(0.15)
-                            : Theme.accent.opacity(0.14)))
-                }
-            }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.ultraThinMaterial))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Theme.surface.opacity(0.75), lineWidth: 1))
-            .padding(.horizontal, 14)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
-    }
-
     private func presentCeremonyIfAllowed() {
         guard BloomRitual.shouldShow() else { return }
         switch gk.state(.ceremony) {
@@ -719,16 +707,6 @@ struct InsightsV2View: View {
         .buttonStyle(.plain)
     }
 
-    private var phaseTitle: String {
-        switch currentCycleSnapshot?.phase {
-        case .menstrual: return "Menstrual"
-        case .follicular: return "Follicular"
-        case .midCycle: return "Mid-cycle"
-        case .luteal: return "Luteal"
-        case nil: return "Cycle"
-        }
-    }
-
     private func ringDay(for date: Date) -> Int {
         if YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal) == .cycle {
             let applicableRecords = periodRecords.filter { $0.startDate <= date }
@@ -741,12 +719,42 @@ struct InsightsV2View: View {
         return ((ordinal - 1) % 28) + 1
     }
 
-    private func revealDew() {
-        withAnimation(MeadowMotion.slow) { holding = true }
-        Task {
-            try? await Task.sleep(for: .seconds(MeadowMotion.bloomTotal))
-            withAnimation(MeadowMotion.slow) { holding = false }
+    private func select(_ day: MeadowDay) {
+        let next = selected?.id == day.id ? nil : day
+        if reduceMotion {
+            selected = next
+        } else {
+            withAnimation(.timingCurve(0.34, 1.25, 0.64, 1, duration: 0.55)) {
+                selected = next
+            }
         }
+    }
+
+    private func openSummary(for day: MeadowDay) {
+        guard !day.isOver else { return }
+        if reduceMotion {
+            summaryDay = day
+        } else {
+            withAnimation(.timingCurve(0.32, 1.2, 0.64, 1, duration: 0.55)) {
+                summaryDay = day
+            }
+        }
+    }
+
+    private func closeSummary() {
+        if reduceMotion {
+            summaryDay = nil
+        } else {
+            withAnimation(.timingCurve(0.32, 1.2, 0.64, 1, duration: 0.55)) {
+                summaryDay = nil
+            }
+        }
+    }
+
+    private func meals(for day: MeadowDay) -> [Meal] {
+        allMeals
+            .filter { Calendar.current.isDate($0.createdAt, inSameDayAs: day.date) }
+            .sorted { $0.createdAt < $1.createdAt }
     }
 
     private func flowerAccessibility(_ day: MeadowDay) -> String {
@@ -756,41 +764,23 @@ struct InsightsV2View: View {
     }
 }
 
-
-
-private struct MeadowScrollOffsetPreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
-private struct MeadowFireflyField: View {
-    @ObservedObject var life: MeadowLife
-
-    private let locations: [(CGFloat, CGFloat)] = [
-        (0.17, 0.29), (0.79, 0.20), (0.88, 0.49),
-        (0.71, 0.79), (0.21, 0.77), (0.10, 0.52), (0.42, 0.12)
-    ]
+private struct MeadowFivePetalFlower: View {
+    let centerColor: Color
 
     var body: some View {
-        GeometryReader { geometry in
-            Canvas { context, size in
-                for (index, location) in locations.enumerated() {
-                    let phase = life.fireflyPhase * 2 * .pi + Double(index) * 0.9
-                    let driftX = CGFloat(sin(phase)) * 4
-                    let driftY = CGFloat(cos(phase * 0.8)) * 4
-                    let center = CGPoint(
-                        x: geometry.size.width * location.0 + driftX,
-                        y: geometry.size.height * location.1 + driftY
-                    )
-                    let glow = CGRect(x: center.x - 4, y: center.y - 4, width: 8, height: 8)
-                    let core = CGRect(x: center.x - 1.3, y: center.y - 1.3, width: 2.6, height: 2.6)
-                    context.fill(Path(ellipseIn: glow), with: .color(Theme.butter.opacity(0.18)))
-                    context.fill(Path(ellipseIn: core), with: .color(Theme.butter.opacity(0.85)))
-                }
+        ZStack {
+            ForEach(0..<5, id: \.self) { petal in
+                Ellipse()
+                    .fill(Theme.meadowButter)
+                    .frame(width: 7, height: 11)
+                    .offset(y: -4.5)
+                    .rotationEffect(.degrees(Double(petal) * 72))
             }
+            Circle()
+                .fill(centerColor)
+                .frame(width: 5, height: 5)
         }
+        .frame(width: 24, height: 24)
+        .accessibilityHidden(true)
     }
 }

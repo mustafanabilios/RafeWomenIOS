@@ -141,6 +141,38 @@ enum Theme {
 
     /// Corner radius of meal row cards.
     static let mealRowCornerRadius: CGFloat = 22
+
+    // MARK: - Meadow visual-lock palette
+
+    static let meadowLinen = meadowAdaptiveColor(light: 0xF6F1EA, dark: 0x14201B)
+    static let meadowOat = meadowAdaptiveColor(light: 0xEBE2D6, dark: 0x1C2B25)
+    static let meadowSurface = meadowAdaptiveColor(light: 0xF1EAE1, dark: 0x22332B)
+    static let meadowMint = meadowAdaptiveColor(light: 0x2F6B5A, dark: 0x7FB8A4)
+    static let meadowMintSoft = Color(uiColor: UIColor { traits in
+        let dark = traits.userInterfaceStyle == .dark
+        return meadowRGB(dark ? 0x7FB8A4 : 0x2F6B5A, alpha: dark ? 0.14 : 0.12)
+    })
+    static let meadowButter = Color(uiColor: meadowRGB(0xF2D78C))
+    static let meadowBerry = Color(uiColor: meadowRGB(0xE8A3AE))
+    static let meadowLilac = Color(uiColor: meadowRGB(0xB9BFE8))
+    static let meadowInk = meadowAdaptiveColor(light: 0x1F3A34, dark: 0xEAF2EC)
+    static let meadowSub = meadowAdaptiveColor(light: 0x506259, dark: 0x9FB4A8)
+    static let meadowTrack = meadowAdaptiveColor(light: 0xD8CDBD, dark: 0x33463C)
+
+    private static func meadowAdaptiveColor(light: UInt, dark: UInt) -> Color {
+        Color(uiColor: UIColor { traits in
+            meadowRGB(traits.userInterfaceStyle == .dark ? dark : light)
+        })
+    }
+
+    private static func meadowRGB(_ hex: UInt, alpha: CGFloat = 1) -> UIColor {
+        UIColor(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: alpha
+        )
+    }
 }
 
 /// User-selectable appearance applied at the root with
