@@ -68,6 +68,8 @@ struct RootView: View {
     }
 
     private func considerWhatsNew() {
+        // Never present over the launch splash; wait until it has lifted.
+        guard LaunchCurtainState.hasLifted else { return }
         guard whatsNew == nil else { return }
         whatsNew = WhatsNewStore.notesIfNeeded(hasCompletedOnboarding: hasOnboarded)
     }
@@ -135,6 +137,9 @@ struct RootView: View {
             considerWhatsNew()
         }
         .onChange(of: hasOnboarded) { _, _ in
+            considerWhatsNew()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeLaunchCurtainLifted)) { _ in
             considerWhatsNew()
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeReset)) { _ in
