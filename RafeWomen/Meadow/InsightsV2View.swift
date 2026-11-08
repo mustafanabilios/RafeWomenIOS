@@ -4,6 +4,7 @@ import UserNotifications
 
 struct InsightsV2View: View {
     @EnvironmentObject private var data: RafeOnboardingData
+    @EnvironmentObject private var paywall: PaywallCoordinator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var gk = Gatekeeper.shared
 
@@ -29,6 +30,7 @@ struct InsightsV2View: View {
     @State private var showPermCard = false
     @State private var showKind = false
     @State private var showHistory = false
+    @State private var historyGateWhisper: String?
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
@@ -371,6 +373,19 @@ struct InsightsV2View: View {
                 .zIndex(100)
             }
         }
+        .overlay(alignment: .bottom) {
+            if let historyGateWhisper {
+                Text(historyGateWhisper)
+                    .font(.themeSerif(size: 12, weight: .semibold).italic())
+                    .foregroundStyle(Theme.meadowLinen)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .background(Theme.meadowInk, in: Capsule())
+                    .padding(.bottom, 34)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     private var meadowPanel: some View {
@@ -436,7 +451,7 @@ struct InsightsV2View: View {
                                 select(day)
                             } label: {
                                 MeadowFivePetalFlower(
-                                    centerColor: day.isOver ? Theme.meadowMintSoft : Theme.meadowBerry
+                                    centerColor: day.isOver ? Theme.overGoal : Theme.meadowBerry
                                 )
                                 .frame(width: 24, height: 24)
                                 .scaleEffect(isSelected ? 1.12 : 1)
@@ -467,13 +482,13 @@ struct InsightsV2View: View {
             if let day = selected {
                 HStack(spacing: 10) {
                     MeadowFivePetalFlower(
-                        centerColor: day.isOver ? Theme.meadowMintSoft : Theme.meadowBerry
+                        centerColor: day.isOver ? Theme.overGoal : Theme.meadowBerry
                     )
                     .frame(width: 26, height: 26)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(day.date.formatted(.dateTime.month(.abbreviated).day())) · \(day.kcal.formatted(.number.locale(Locale(identifier: "en_US")))) kcal")
-                            .font(.system(size: 15, weight: .bold, design: .serif))
+                            .font(.themeSerif(size: 15, weight: .bold))
                             .foregroundStyle(Theme.meadowInk)
                             .lineLimit(1)
                             .minimumScaleFactor(0.82)
@@ -495,7 +510,7 @@ struct InsightsV2View: View {
                 .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
             } else {
                 Text("tap a bloom to remember its day")
-                    .font(.system(size: 13, weight: .regular, design: .serif).italic())
+                    .font(.themeSerif(size: 13, weight: .regular).italic())
                     .foregroundStyle(Theme.meadowSub)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(reduceMotion ? .identity : .opacity)
@@ -540,7 +555,7 @@ struct InsightsV2View: View {
                     .background(Theme.petal.opacity(0.35), in: Circle())
                 VStack(alignment: .leading, spacing: 4) {
                     Text("A little meadow whisper")
-                        .font(.system(size: 13, weight: .bold, design: .serif))
+                        .font(.themeSerif(size: 13, weight: .bold))
                         .foregroundStyle(Theme.textPrimary)
                     Text(whisper.message)
                         .font(.system(size: 12, weight: .medium))
@@ -584,7 +599,7 @@ struct InsightsV2View: View {
                 .background(Theme.petal.opacity(0.35), in: Circle())
             VStack(alignment: .leading, spacing: 7) {
                 Text("A little meadow whisper")
-                    .font(.system(size: 13, weight: .bold, design: .serif))
+                    .font(.themeSerif(size: 13, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
                 Text("share this plate anonymously with the meadow?")
                     .font(.system(size: 12, weight: .medium))
@@ -644,7 +659,7 @@ struct InsightsV2View: View {
                     .foregroundStyle(Theme.petal)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(currentNote)
-                        .font(.system(size: 15.5, weight: .semibold, design: .serif).italic())
+                        .font(.themeSerif(size: 15.5, weight: .semibold).italic())
                         .foregroundStyle(Theme.textPrimary)
                         .id(noteIndex)
                         .transition(.opacity)
@@ -669,7 +684,7 @@ struct InsightsV2View: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                     Text("The gardener has a note for you — unlock to read.")
-                        .font(.system(size: 14, weight: .semibold, design: .serif).italic())
+                        .font(.themeSerif(size: 14, weight: .semibold).italic())
                         .foregroundStyle(Theme.textSecondary)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -732,6 +747,25 @@ struct InsightsV2View: View {
 
     private func openSummary(for day: MeadowDay) {
         guard !day.isOver else { return }
+        let isPro = PatronStore.shared.isPro
+        let calendar = Calendar.current
+        let daysOld = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: day.date),
+            to: calendar.startOfDay(for: .now)
+        ).day ?? 0
+        if daysOld > 30 && !isPro {
+            let message = "older blooms sleep behind Pro's gate."
+            withAnimation(.rafeSpring) { historyGateWhisper = message }
+            paywall.evaluate(.historyCap, isPro: isPro)
+            Task {
+                try? await Task.sleep(for: .seconds(2.4))
+                if historyGateWhisper == message {
+                    withAnimation(.rafeFade) { historyGateWhisper = nil }
+                }
+            }
+            return
+        }
         if reduceMotion {
             summaryDay = day
         } else {

@@ -26,7 +26,7 @@ struct BirthV2View: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(greeting)
-                .font(.system(size: 29, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 29, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
             Text("How Rafe arrived at your number — nothing hidden.")
                 .font(.system(size: 14.5, weight: .medium))
@@ -37,7 +37,7 @@ struct BirthV2View: View {
             accordion.padding(.top, 12)
 
             Text("This number will evolve with you —\na starting point, not a verdict.")
-                .font(.system(size: 12.5, weight: .medium, design: .serif).italic())
+                .font(.themeSerif(size: 12.5, weight: .medium).italic())
                 .foregroundStyle(Color.rafeSub)
                 .frame(maxWidth: .infinity).padding(.top, 12)
 
@@ -140,7 +140,7 @@ struct BirthV2View: View {
     }
     private func macro(_ value: String, _ name: String, _ dot: Color, _ i: Int) -> some View {
         VStack(spacing: 3) {
-            Text(value).font(.system(size: 20, weight: .bold, design: .serif))
+            Text(value).font(.themeSerif(size: 20, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
             HStack(spacing: 5) {
                 Circle().fill(dot).frame(width: 8, height: 8)

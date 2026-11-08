@@ -34,7 +34,6 @@ struct LiquidGlassBar: View {
     @Binding var selection: RafeTab
     var onAdd: () -> Void
     var mealsToday: Int = 0
-    @Namespace private var pillNS
 
     var body: some View {
         HStack(spacing: 12) {
@@ -56,15 +55,9 @@ struct LiquidGlassBar: View {
                             Text(tab.rawValue)
                                 .font(.system(size: 11, weight: selection == tab ? .bold : .medium))
                         }
-                        .foregroundStyle(Color.rafeStroke)
+                        .foregroundStyle(selection == tab ? Theme.accent : Theme.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
-                        .background {
-                            if selection == tab {
-                                Capsule().fill(Color.rafeAccentSoft)
-                                    .matchedGeometryEffect(id: "pill", in: pillNS)
-                            }
-                        }
                         .padding(.horizontal, 6)
                         .padding(.vertical, 5)
                         .contentShape(Capsule())

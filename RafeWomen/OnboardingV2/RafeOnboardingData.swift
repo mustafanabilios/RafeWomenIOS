@@ -37,7 +37,7 @@ final class RafeOnboardingData: ObservableObject {
 
     // Settings-page storage, persisted with the onboarding snapshot.
     @Published var avatarData: Data? = nil
-    @Published var weights: [YouLogic.WeightEntry] = []
+    var legacyWeightsForMigration: [YouLogic.WeightEntry] = []
     @Published var clinicianTarget: Int? = nil
     @Published var remindersEnabled: Bool = false
     @Published var reminderTimes: [Date] = []
@@ -78,14 +78,17 @@ final class RafeOnboardingData: ObservableObject {
                             activity: activity, goal: goal,
                             cycleStart: cycleStart, week: week,
                             babyAge: babyAge, feed: feed,
-                            avatarData: avatarData, weights: weights,
+                            avatarData: avatarData,
                             clinicianTarget: clinicianTarget,
                             remindersEnabled: remindersEnabled,
                             reminderTimes: reminderTimes, appleID: appleID)
         return try? JSONEncoder().encode(snap)
     }
     func mergeSnapshotFromSync(_ encoded: Data) {
-        guard (try? JSONDecoder().decode(Snapshot.self, from: encoded)) != nil else { return }
+        guard let snapshot = try? JSONDecoder().decode(Snapshot.self, from: encoded) else { return }
+        WeightStore.shared.importLegacyEntries((snapshot.weights ?? []).map {
+            WeightRecord(id: $0.id, date: $0.date, kg: $0.kg)
+        })
         UserDefaults.standard.set(encoded, forKey: key)
         restore()
     }
@@ -98,7 +101,7 @@ final class RafeOnboardingData: ObservableObject {
         cycleStart = snap.cycleStart; week = snap.week
         babyAge = snap.babyAge; feed = snap.feed
         avatarData = snap.avatarData
-        weights = snap.weights ?? []
+        legacyWeightsForMigration = snap.weights ?? []
         clinicianTarget = snap.clinicianTarget
         remindersEnabled = snap.remindersEnabled ?? false
         reminderTimes = snap.reminderTimes ?? []

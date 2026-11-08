@@ -37,7 +37,7 @@ private struct RafeDataExport: Codable {
 }
 
 enum ExportKit {
-    static func fileURL(_ store: RafeOnboardingData) -> URL? {
+    static func fileURL(_ store: RafeOnboardingData, weightStore: WeightStore = .shared) -> URL? {
         let payload = RafeDataExport(
             app: "Rafe",
             exportedAt: .now,
@@ -45,11 +45,11 @@ enum ExportKit {
             stage: store.stage?.rawValue,
             age: store.age,
             height: store.height,
-            weight: store.weight,
+            weight: YouLogic.currentWeight(store),
             activity: store.activity,
             goal: store.goal,
             clinicianTarget: store.clinicianTarget,
-            weights: store.weights.map { ExportWeight(date: $0.date, kg: $0.kg) }
+            weights: weightStore.entries.map { ExportWeight(date: $0.date, kg: $0.kg) }
         )
         // Meals are omitted: the existing meals store is a SwiftData @Model, not a Codable export model.
         let url = FileManager.default.temporaryDirectory
@@ -114,7 +114,7 @@ struct PremiumGate: View {
             } else if isSubscribed == true {
                 VStack(spacing: 12) {
                     Text("You’re in 🌿")
-                        .font(.system(size: 26, weight: .bold, design: .serif))
+                        .font(.themeSerif(size: 26, weight: .bold))
                         .foregroundStyle(Color.rafeStroke)
                         .padding(.top, 40)
                     Text("Thank you for supporting Rafe’s gentle mission.")

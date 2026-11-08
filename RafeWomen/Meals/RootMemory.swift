@@ -112,6 +112,13 @@ final class RootIndex: ObservableObject {
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         UserDefaults.standard.set(try? JSONEncoder().encode(roots), forKey: "rafe.roots.cache")
     }
+
+    func clear() {
+        roots = []
+        forgotten.removeAll()
+        UserDefaults.standard.removeObject(forKey: "rafe.roots.cache")
+        UserDefaults.standard.removeObject(forKey: "rafe.roots.forgotten")
+    }
 }
 
 extension Notification.Name {
@@ -215,7 +222,7 @@ struct RootResultsPanel: View {
             }
             if roots.isEmpty && pantry.isEmpty {
                 Text("no roots yet — Rafe will remember this plate once logged.")
-                    .font(.system(size: 12.5, weight: .medium, design: .serif).italic())
+                    .font(.themeSerif(size: 12.5, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub).padding(14)
             }
         }
@@ -237,10 +244,10 @@ struct OfflineBreakdown: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(memory.name).font(.system(size: 22, weight: .bold, design: .serif))
+            Text(memory.name).font(.themeSerif(size: 22, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
             Text("from your garden’s memory — no analysis needed · remembered · offline")
-                .font(.system(size: 11, weight: .medium, design: .serif).italic())
+                .font(.themeSerif(size: 11, weight: .medium).italic())
                 .foregroundStyle(Color.rafeBrand)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\(Int(m.kcal))").font(.system(size: 34, weight: .heavy, design: .serif))
@@ -278,7 +285,7 @@ struct OfflineBreakdown: View {
                 }
                 .padding(.top, 10)
             } else if let footerLine {
-                Text(footerLine).font(.system(size: 11, weight: .medium, design: .serif).italic())
+                Text(footerLine).font(.themeSerif(size: 11, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub).padding(.top, 8)
             }
         }

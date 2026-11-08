@@ -125,9 +125,7 @@ struct MealBreakdownView: View {
             )
 
             if !isLast {
-                Divider()
-                    .overlay(RafeColor.border.opacity(0.6))
-                    .padding(.leading, 40)
+                Color.clear.frame(height: RafeSpacing.xs)
             }
         }
     }
@@ -149,7 +147,7 @@ struct MealBreakdownView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(displayedTotal, format: .number.precision(.fractionLength(0)))
-                    .font(.system(.title2, design: .serif).weight(.bold))
+                    .font(Font.themeSerif(.title2, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(RafeColor.coral)
                 Text("kcal")

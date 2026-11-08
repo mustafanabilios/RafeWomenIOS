@@ -271,6 +271,7 @@ struct ManualEntryView: View {
                 continueLabel
             }
             .background(Capsule().fill(Theme.primaryFill))
+            .buttonStyle(RafePillButtonStyle())
             .accessibilityLabel(Text("Continue to review"))
         } else {
             Button {

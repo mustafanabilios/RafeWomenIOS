@@ -90,6 +90,10 @@ enum DonationService {
         UserDefaults.standard.removeObject(forKey: pendingKey)
     }
 
+    static func clearPendingCandidate() {
+        UserDefaults.standard.removeObject(forKey: pendingKey)
+    }
+
     private static func pendingCandidate() -> MealDonationCandidate? {
         guard let data = UserDefaults.standard.data(forKey: pendingKey) else { return nil }
         return try? JSONDecoder().decode(MealDonationCandidate.self, from: data)

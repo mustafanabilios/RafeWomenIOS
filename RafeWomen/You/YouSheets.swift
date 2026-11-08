@@ -57,7 +57,7 @@ struct CardEditor: View {
                 }
 
                 TextField("What shall Rafe call you?", text: $name)
-                    .font(.system(size: 19, weight: .semibold, design: .serif).italic())
+                    .font(.themeSerif(size: 19, weight: .semibold).italic())
                     .foregroundStyle(Color.rafeStroke)
                     .multilineTextAlignment(.center)
                     .padding(14)
@@ -110,18 +110,13 @@ struct CardEditor: View {
     }
 }
 
-// MARK: Numbers — measuring tape + live target
+// MARK: Numbers — years, height and weight direction
 struct NumbersEditor: View {
     @EnvironmentObject private var data: RafeOnboardingData
-    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var weightStore = WeightStore.shared
     @State private var age = 29
     @State private var height = 165
-    @State private var weight = 64
-
-    private var liveTarget: Int {
-        YouLogic.target(age: Double(age), height: Double(height), weight: Double(weight),
-                        activity: data.activity, goal: data.goal, clinician: nil)
-    }
+    @State private var goalKilograms = 65
 
     var body: some View {
         SheetGrammar(question: "Your measurements, in your words.",
@@ -135,26 +130,17 @@ struct NumbersEditor: View {
                 }
                 .frame(height: 14)
 
-                drum("Age", value: $age, range: 14...60, unit: "years")
-                drum("Height", value: $height, range: 130...210, unit: "cm")
-                drum("Weight", value: $weight, range: 35...180, unit: "kg")
-
-                Text("Your target will be \(liveTarget) kcal — it moves as you spin.")
-                    .font(.system(size: 12, weight: .medium, design: .serif).italic())
-                    .foregroundStyle(Color.rafeBrand)
-                    .contentTransition(.numericText(value: Double(liveTarget)))
+                drum("Years", value: $age, range: 14...60)
+                drum("cm", value: $height, range: 130...210)
+                drum("Goal kg", value: $goalKilograms, range: 30...300)
 
                 Button {
                     data.age = Double(age)
                     data.height = Double(height)
-                    if Double(weight) != YouLogic.currentWeight(data) {
-                        YouLogic.logWeight(data, Double(weight))
-                    } else {
-                        data.weight = Double(weight)
-                        data.persist()
-                    }
+                    weightStore.setGoal(Double(goalKilograms))
+                    data.persist()
                     NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
-                    confirm("Kept. Your target moved to \(liveTarget).")
+                    confirm("Kept. Your numbers are in step.")
                 } label: {
                     Text("Keep these")
                         .font(.system(size: 15, weight: .semibold))
@@ -168,17 +154,15 @@ struct NumbersEditor: View {
         .onAppear {
             age = Int(data.age)
             height = Int(data.height)
-            weight = Int(YouLogic.currentWeight(data))
+            goalKilograms = Int((weightStore.goalKilograms ?? YouLogic.currentWeight(data)).rounded())
         }
     }
 
-    private func drum(_ title: String, value: Binding<Int>, range: ClosedRange<Int>, unit: String) -> some View {
+    private func drum(_ title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.rafeSub)
-                Spacer()
-                Text(unit).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Color.rafeSub.opacity(0.7))
-            }
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.rafeSub)
             NumberDrum(value: value, range: range).frame(height: 118)
         }
     }
@@ -191,7 +175,7 @@ struct LogWeightSheet: View {
     @State private var kilograms = 64.0
     @State private var breathing = false
 
-    private var lastEntry: YouLogic.WeightEntry? { data.weights.last }
+    private var lastEntry: WeightRecord? { WeightStore.shared.entries.last }
     private var delta: Double { lastEntry.map { kilograms - $0.kg } ?? 0 }
     private var tideLine: String {
         guard lastEntry != nil else { return "Your first entry — the trend begins with you." }
@@ -217,12 +201,13 @@ struct LogWeightSheet: View {
                     stepper("＋", amount: 0.1)
                 }
                 Text(tideLine)
-                    .font(.system(size: 12, weight: .medium, design: .serif).italic())
+                    .font(.themeSerif(size: 12, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
                     .multilineTextAlignment(.center)
                 Button {
-                    YouLogic.logWeight(data, kilograms)
-                    NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
+                    guard WeightStore.shared.log(kilograms) != nil else { return }
+                    data.weight = kilograms
+                    data.persist()
                     confirm("Noted. Trends, not verdicts.")
                 } label: {
                     Text("Note it")
@@ -315,7 +300,7 @@ struct ClinicianSheet: View {
                     .offset(y: tearing ? 24 : 0)
 
                 Text("Rafe steps aside — this number leads.")
-                    .font(.system(size: 12, weight: .medium, design: .serif).italic())
+                    .font(.themeSerif(size: 12, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
                 if invalidValue {
                     Text("Enter a positive daily target, or tear away the current one.")
@@ -410,7 +395,7 @@ struct RemindersSheet: View {
                     .foregroundStyle(Color.rafeSub.opacity(0.8))
                 if let echoLine {
                     Text(echoLine)
-                        .font(.system(size: 12.5, weight: .semibold, design: .serif).italic())
+                        .font(.themeSerif(size: 12.5, weight: .semibold).italic())
                         .foregroundStyle(Color.rafeBrand)
                         .transition(.opacity)
                 }

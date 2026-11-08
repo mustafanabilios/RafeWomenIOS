@@ -132,7 +132,7 @@ struct PullToSearch: ViewModifier {
                     VStack(spacing: 2) {
                         SproutMark(progress: sproutProgress, velocity: stemVelocity)
                         Text("release to open your history")
-                            .font(.system(size: 11, weight: .medium, design: .serif).italic())
+                            .font(.themeSerif(size: 11, weight: .medium).italic())
                             .foregroundStyle(Color.rafeSub)
                             .opacity(progress > 0.55 ? 1 : 0)
                     }
@@ -330,7 +330,7 @@ struct HistoryPanel: View {
                     }
                     if entries.isEmpty {
                         Text("the meadow remembers nothing yet — log your first plate.")
-                            .font(.system(size: 12, weight: .medium, design: .serif).italic())
+                            .font(.themeSerif(size: 12, weight: .medium).italic())
                             .foregroundStyle(Color.rafeSub)
                             .padding(.top, 30)
                     }
@@ -341,7 +341,7 @@ struct HistoryPanel: View {
 
             if let planted {
                 Text(planted)
-                    .font(.system(size: 11.5, weight: .medium, design: .serif).italic())
+                    .font(.themeSerif(size: 11.5, weight: .medium).italic())
                     .foregroundStyle(Color.rafeBrand)
                     .padding(.bottom, 10)
                     .transition(.opacity)
@@ -372,7 +372,7 @@ struct HistoryPanel: View {
                 .frame(width: 38, height: 38)
                 .background(Circle().fill(Color.rafeBrand.opacity(0.1)))
             Text("Your Log History")
-                .font(.system(size: 18, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 18, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
             Spacer()
             Button { close() } label: {

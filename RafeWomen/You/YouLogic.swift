@@ -98,11 +98,11 @@ enum YouLogic {
     }
 
     static func currentWeight(_ s: RafeOnboardingData) -> Double {
-        s.weights.last?.kg ?? s.weight
+        WeightStore.shared.entries.last?.kg ?? s.weight
     }
 
     static func logWeight(_ s: RafeOnboardingData, _ kg: Double) {
-        s.weights.append(WeightEntry(kg: kg))
+        guard WeightStore.shared.log(kg) != nil else { return }
         s.weight = kg
         s.persist()
     }
@@ -120,7 +120,8 @@ enum YouLogic {
 
     static func resetAll(_ s: RafeOnboardingData) {
         s.avatarData = nil
-        s.weights = []
+        WeightStore.shared.clear()
+        s.legacyWeightsForMigration = []
         s.clinicianTarget = nil
         s.remindersEnabled = false
         s.reminderTimes = []

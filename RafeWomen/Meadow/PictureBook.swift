@@ -12,7 +12,7 @@ struct PictureBook: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("A little picture book")
-                        .font(.system(size: 20, weight: .bold, design: .serif))
+                        .font(.themeSerif(size: 20, weight: .bold))
                         .foregroundStyle(Theme.textPrimary)
                     Text("Five small ways to know your meadow")
                         .font(.system(size: 11, weight: .medium))
@@ -134,7 +134,7 @@ struct PictureBook: View {
                 .frame(height: 214)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.system(size: 23, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 23, weight: .bold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.textPrimary)
             Text(text)
@@ -145,7 +145,7 @@ struct PictureBook: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let hint {
                 Text(hint)
-                    .font(.system(size: 11, weight: .semibold, design: .serif).italic())
+                    .font(.themeSerif(size: 11, weight: .semibold).italic())
                     .foregroundStyle(Theme.accent)
                     .padding(.top, 1)
             }

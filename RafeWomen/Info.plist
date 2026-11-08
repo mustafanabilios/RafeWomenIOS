@@ -49,5 +49,17 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>UIAppFonts</key>
+	<array>
+		<string>CormorantGaramond.ttf</string>
+		<string>CormorantGaramond-Italic.ttf</string>
+		<string>Inter.ttf</string>
+		<string>Jost.ttf</string>
+		<string>PlayfairDisplay.ttf</string>
+		<string>BodoniModa.ttf</string>
+		<string>BodoniModa-Italic.ttf</string>
+		<string>HankenGrotesk.ttf</string>
+		<string>DMSans.ttf</string>
+	</array>
 </dict>
 </plist>

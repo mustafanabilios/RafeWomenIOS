@@ -307,7 +307,7 @@ private struct RafeWidgetView: View {
             VStack(spacing: 7) {
                 lockedRing(size: 42)
                 Text("a Premium room")
-                    .font(.system(size: 13, weight: .semibold, design: .serif))
+                    .font(.themeSerif(size: 13, weight: .semibold))
                     .foregroundStyle(dark ? WP.cream : WP.ink)
                 Text("tap to open Rafe")
                     .font(.system(size: 10, weight: .medium))
@@ -342,7 +342,7 @@ private struct RafeWidgetView: View {
                 ring(size: 62, width: 7)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Int(max(snapshot.targetKcal - snapshot.loggedKcal, 0)))")
-                        .font(.system(size: 20, weight: .bold, design: .serif))
+                        .font(.themeSerif(size: 20, weight: .bold))
                         .foregroundStyle(dark ? WP.cream : WP.ink)
                     Text("kcal left").font(.system(size: 8.5, weight: .semibold))
                         .tracking(1).foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
@@ -370,7 +370,7 @@ private struct RafeWidgetView: View {
                 ring(size: 70, width: 8)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(Int(snapshot.loggedKcal))")
-                        .font(.system(size: 24, weight: .bold, design: .serif))
+                        .font(.themeSerif(size: 24, weight: .bold))
                         .foregroundStyle(dark ? WP.cream : WP.ink)
                     Text("of \(Int(snapshot.targetKcal)) kcal")
                         .font(.system(size: 9.5, weight: .medium))
@@ -381,9 +381,9 @@ private struct RafeWidgetView: View {
             VStack(alignment: .leading, spacing: 6) {
                 if snapshot.stems.isEmpty {
                     Text("the plot is resting —")
-                        .font(.system(size: 11.5, weight: .medium, design: .serif).italic())
+                        .font(.themeSerif(size: 11.5, weight: .medium).italic())
                     Text("plant something?")
-                        .font(.system(size: 11.5, weight: .medium, design: .serif).italic())
+                        .font(.themeSerif(size: 11.5, weight: .medium).italic())
                         .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
                 } else {
                     ForEach(snapshot.stems.prefix(3)) { stem in
@@ -431,10 +431,10 @@ private struct RafeWidgetView: View {
                 ring(size: 56, width: 6)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(Int(snapshot.loggedKcal)) / \(Int(snapshot.targetKcal)) kcal")
-                        .font(.system(size: 15, weight: .bold, design: .serif))
+                        .font(.themeSerif(size: 15, weight: .bold))
                         .foregroundStyle(dark ? WP.cream : WP.ink)
                     Text(voiceLine)
-                        .font(.system(size: 10.5, weight: .medium, design: .serif).italic())
+                        .font(.themeSerif(size: 10.5, weight: .medium).italic())
                         .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
                 }
                 Spacer()
@@ -479,7 +479,7 @@ private struct RafeWidgetView: View {
             ring(size: 35, width: 4, accessory: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(Int(percent * 100))%")
-                    .font(.system(size: 12, weight: .semibold, design: .serif))
+                    .font(.themeSerif(size: 12, weight: .semibold))
                 Text("\(Int(snapshot.loggedKcal)) / \(Int(snapshot.targetKcal)) kcal")
                     .font(.system(size: 10, weight: .medium))
             }
@@ -597,6 +597,15 @@ private struct StemMark: View {
             context.stroke(path, with: .color(dark ? WP.mint : WP.brand), lineWidth: 1.5)
         }
         .frame(width: 11, height: 14)
+    }
+}
+
+private extension Font {
+    static func themeSerif(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        if size < 30 {
+            return .system(size: size, weight: .semibold)
+        }
+        return .system(size: size, weight: weight, design: .serif)
     }
 }
 

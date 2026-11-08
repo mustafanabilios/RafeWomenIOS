@@ -25,7 +25,7 @@ struct FlowerView: View {
 
                     if day.isOver {
                         Circle()
-                            .fill(Theme.coralClay)
+                            .fill(Theme.overGoal)
                             .frame(width: 3.4, height: 3.4)
                             .offset(y: -day.size * 1.05)
                             .rotationEffect(.degrees(Double(index) * 360 / Double(day.petals)))

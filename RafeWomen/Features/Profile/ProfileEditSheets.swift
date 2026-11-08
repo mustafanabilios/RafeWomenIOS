@@ -98,6 +98,9 @@ struct BodyDataEditSheet: View {
               let weight = draft.currentWeightKilograms else { return }
         profile.age = age
         profile.heightCentimeters = height
+        if abs(weight - profile.currentWeightKilograms) >= 0.05 {
+            _ = WeightStore.shared.log(weight)
+        }
         profile.currentWeightKilograms = weight
         try? ProfileRepository(modelContext: modelContext).updateProfile(profile)
         dismiss()
@@ -353,8 +356,8 @@ struct WeightLogSheet: View {
     }
 
     private func save() {
-        guard let weight = parsedWeight else { return }
-        modelContext.insert(WeightEntry(weightKilograms: weight, loggedAt: .now))
+        guard let weight = parsedWeight,
+              WeightStore.shared.log(weight) != nil else { return }
         profile.currentWeightKilograms = weight
         try? ProfileRepository(modelContext: modelContext).updateProfile(profile)
         dismiss()

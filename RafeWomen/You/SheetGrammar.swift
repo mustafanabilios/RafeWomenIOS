@@ -37,7 +37,7 @@ struct SheetGrammar<Options: View>: View {
                     .frame(height: 56)
                     .padding(.top, 10)
                 Text(question)
-                    .font(.system(size: 19, weight: .semibold, design: .serif).italic())
+                    .font(.themeSerif(size: 19, weight: .semibold).italic())
                     .foregroundStyle(Color.rafeStroke)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
@@ -48,7 +48,7 @@ struct SheetGrammar<Options: View>: View {
                 Group {
                     if let echo {
                         Text(echo)
-                            .font(.system(size: 13.5, weight: .semibold, design: .serif).italic())
+                            .font(.themeSerif(size: 13.5, weight: .semibold).italic())
                             .foregroundStyle(Color.rafeBrand)
                             .multilineTextAlignment(.center)
                             .padding(.top, 12)

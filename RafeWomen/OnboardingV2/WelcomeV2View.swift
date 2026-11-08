@@ -38,7 +38,7 @@ struct WelcomeV2View: View {
                     .tracking(6)
                     .foregroundStyle(Color.rafeSub)
                 Text("Your calm nutrition companion —\nthrough every season of you.")
-                    .font(.system(size: 19, weight: .medium, design: .serif).italic())
+                    .font(.themeSerif(size: 19, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
                     .padding(.top, 16)
 
@@ -87,7 +87,7 @@ struct WelcomeV2View: View {
 
                 if let signInEcho {
                     Text(signInEcho)
-                        .font(.system(size: 12, weight: .medium, design: .serif).italic())
+                        .font(.themeSerif(size: 12, weight: .medium).italic())
                         .foregroundStyle(Color.rafeSub)
                         .frame(maxWidth: .infinity)
                         .multilineTextAlignment(.center)

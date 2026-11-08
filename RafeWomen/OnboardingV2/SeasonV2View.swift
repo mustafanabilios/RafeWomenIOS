@@ -136,13 +136,13 @@ struct SeasonV2View: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("What season of life are you in?")
-                .font(.system(size: 29, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 29, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
             Text("Rafe shapes its guidance around your stage.")
                 .font(.system(size: 14.5, weight: .medium))
                 .foregroundStyle(Color.rafeSub).padding(.top, 8)
             Text(data.stage?.empathy ?? "You can change this any time — no pressure.")
-                .font(.system(size: 13, weight: .medium, design: .serif).italic())
+                .font(.themeSerif(size: 13, weight: .medium).italic())
                 .foregroundStyle(Color.rafeAccent)
                 .padding(.top, 8)
                 .id(data.stage)
@@ -178,7 +178,7 @@ struct SeasonV2View: View {
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 LivingIcon(stage: stage)
-                Text(stage.title).font(.system(size: 18, weight: .bold, design: .serif))
+                Text(stage.title).font(.themeSerif(size: 18, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
                 Text(stage.blurb).font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
@@ -224,7 +224,7 @@ struct SeasonV2View: View {
                     dots
                     if let day = data.estimatedCycleDay {
                         Text("Estimated today: day \(day) · luteal care")
-                            .font(.system(size: 13, weight: .semibold, design: .serif).italic())
+                            .font(.themeSerif(size: 13, weight: .semibold).italic())
                             .foregroundStyle(Color.rafeAccent)
                     }
                 case .pregnant:
@@ -232,7 +232,7 @@ struct SeasonV2View: View {
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.rafeSub)
                     Slider(value: $data.week, in: 4...40, step: 1).tint(Color.rafeBrand)
                     Text("Week \(Int(data.week)) · baby is the size of a \(data.fruit(for: Int(data.week)))")
-                        .font(.system(size: 13, weight: .semibold, design: .serif).italic())
+                        .font(.themeSerif(size: 13, weight: .semibold).italic())
                         .foregroundStyle(Color.rafeAccent)
                 case .breast:
                     Text("Baby’s age").font(.system(size: 12, weight: .medium))

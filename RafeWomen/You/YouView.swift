@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import WidgetKit
 
 enum YouRoute: String, Identifiable {
     case card, numbers, logWeight, clinician, activity, goal, reminders, premium, stage, account, window
@@ -23,14 +24,20 @@ enum YouRoute: String, Identifiable {
 
 struct YouView: View {
     @EnvironmentObject private var data: RafeOnboardingData
+    @EnvironmentObject private var paywall: PaywallCoordinator
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var gk = Gatekeeper.shared
+    @ObservedObject private var weightStore = WeightStore.shared
     @Query(sort: [SortDescriptor<Meal>(\.createdAt, order: .reverse)])
     private var mealStore: [Meal]
+    @Query private var periodLogModels: [PeriodLog]
     @State private var route: YouRoute? = nil
+    @State private var showAppearancePicker = false
+    @State private var themeStore = ThemeStore.shared
     @State private var calcOpen = false
-    @State private var asking: String? = nil
+    @State private var deletionConfirmation: YouDataDeletion? = nil
     @State private var shareURL: ExportShareItem? = nil
     @State private var sheetEcho: String? = nil
     @State private var showKind = false
@@ -40,9 +47,21 @@ struct YouView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             mirror
+            SectionDivider(variant: .you)
+                .padding(.horizontal, 36)
+                .padding(.vertical, 14)
             numbersCard
+            SectionDivider(variant: .you)
+                .padding(.horizontal, 36)
+                .padding(.vertical, 14)
             targetCard
+            SectionDivider(variant: .you)
+                .padding(.horizontal, 36)
+                .padding(.vertical, 14)
             prefsCard
+            SectionDivider(variant: .you)
+                .padding(.horizontal, 36)
+                .padding(.vertical, 14)
             dataCard
             Text("Everything lives on this device. Nothing leaves Rafe.")
                 .font(.system(size: 10.5, weight: .medium))
@@ -62,7 +81,7 @@ struct YouView: View {
         .overlay(alignment: .top) {
             if let echo = sheetEcho {
                 Text(echo)
-                    .font(.system(size: 13, weight: .semibold, design: .serif).italic())
+                    .font(.themeSerif(size: 13, weight: .semibold).italic())
                     .foregroundStyle(Color.rafeOnBrand)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
@@ -117,6 +136,9 @@ struct YouView: View {
             ActivityView(url: item.url)
                 .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $showAppearancePicker) {
+            AppearancePickerView()
+        }
         .kindWordHost(show: $showKind, register: false)
     }
 
@@ -146,16 +168,37 @@ struct YouView: View {
                 .buttonStyle(.plain)
             }
             Button { route = .stage } label: {
-                Text(stageLabel)
-                    .font(.system(size: 12.5, weight: .bold))
-                    .foregroundStyle(Color.rafeStroke)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Capsule().fill(Color.rafeAccent))
+                if shouldUsePearlLocket, let day = currentCycleDay {
+                    HStack(spacing: 8) {
+                        ZStack {
+                            Ellipse().fill(Theme.surfaceInset)
+                            Ellipse().stroke(Theme.locket.opacity(0.72), lineWidth: 1)
+                            Image(systemName: "moon.stars.fill")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(Theme.pendant)
+                        }
+                        .frame(width: 24, height: 28)
+                        Text("Cycle day \(day)")
+                            .font(.system(size: 12.5, weight: .bold))
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Theme.surface))
+                    .overlay(Capsule().stroke(Theme.locket.opacity(0.35), lineWidth: 1))
+                } else {
+                    Text(cycleAwareStageLabel)
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundStyle(Color.rafeStroke)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(Color.rafeAccent))
+                }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(Text(data.stage == .cycle ? cycleAwareStageLabel : stageLabel))
             Text(voiceLine)
-                .font(.system(size: 14, weight: .medium, design: .serif).italic())
+                .font(.themeSerif(size: 14, weight: .medium).italic())
                 .foregroundStyle(Color.rafeSub)
             IdentityStatsView(stats: identityStats)
                 .padding(.top, 6)
@@ -183,6 +226,31 @@ struct YouView: View {
         YouLogic.stageTitle(data.stage, week: data.week)
     }
 
+    private var currentCycleDay: Int? {
+        guard data.stage == .cycle else { return nil }
+        let repository = PersistentLifeStageRepository(modelContext: modelContext)
+        let settings = repository.cycleSettings()
+        let logs = periodLogModels.map {
+            PeriodLogRecord(id: $0.id, startDate: $0.startDate, endDate: $0.endDate)
+        }
+        if !logs.isEmpty {
+            return CycleEngine.snapshot(now: .now, logs: logs, settings: settings).dayOfCycle
+        }
+        guard let cycleStart = data.cycleStart else { return nil }
+        return HomePresenter.cycleDay(from: cycleStart, on: .now, length: settings.typicalCycleLength)
+    }
+
+    private var cycleAwareStageLabel: String {
+        if data.stage == .cycle, let currentCycleDay {
+            return "Cycle day \(currentCycleDay)"
+        }
+        return stageLabel
+    }
+
+    private var shouldUsePearlLocket: Bool {
+        themeStore.selectedThemeID == .pearlPeony && currentCycleDay != nil
+    }
+
     private var voiceLine: String {
         switch data.stage {
         case .pregnant: "We’ll keep it gentle, always."
@@ -207,37 +275,95 @@ struct YouView: View {
     }
 
     private var numbersCard: some View {
-        card {
-            head("Your numbers") { route = .numbers }
-            HStack(spacing: 8) {
-                vital("\(Int(data.age))", "years")
-                vital("\(Int(data.height))", "cm")
-                ZStack(alignment: .topTrailing) {
-                    vital("\(Int(YouLogic.currentWeight(data)))", "kg")
-                    Button { route = .logWeight } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Color.rafeStroke)
-                            .frame(width: 24, height: 24)
-                            .background(Circle().fill(Color.rafeAccent))
-                            .overlay(Circle().strokeBorder(Color.rafeLinen, lineWidth: 2))
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Your numbers")
+                    .font(.themeSerif(size: 16, weight: .bold))
+                    .foregroundStyle(Color.rafeStroke)
+                Spacer()
+                Button("Edit") { route = .numbers }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.rafeBrand)
                     .buttonStyle(.plain)
-                    .offset(x: 8, y: -8)
+            }
+            HStack(spacing: 7) {
+                numberPill("\(Int(data.age))", detail: "years")
+                numberPill("\(Int(data.height))", detail: "cm")
+                weightPill
+            }
+            .padding(.top, 10)
+            Rectangle()
+                .fill(Color.rafeTrack.opacity(0.4))
+                .frame(height: 1)
+                .padding(.vertical, 12)
+            WeightStripView()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.rafeOat))
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+    }
+
+    private func numberPill(_ value: String, detail: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.themeSerif(size: 20, weight: .bold))
+                .foregroundStyle(Color.rafeStroke)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(detail)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Color.rafeSub.opacity(0.8))
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 64)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.rafeSurf))
+    }
+
+    private var weightPill: some View {
+        let kilograms = weightStore.currentKilograms ?? data.weight
+        return VStack(spacing: 2) {
+            Text("\(kilograms.formatted(.number.precision(.fractionLength(1)))) kg")
+                .font(.themeSerif(size: 20, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(Color.rafeBrand)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+            Group {
+                if let delta = weightStore.delta30 {
+                    ViewThatFits(in: .horizontal) {
+                        Text("\(signedWeightDelta(delta)) · 30d")
+                            .fixedSize(horizontal: true, vertical: false)
+                        Text(signedWeightDelta(delta))
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                } else {
+                    Text("the path is listening")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
                 }
             }
-            .padding(.top, 12)
-            YouWeightSparkline(entries: data.weights)
-                .frame(height: 44)
-                .padding(.top, 10)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(Color.rafeBrand)
+            .lineLimit(1)
         }
+        .padding(.horizontal, 5)
+        .frame(maxWidth: .infinity)
+        .frame(height: 64)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.rafeBrand.opacity(0.12)))
+    }
+
+    private func signedWeightDelta(_ value: Double) -> String {
+        let amount = value.formatted(.number.precision(.fractionLength(1)))
+        return "\(value > 0 ? "+" : "")\(amount)"
     }
 
     private var targetCard: some View {
         card {
             HStack {
                 Text("Daily target")
-                    .font(.system(size: 18, weight: .bold, design: .serif))
+                    .font(.themeSerif(size: 18, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
                 Spacer()
                 Button {
@@ -270,11 +396,15 @@ struct YouView: View {
                 .padding(.top, 8)
                 .transition(reduceMotion ? .identity : .opacity)
             }
-            HStack {
-                Text("🩺 Clinician target: \(clinicianTargetLabel)")
+            HStack(spacing: 9) {
+                rowIcon(.clinician)
+                Text("Clinician target: \(clinicianTargetLabel)")
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
-                Spacer()
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 Button("Add") { route = .clinician }
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
@@ -289,39 +419,243 @@ struct YouView: View {
 
     private var prefsCard: some View {
         card {
-            prow("🚶", "Activity", value: actName) { route = .activity }
-            prow("🎯", "Goal", value: goalName) { route = .goal }
-            prow("🔔", "Meal reminders", value: data.remindersEnabled ? "On" : nil) { route = .reminders }
-            prow("✦", "Rafe Premium", value: nil) { route = .premium }
-            prow("", "Account", value: data.appleID == nil ? nil : "Synced") { route = .account }
-            prow("square.on.square.squared", "Rafe on your Home Screen",
+            prow(.appearance, "Appearance", value: themeStore.selectedThemeTitle) {
+                showAppearancePicker = true
+            }
+            prow(.activity, "Activity", value: actName) { route = .activity }
+            prow(.goal, "Goal", value: goalName) { route = .goal }
+            prow(.reminders, "Meal reminders", value: data.remindersEnabled ? "On" : nil) { route = .reminders }
+            prow(.premium, "Rafe Premium", value: nil) { route = .premium }
+            prow(.account, "Account", value: data.appleID == nil ? nil : "Synced") { route = .account }
+            prow(.widget, "Rafe on your Home Screen",
                  value: gk.premium ? (widgetUsed ? "On" : "3 taps") : "Premium") {
                 openWidgetCard()
             }
             if RatingMoments.chosen == nil && gk.seedDay >= 5 {
-                prow("quote.bubble", "Leave a kind word", value: nil) { showKind = true }
+                kindWordRow
             }
         }
     }
 
     private var dataCard: some View {
-        card {
-            Text("Your data")
-                .font(.system(size: 18, weight: .bold, design: .serif))
-                .foregroundStyle(Color.rafeStroke)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            drow("⬇ Export my data (JSON)", danger: false, key: nil) {
-                if let url = ExportKit.fileURL(data) {
-                    shareURL = ExportShareItem(url: url)
+        VStack(spacing: 0) {
+            card {
+                Text("Your data, your hands")
+                    .font(.themeSerif(size: 18, weight: .bold))
+                    .foregroundStyle(Color.rafeStroke)
+                Text("Private exports, ready when you are.")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .padding(.top, 2)
+                exportRow(.docLine, title: "PDF meal report",
+                          detail: "A print-ready report of your meals") {
+                    exportMealReport()
+                }
+                exportRow(.bracesLine, title: "JSON data export",
+                          detail: "Your profile and weight history") {
+                    exportJSON()
                 }
             }
-            drow("🚫 Delete life-stage data", danger: true, key: "stage") {
-                YouLogic.resetStageData(data)
+            dangerArea
+        }
+    }
+
+    private var dangerArea: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                compactIcon(.warningLeaf, tint: Theme.berryAlert)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Danger area")
+                        .font(.themeSerif(size: 17, weight: .bold))
+                        .foregroundStyle(Theme.berryAlert)
+                    Text("These changes cannot be undone.")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                }
             }
-            drow("🗑 Delete all local data", danger: true, key: "all") {
-                YouLogic.resetAll(data)
+            .padding(.bottom, 4)
+            destructiveRow("Delete life-stage data", detail: "Keep meals, weight and profile") {
+                deletionConfirmation = .lifeStage
+            }
+            Rectangle().fill(Theme.berryAlert.opacity(0.18)).frame(height: 1)
+            destructiveRow("Delete all local data", detail: "Start again on this device") {
+                deletionConfirmation = .everything
             }
         }
+        .padding(17)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .fill(Theme.berryAlert.opacity(0.075)))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .strokeBorder(Theme.berryAlert.opacity(0.24), lineWidth: 1))
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .sheet(item: $deletionConfirmation) { request in
+            DeleteConfirmationSheet(request: request) {
+                completeDeletion(request)
+            }
+        }
+    }
+
+    private func exportRow(_ icon: RafeIcon.Kind, title: String, detail: String,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                compactIcon(icon, tint: Color.rafeBrand)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Color.rafeStroke)
+                    Text(detail)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                }
+                Spacer(minLength: 4)
+                Text("PRO")
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .tracking(0.6)
+                    .foregroundStyle(Color.rafeBrand)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Color.rafeBrand.opacity(0.12)))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.rafeSub.opacity(0.65))
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func destructiveRow(_ title: String, detail: String,
+                                action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                compactIcon(.warningLeaf, tint: Theme.berryAlert)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.berryAlert)
+                    Text(detail)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.berryAlert.opacity(0.7))
+            }
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func compactIcon(_ kind: RafeIcon.Kind, tint: Color) -> some View {
+        ZStack {
+            Circle().fill(tint.opacity(0.12))
+            RafeIcon(kind: kind, color: tint)
+        }
+        .frame(width: 36, height: 36)
+        .accessibilityHidden(true)
+    }
+
+    private func exportJSON() {
+        guard requireProForExport() else { return }
+        if let url = ExportKit.fileURL(data, weightStore: .shared) {
+            shareURL = ExportShareItem(url: url)
+        } else {
+            NotificationCenter.default.post(name: .rafeSheetEcho, object: "The export could not be prepared.")
+        }
+    }
+
+    private func exportMealReport() {
+        guard requireProForExport() else { return }
+        if let url = MealReportPDF.fileURL(meals: mealStore, name: YouLogic.displayName(data)) {
+            shareURL = ExportShareItem(url: url)
+        } else {
+            NotificationCenter.default.post(name: .rafeSheetEcho, object: "The meal report could not be prepared.")
+        }
+    }
+
+    private func requireProForExport() -> Bool {
+        guard PatronStore.shared.isPro else {
+            paywall.evaluate(.exportReport, isPro: false)
+            return false
+        }
+        return true
+    }
+
+    @MainActor
+    private func completeDeletion(_ request: YouDataDeletion) {
+        do {
+            switch request {
+            case .lifeStage:
+                try modelContext.delete(model: PeriodLog.self)
+                try modelContext.delete(model: CycleSettings.self)
+                try modelContext.delete(model: PregnancySettings.self)
+                try modelContext.delete(model: NursingSettings.self)
+                try modelContext.delete(model: DailyFlag.self)
+                for profile in try modelContext.fetch(FetchDescriptor<WomanProfile>()) {
+                    profile.activeLifeStage = .normal
+                    profile.cycleLengthDays = nil
+                    profile.lastPeriodStartDate = nil
+                    profile.pregnancyWeek = nil
+                    profile.babyAgeMonths = nil
+                    profile.breastfeedingMode = nil
+                    profile.clinicianProvidedTarget = nil
+                    profile.updatedAt = .now
+                }
+                try modelContext.save()
+                YouLogic.resetStageData(data)
+                LifeStageReminderScheduler.cancelAll()
+                NotificationCenter.default.post(name: .lifeStageDataDidChange, object: nil)
+
+            case .everything:
+                try modelContext.delete(model: Meal.self)
+                try modelContext.delete(model: WaterLog.self)
+                try modelContext.delete(model: DailyTargetRecord.self)
+                try modelContext.delete(model: WomanProfile.self)
+                try modelContext.delete(model: WeightEntry.self)
+                try modelContext.delete(model: MealReminder.self)
+                try modelContext.delete(model: PeriodLog.self)
+                try modelContext.delete(model: CycleSettings.self)
+                try modelContext.delete(model: PregnancySettings.self)
+                try modelContext.delete(model: NursingSettings.self)
+                try modelContext.delete(model: DailyFlag.self)
+                try modelContext.save()
+                ImageStorageService().deleteAll()
+                ReminderScheduler.center.removeAllPendingNotificationRequests()
+                LifeStageReminderScheduler.cancelAll()
+                BloomNotifications.setEnabled(false)
+                RafeCloudSyncEngine.shared.pauseForLocalDataReset()
+                AuthService.shared.signOut()
+                YouLogic.resetAll(data)
+                RootIndex.shared.clear()
+                BarcodeMemory.clear()
+                DonationService.clearPendingCandidate()
+                clearWidgetData()
+                NotificationCenter.default.post(name: .rafeMealsChanged, object: nil)
+                NotificationCenter.default.post(name: .lifeStageDataDidChange, object: nil)
+            }
+
+            NotificationCenter.default.post(name: .rafeDataDeletionComplete,
+                                            object: "done — the room is empty.")
+        } catch {
+            modelContext.rollback()
+            NotificationCenter.default.post(name: .rafeDataDeletionComplete,
+                                            object: "The data could not be cleared. Please try again.")
+        }
+    }
+
+    private func clearWidgetData() {
+        let defaults = RafeWidgetKit.defaults
+        let keys = defaults.dictionaryRepresentation().keys.filter {
+            $0.hasPrefix("rafe.widget.") || $0.hasPrefix("rafe.water.")
+        }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -333,44 +667,32 @@ struct YouView: View {
             .padding(.top, 14)
     }
 
-    private func head(_ title: String, _ edit: @escaping () -> Void) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 18, weight: .bold, design: .serif))
-                .foregroundStyle(Color.rafeStroke)
-            Spacer()
-            Button("Edit", action: edit)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.rafeBrand)
+    private func rowIcon(_ kind: RafeIcon.Kind) -> some View {
+        let premium = kind == .premium
+        let tint = premium ? Theme.berryAlert : Color.rafeBrand
+        return ZStack {
+            Circle()
+                .fill(premium ? Theme.berryAlert.opacity(0.18) : Color.rafeBrand.opacity(0.12))
+            if premium {
+                Circle().strokeBorder(Theme.berryAlert, lineWidth: 1)
+            }
+            RafeIcon(kind: kind, color: tint)
         }
-        .buttonStyle(.plain)
+        .frame(width: 38, height: 38)
+        .accessibilityHidden(true)
     }
 
-    private func vital(_ value: String, _ unit: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.system(size: 19, weight: .bold, design: .serif))
-                .foregroundStyle(Color.rafeStroke)
-            Text(unit)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.rafeSub.opacity(0.7))
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.rafeSurf))
-    }
-
-    private func prow(_ icon: String, _ name: String, value: String?, _ action: @escaping () -> Void) -> some View {
+    private func prow(_ icon: RafeIcon.Kind, _ name: String, value: String?, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Text(icon)
-                    .font(.system(size: 15))
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(Color.rafeSurf))
+                rowIcon(icon)
                 Text(name)
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(Color.rafeStroke)
-                Spacer()
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 if let value {
                     Text(value)
                         .font(.system(size: 11.5, weight: .bold))
@@ -378,6 +700,7 @@ struct YouView: View {
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
                         .background(Capsule().fill(Color.rafeAccentSoft))
+                        .fixedSize()
                 }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
@@ -389,47 +712,31 @@ struct YouView: View {
         .buttonStyle(.plain)
     }
 
-    private func drow(_ title: String, danger: Bool, key: String?, _ action: @escaping () -> Void) -> some View {
-        VStack(spacing: 0) {
-            Button {
-                if let key {
-                    updateWithMotion { asking = (asking == key ? nil : key) }
-                } else {
-                    action()
+    private var kindWordRow: some View {
+        Button { showKind = true } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().fill(Color.rafeBrand.opacity(0.12))
+                    Image(systemName: "quote.bubble")
+                        .font(.system(size: 17, weight: .regular))
+                        .foregroundStyle(Color.rafeBrand)
                 }
-            } label: {
-                HStack {
-                    Text(title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(danger ? Color.rafeBerry : Color.rafeSub)
-                    Spacer()
-                }
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
+                .frame(width: 38, height: 38)
+                .accessibilityHidden(true)
+                Text("Leave a kind word")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Color.rafeStroke)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.rafeSub.opacity(0.6))
             }
-            .buttonStyle(.plain)
-            if let key, asking == key {
-                HStack(spacing: 8) {
-                    Button("Keep it") { updateWithMotion { asking = nil } }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Capsule().fill(Color.rafeSurf))
-                        .foregroundStyle(Color.rafeSub)
-                    Button("Delete") {
-                        updateWithMotion { asking = nil }
-                        action()
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Capsule().fill(Color.rafeBerry))
-                    .foregroundStyle(Color.white)
-                }
-                .font(.system(size: 12, weight: .bold))
-                .padding(.bottom, 10)
-                .transition(reduceMotion ? .identity : .opacity)
-            }
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
+
 
     private func openWidgetCard() {
         if !gk.premium { _ = gk.knock(.window) }
@@ -461,35 +768,4 @@ struct YouView: View {
     }
 }
 
-struct YouWeightSparkline: View {
-    let entries: [YouLogic.WeightEntry]
-
-    var body: some View {
-        GeometryReader { geometry in
-            if entries.count >= 2 {
-                let values = entries.suffix(12).map(\.kg)
-                let minimum = (values.min() ?? 0) - 1
-                let maximum = (values.max() ?? 1) + 1
-                Path { path in
-                    for (index, value) in values.enumerated() {
-                        let x = CGFloat(index) / CGFloat(values.count - 1) * (geometry.size.width - 8) + 4
-                        let y = geometry.size.height - ((value - minimum) / max(maximum - minimum, 0.001)) * (geometry.size.height - 8) - 4
-                        if index == 0 {
-                            path.move(to: CGPoint(x: x, y: y))
-                        } else {
-                            path.addLine(to: CGPoint(x: x, y: y))
-                        }
-                    }
-                }
-                .stroke(Color.rafeBrand, style: .init(lineWidth: 2, lineCap: .round))
-            } else {
-                Path { path in
-                    path.move(to: CGPoint(x: 4, y: geometry.size.height / 2))
-                    path.addLine(to: CGPoint(x: geometry.size.width - 4, y: geometry.size.height / 2))
-                }
-                .stroke(Color.rafeSub.opacity(0.4), style: .init(lineWidth: 1.3, dash: [3, 5]))
-            }
-        }
-    }
-}
 

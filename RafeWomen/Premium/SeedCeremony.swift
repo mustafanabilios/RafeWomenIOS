@@ -43,7 +43,7 @@ struct SeedCeremonyView: View {
         VStack(spacing: 0) {
             RafeLogoAnimated(size: 64, autoPlay: .short).padding(.top, 26)
             Text("\(YouLogic.displayName(data)), your plot is ready.")
-                .font(.system(size: 26, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 26, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -59,7 +59,7 @@ struct SeedCeremonyView: View {
             seedDisc.padding(.top, 22)
             Text(planted ? "you planted it yourself — it grows faster."
                          : "tap to plant your seed")
-                .font(.system(size: 12.5, weight: .medium, design: .serif).italic())
+                .font(.themeSerif(size: 12.5, weight: .medium).italic())
                 .foregroundStyle(Color.rafeSub).padding(.top, 8)
                 .animation(reduce ? nil : .rafeFade, value: planted)
             packets.padding(.top, 16)
@@ -93,7 +93,7 @@ struct SeedCeremonyView: View {
         }
     }
     private func line(_ t: String, _ i: Int) -> some View {
-        Text(t).font(.system(size: 14.5, weight: .medium, design: .serif).italic())
+        Text(t).font(.themeSerif(size: 14.5, weight: .medium).italic())
             .foregroundStyle(Color.rafeSub)
             .opacity(letterIn ? 1 : 0).offset(y: letterIn ? 0 : 10)
             .animation(reduce ? nil : .easeOut(duration: 0.6).delay(0.8 + Double(i) * 0.25), value: letterIn)

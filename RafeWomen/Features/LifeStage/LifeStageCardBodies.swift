@@ -246,7 +246,7 @@ struct CycleCardBody: View {
             .background(Theme.primaryFill, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RafePillButtonStyle())
         .accessibilityLabel(Text("Log period start"))
     }
 
@@ -297,7 +297,7 @@ struct CycleCardBody: View {
                             .background(Theme.petal, in: Capsule())
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(RafePillButtonStyle())
 
                     Button {
                         model.addAnyway()
@@ -309,7 +309,7 @@ struct CycleCardBody: View {
                             .background(Capsule().stroke(Theme.hairline, lineWidth: 1))
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(RafePillButtonStyle())
                 }
             }
 
@@ -327,7 +327,7 @@ struct CycleCardBody: View {
                         )
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RafePillButtonStyle())
                 .layoutPriority(1)
 
                 Button {
@@ -340,7 +340,7 @@ struct CycleCardBody: View {
                         .background(Theme.primaryFill, in: Capsule())
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RafePillButtonStyle())
                 .layoutPriority(2)
             }
         }

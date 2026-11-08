@@ -59,11 +59,11 @@ struct PaywallV2View: View {
                     .padding(.top, 8)
 
                     Text("\(YouLogic.displayName(data)), your garden\nis ready to open.")
-                        .font(.system(size: 25, weight: .bold, design: .serif))
+                        .font(.themeSerif(size: 25, weight: .bold))
                         .foregroundStyle(Color.rafeStroke)
                         .multilineTextAlignment(.center)
                     Text(mirrorLine)
-                        .font(.system(size: 12.5, weight: .medium, design: .serif).italic())
+                        .font(.themeSerif(size: 12.5, weight: .medium).italic())
                         .foregroundStyle(Color.rafeSub)
                         .padding(.top, 6)
 
@@ -86,7 +86,7 @@ struct PaywallV2View: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Color.rafeAccent)
                         Text("Your whole garden, on your home screen.")
-                            .font(.system(size: 12.5, weight: .medium, design: .serif).italic())
+                            .font(.themeSerif(size: 12.5, weight: .medium).italic())
                             .foregroundStyle(Color.rafeSub)
                         Spacer(minLength: 0)
                     }
@@ -101,7 +101,7 @@ struct PaywallV2View: View {
                     .padding(.top, 18)
 
                     Text(plan.reframe)
-                        .font(.system(size: 13, weight: .semibold, design: .serif).italic())
+                        .font(.themeSerif(size: 13, weight: .semibold).italic())
                         .foregroundStyle(Color.rafeClay)
                         .padding(.top, 12)
                         .id(plan)
@@ -213,7 +213,7 @@ struct PaywallV2View: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(option.price)
-                        .font(.system(size: 16, weight: .bold, design: .serif))
+                        .font(.themeSerif(size: 16, weight: .bold))
                         .foregroundStyle(Color.rafeStroke)
                     Text(option.per)
                         .font(.system(size: 10, weight: .medium))

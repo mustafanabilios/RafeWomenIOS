@@ -34,23 +34,29 @@ struct DaySummaryView: View {
                     .accessibilityLabel("Back to your meadow")
 
                     Text(day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                        .font(.system(size: 28, weight: .heavy, design: .serif))
+                        .font(.themeSerif(size: 28, weight: .heavy))
                         .foregroundStyle(Theme.meadowInk)
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
+                    if !orderedMeals.isEmpty, ThemeStore.shared.selectedThemeID == .velvetVerdigris {
+                        VelvetWaxSeal(size: 26)
+                    }
                     Spacer(minLength: 0)
                 }
 
                 Text("a \(day.petals)-petal bloom — the garden remembers.")
-                    .font(.system(size: 13, weight: .regular, design: .serif).italic())
+                    .font(.themeSerif(size: 13, weight: .regular).italic())
                     .foregroundStyle(Theme.meadowSub)
                     .padding(.top, 10)
                     .padding(.bottom, 20)
 
                 heroCard
 
+                SectionDivider(variant: .summary)
+                    .padding(.vertical, 18)
+
                 Text("That day's plates")
-                    .font(.system(size: 17, weight: .bold, design: .serif))
+                    .font(.themeSerif(size: 17, weight: .bold))
                     .foregroundStyle(Theme.meadowInk)
                     .padding(.top, 24)
                     .padding(.bottom, 12)
@@ -69,7 +75,7 @@ struct DaySummaryView: View {
                 }
 
                 Text("Every plate that day watered your garden. 🌼")
-                    .font(.system(size: 13, weight: .regular, design: .serif).italic())
+                    .font(.themeSerif(size: 13, weight: .regular).italic())
                     .foregroundStyle(Theme.meadowSub)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -133,7 +139,8 @@ struct DaySummaryView: View {
                 .stroke(Theme.meadowTrack, lineWidth: 6)
             Circle()
                 .trim(from: 0, to: share)
-                .stroke(Theme.meadowMint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .stroke(day.isOver ? Theme.overGoal : Theme.meadowMint,
+                        style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
                 Text("\(targetPercentage)%")
@@ -191,7 +198,7 @@ struct DaySummaryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Text("\(Int(meal.calories.rounded()).formatted(.number.locale(Locale(identifier: "en_US")))) kcal")
-                .font(.system(size: 15, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 15, weight: .bold))
                 .foregroundStyle(Theme.meadowInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)

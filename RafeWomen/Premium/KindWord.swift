@@ -37,12 +37,12 @@ struct KindWordCard: View {
     var body: some View {
         VStack(spacing: 0) {
             if let e = echoLine {
-                Text(e).font(.system(size: 13.5, weight: .semibold, design: .serif).italic())
+                Text(e).font(.themeSerif(size: 13.5, weight: .semibold).italic())
                     .foregroundStyle(Color.rafeBrand).multilineTextAlignment(.center)
                     .padding(.vertical, 18).transition(.opacity)
             } else if panel == 1 {
                 Text("If this felt gentler than counting alone, a kind word in the App Store helps another woman find her meadow.")
-                    .font(.system(size: 14.5, weight: .semibold, design: .serif).italic())
+                    .font(.themeSerif(size: 14.5, weight: .semibold).italic())
                     .foregroundStyle(Color.rafeStroke).multilineTextAlignment(.leading)
                 door("Leave a kind word", brand: true) { chooseStore() }
                 door("Tell Rafe privately", brand: false) {
@@ -57,7 +57,7 @@ struct KindWordCard: View {
                 }
             } else {
                 Text("What could Rafe tend better? Your note stays on this device.")
-                    .font(.system(size: 14.5, weight: .semibold, design: .serif).italic())
+                    .font(.themeSerif(size: 14.5, weight: .semibold).italic())
                     .foregroundStyle(Color.rafeStroke).multilineTextAlignment(.leading)
                 TextField("the water tracker confuses me…", text: $note, axis: .vertical)
                     .font(.system(size: 13, weight: .medium)).lineLimit(3...5)

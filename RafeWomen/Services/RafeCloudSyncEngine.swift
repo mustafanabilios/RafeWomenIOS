@@ -50,6 +50,16 @@ final class RafeCloudSyncEngine {
         }
     }
 
+    func pauseForLocalDataReset() {
+        SyncPref.enabled = false
+        pollingTask?.cancel()
+        pollingTask = nil
+        localDigests.removeAll()
+        localDates.removeAll()
+        saveSyncMetadata()
+        status = "Paused — your iCloud copy is kept."
+    }
+
     func syncNow() async {
         guard SyncPref.enabled, AuthService.shared.isSignedIn,
               let modelContainer, !isSyncing else {
@@ -113,7 +123,7 @@ final class RafeCloudSyncEngine {
                     } else {
                         try applyTombstone(kind: item.kind, id: item.id, context: context)
                         if item.kind == "meal" { mealsChanged = true }
-                        if ["profile", "settings", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(item.kind) {
+                        if ["profile", "settings", "weightHistory", "weight", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(item.kind) {
                             profileChanged = true
                         }
                         localDigests.removeValue(forKey: item.key)
@@ -129,7 +139,7 @@ final class RafeCloudSyncEngine {
                 } else if Self.digest(remotePayload) != digest {
                     try apply(item: SyncItem(kind: item.kind, id: item.id, payload: remotePayload), context: context)
                     if item.kind == "meal" { mealsChanged = true }
-                    if ["profile", "settings", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(item.kind) {
+                    if ["profile", "settings", "weightHistory", "weight", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(item.kind) {
                         profileChanged = true
                     }
                     localDigests[item.key] = Self.digest(remotePayload)
@@ -149,7 +159,7 @@ final class RafeCloudSyncEngine {
                       let payload = remote["payload"] as? Data else { continue }
                 try apply(item: SyncItem(kind: parts[0], id: parts[1], payload: payload), context: context)
                 if parts[0] == "meal" { mealsChanged = true }
-                if ["profile", "settings", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(parts[0]) {
+                if ["profile", "settings", "weightHistory", "weight", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(parts[0]) {
                     profileChanged = true
                 }
                 localDigests[key] = Self.digest(payload)
@@ -260,9 +270,7 @@ final class RafeCloudSyncEngine {
         for model in try context.fetch(FetchDescriptor<MealReminder>()) {
             try append("reminder", model.id.uuidString, ReminderSyncValue(model))
         }
-        for model in try context.fetch(FetchDescriptor<WeightEntry>()) {
-            try append("weight", model.id.uuidString, WeightSyncValue(model))
-        }
+        try append("weightHistory", "primary", WeightStore.shared.syncSnapshot)
         for model in try context.fetch(FetchDescriptor<PeriodLog>()) {
             try append("period", model.id.uuidString, PeriodSyncValue(model))
         }
@@ -315,9 +323,14 @@ final class RafeCloudSyncEngine {
             else { context.insert(value.makeModel()) }
         case "weight":
             let value = try decoder.decode(WeightSyncValue.self, from: item.payload)
-            let models = try context.fetch(FetchDescriptor<WeightEntry>())
-            if let model = models.first(where: { $0.id == value.id }) { value.apply(to: model) }
-            else { context.insert(value.makeModel()) }
+            WeightStore.shared.importLegacyEntries([
+                WeightRecord(id: value.id, date: value.date, kg: value.weight)
+            ])
+            try updateCurrentWeightFromStore(context: context)
+        case "weightHistory":
+            let snapshot = try decoder.decode(WeightHistorySnapshot.self, from: item.payload)
+            WeightStore.shared.mergeSyncedSnapshot(snapshot)
+            try updateCurrentWeightFromStore(context: context)
         case "period":
             let value = try decoder.decode(PeriodSyncValue.self, from: item.payload)
             let models = try context.fetch(FetchDescriptor<PeriodLog>())
@@ -354,6 +367,8 @@ final class RafeCloudSyncEngine {
         guard SyncPref.enabled, AuthService.shared.isSignedIn else { return }
         let uuid = UUID(uuidString: id)
         switch kind {
+        case "weightHistory":
+            WeightStore.shared.clear()
         case "profile":
             if let uuid, let value = try context.fetch(FetchDescriptor<WomanProfile>()).first(where: { $0.id == uuid }) { context.delete(value) }
         case "meal":
@@ -364,8 +379,6 @@ final class RafeCloudSyncEngine {
             if let uuid, let value = try context.fetch(FetchDescriptor<WaterLog>()).first(where: { $0.id == uuid }) { context.delete(value) }
         case "reminder":
             if let uuid, let value = try context.fetch(FetchDescriptor<MealReminder>()).first(where: { $0.id == uuid }) { context.delete(value) }
-        case "weight":
-            if let uuid, let value = try context.fetch(FetchDescriptor<WeightEntry>()).first(where: { $0.id == uuid }) { context.delete(value) }
         case "period":
             if let uuid, let value = try context.fetch(FetchDescriptor<PeriodLog>()).first(where: { $0.id == uuid }) { context.delete(value) }
         case "cycleSettings":
@@ -378,6 +391,17 @@ final class RafeCloudSyncEngine {
             if let uuid, let value = try context.fetch(FetchDescriptor<DailyFlag>()).first(where: { $0.id == uuid }) { context.delete(value) }
         default:
             break
+        }
+    }
+
+    private func updateCurrentWeightFromStore(context: ModelContext) throws {
+        guard let latest = WeightStore.shared.entries.last else { return }
+        settingsData?.weight = latest.kg
+        settingsData?.persist()
+        let profiles = try context.fetch(FetchDescriptor<WomanProfile>())
+        if let profile = profiles.max(by: { $0.updatedAt < $1.updatedAt }) {
+            profile.currentWeightKilograms = latest.kg
+            profile.updatedAt = .now
         }
     }
 
@@ -530,10 +554,9 @@ private struct ReminderSyncValue: Codable {
 }
 
 private struct WeightSyncValue: Codable {
-    var id: UUID; var weight: Double; var date: Date
-    init(_ model: WeightEntry) { id = model.id; weight = model.weightKilograms; date = model.loggedAt }
-    func makeModel() -> WeightEntry { let model = WeightEntry(weightKilograms: weight, loggedAt: date); model.id = id; return model }
-    func apply(to model: WeightEntry) { model.weightKilograms = weight; model.loggedAt = date }
+    var id: UUID
+    var weight: Double
+    var date: Date
 }
 
 private struct PeriodSyncValue: Codable {

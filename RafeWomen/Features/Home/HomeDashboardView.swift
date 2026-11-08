@@ -363,7 +363,8 @@ struct HomeDashboardView: View {
                             totals: dayTotals,
                             target: displayTarget,
                             onInfo: { isExplanationPresented = true },
-                            isInfoEnabled: displayTarget != nil
+                            isInfoEnabled: displayTarget != nil,
+                            hasMeals: !selectedMeals.isEmpty
                         )
                         .padding(.top, 18)
                         .transition(.opacity)
@@ -522,7 +523,7 @@ struct HomeDashboardView: View {
         .overlay(alignment: .top) {
             if let echo = homeEcho {
                 Text(echo)
-                    .font(.system(size: 12.5, weight: .semibold, design: .serif).italic())
+                    .font(.themeSerif(size: 12.5, weight: .semibold).italic())
                     .foregroundStyle(Color.rafeOnBrand)
                     .padding(.horizontal, 16).padding(.vertical, 9)
                     .background(Capsule().fill(Color.rafeBrand))
@@ -728,7 +729,7 @@ struct HomeDashboardView: View {
         HStack(spacing: 6) {
             Image(systemName: "target")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(stageIsOverTarget ? Theme.coralClay : Theme.accent)
+                .foregroundStyle(stageIsOverTarget ? Theme.overGoal : Theme.accent)
             Text(stageRemainingText)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
@@ -793,7 +794,7 @@ struct HomeDashboardView: View {
                         .background(Theme.primaryFill, in: Capsule())
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RafePillButtonStyle())
 
                 Button {
                     snoozeBabyArrivalCard()
@@ -807,12 +808,12 @@ struct HomeDashboardView: View {
                         .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RafePillButtonStyle())
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius, style: .continuous))
         .shadow(color: Theme.shadow, radius: 10, y: 4)
     }
 
@@ -963,7 +964,7 @@ struct HomeDashboardView: View {
             }
         }
         .padding(16)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius))
         .shadow(color: Theme.shadow, radius: 12, y: 5)
     }
 
@@ -1110,7 +1111,7 @@ struct HomeHeader: View {
         hello.foregroundColor = Color.rafeSub
 
         var displayName = AttributedString(name)
-        displayName.font = .system(size: 16, weight: .bold, design: .serif)
+        displayName.font = Font.themeSerif(size: 16, weight: .bold)
         displayName.foregroundColor = Color.rafeStroke
         return hello + displayName
     }
@@ -1222,7 +1223,7 @@ struct DaySwitcher: View {
             .frame(minHeight: 34)
             .background {
                 if isSelected {
-                    Capsule().fill(Theme.petal)
+                    RafeAdaptiveDayMarkerShape().fill(Theme.petal)
                 }
             }
             .frame(minWidth: 44, minHeight: 44)
@@ -1244,6 +1245,7 @@ struct DailySummaryCard: View {
     let target: DailyTarget?
     let onInfo: () -> Void
     var isInfoEnabled = true
+    var hasMeals = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -1274,6 +1276,10 @@ struct DailySummaryCard: View {
 
                 Spacer()
 
+                if hasMeals, ThemeStore.shared.selectedThemeID == .velvetVerdigris {
+                    VelvetWaxSeal(size: 24)
+                }
+
                 Button(action: onInfo) {
                     Image(systemName: "info.circle")
                         .font(.body)
@@ -1286,7 +1292,7 @@ struct DailySummaryCard: View {
             }
 
             HStack(spacing: 20) {
-                HomeRing(
+                DayGaugeView(
                     fraction: ringFraction,
                     percent: percent,
                     isOverGoal: isOverTarget,
@@ -1313,8 +1319,7 @@ struct DailySummaryCard: View {
                 }
             }
 
-            Divider()
-                .overlay(Theme.track)
+            SectionDivider(variant: .summary)
 
             HStack(spacing: 14) {
                 if let target {
@@ -1404,18 +1409,18 @@ struct DailySummaryCard: View {
 
 // MARK: - Ring
 
-/// 112pt ring, 10pt stroke, round caps, starting at 12 o'clock, capped
-/// at full. The center shows the true percentage even when over target.
-/// The angular gradient is mapped to the filled arc only; within goal
-/// it runs accent -> aquaMist (Mint Glow -> Aqua Mist in dark), over
-/// goal Petal -> Coral Clay in both modes — never red. A 1pt trackEdge
-/// underlay keeps the pale arc end visible on the light track; dark
-/// mode adds a soft outer glow instead.
-private struct HomeRing: View {
+/// The theme's ring gauge, with proportional stroke and compact center
+/// label so it remains legible in 32pt placements. The filled arc is
+/// capped at full while the center keeps the true percentage; over-goal
+/// uses the theme's warm tokens and never an alert red.
+struct HomeRing: View {
     let fraction: Double
     let percent: Int
     let isOverGoal: Bool
     let reduceMotion: Bool
+    let diameter: CGFloat
+
+    private var lineWidth: CGFloat { max(2.5, diameter * 0.09) }
 
     @State private var animatedFraction: Double = 0
 
@@ -1431,18 +1436,18 @@ private struct HomeRing: View {
     }
 
     private var glowColor: Color {
-        isOverGoal ? Theme.petal : Theme.accent
+        isOverGoal ? Theme.overGoal : Theme.accent
     }
 
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Theme.track, lineWidth: 10)
+                .stroke(Theme.track, lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: animatedFraction)
                 .stroke(
                     Theme.trackEdge,
-                    style: StrokeStyle(lineWidth: 12, lineCap: .round)
+                    style: StrokeStyle(lineWidth: lineWidth + 2, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
 
@@ -1451,10 +1456,10 @@ private struct HomeRing: View {
                     .trim(from: 0, to: animatedFraction)
                     .stroke(
                         glowColor,
-                        style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
-                    .blur(radius: 7)
+                    .blur(radius: diameter < 56 ? 2 : 7)
                     .opacity(0.3)
             }
 
@@ -1462,19 +1467,25 @@ private struct HomeRing: View {
                 .trim(from: 0, to: animatedFraction)
                 .stroke(
                     gradient,
-                    style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
 
-            VStack(spacing: 0) {
+            VStack(spacing: diameter < 56 ? 0 : 2) {
                 Text("\(percent)%")
-                    .font(.homeSerif(.title2, .bold))
+                    .font(diameter < 56
+                          ? .system(size: max(8, diameter * 0.27), weight: .bold, design: .rounded)
+                          : .homeSerif(.title2, .bold))
                     .foregroundStyle(Theme.textPrimary)
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
-                Text("logged")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.textSecondary)
+                if diameter >= 56 {
+                    Text("logged")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textSecondary)
+                }
             }
         }
         .onAppear {

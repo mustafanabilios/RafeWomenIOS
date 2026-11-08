@@ -52,6 +52,7 @@ struct AddMealSheet: View {
     @State private var isRecentsOpen = false
     @State private var isAnalyzing = false
     @State private var errorText: String?
+    @State private var showWeeklyWhisper = false
     @State private var chipPulse = 0
     /// When the current analysis started — drives the fill-up button.
     @State private var analysisStartedAt: Date?
@@ -122,7 +123,7 @@ struct AddMealSheet: View {
                 .scaleEffect(reduceMotion ? 1 : (sproutPulse ? 1.08 : 0.94))
                 .rotationEffect(.degrees(reduceMotion ? 0 : (sproutPulse ? -5 : 5)))
             Text(analysisProgressMessages[analysisMessageIndex])
-                .font(.system(size: 13, weight: .semibold, design: .serif))
+                .font(.themeSerif(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.textSecondary)
                 .id(analysisMessageIndex)
                 .transition(.opacity)
@@ -248,6 +249,15 @@ struct AddMealSheet: View {
                     sproutPulse.toggle()
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    showWeeklyWhisper = true
+                    errorText = nil
+                    path.removeAll()
+                }
+                isAnalyzing = false
+                analysisStartedAt = nil
+            }
             .onAppear {
                 analysisService.prepareForAnalysis()
                 rebuildRootIndex()
@@ -365,6 +375,23 @@ struct AddMealSheet: View {
                     .transition(.opacity)
             }
 
+            if showWeeklyWhisper {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "leaf.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.rafeBrand)
+                    Text("your weekly blooms are rested — Pro opens the gate again.")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.rafeSub)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.rafeOat, in: RoundedRectangle(cornerRadius: 16))
+                .transition(.opacity)
+                .accessibilityElement(children: .combine)
+            }
+
             if let errorText {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle")
@@ -446,6 +473,7 @@ struct AddMealSheet: View {
         analysisMessageIndex = 0
         sproutPulse = false
         errorText = nil
+        showWeeklyWhisper = false
         analysisStartedAt = Date()
         let text = query
         let slot = selectedMealType
@@ -468,8 +496,10 @@ struct AddMealSheet: View {
                 analysisStartedAt = nil
                 pushReview(draft)
             } catch {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    errorText = error.localizedDescription
+                if !(error is WeeklyModelAnalysisLimitReached) {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        errorText = error.localizedDescription
+                    }
                 }
                 isAnalyzing = false
                 analysisStartedAt = nil
@@ -675,18 +705,18 @@ struct MealInputCard: View {
                 .fill(Theme.track)
                 .frame(height: 1)
 
-            HStack(spacing: 0) {
+            HStack(spacing: 8) {
                 scanActionButton(title: "Camera", icon: "camera", id: .camera, action: onCamera)
-                Rectangle().fill(Theme.track).frame(width: 1)
                 scanActionButton(title: "Barcode", icon: "barcode.viewfinder", id: .barcode, action: onBarcode)
-                Rectangle().fill(Theme.track).frame(width: 1)
                 actionButton(title: "Saved meal", icon: "bookmark", action: onSavedMeals)
             }
-            .frame(height: 64)
+            .frame(height: 72)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
 
             if tasteHint {
                 Text("three free tastes of camera & barcode — then the gate opens wider.")
-                    .font(.system(size: 10.5, weight: .medium, design: .serif).italic())
+                    .font(.themeSerif(size: 10.5, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 12)
@@ -741,7 +771,9 @@ struct MealInputCard: View {
             }
             .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
+            .background(RafeAdaptiveTileShape().fill(Theme.surfaceInset))
+            .overlay(RafeAdaptiveTileShape().stroke(Theme.hairline, lineWidth: 0.8))
+            .contentShape(RafeAdaptiveTileShape())
         }
         .buttonStyle(.plain)
         .overlay(alignment: .topTrailing) {
@@ -774,7 +806,9 @@ struct MealInputCard: View {
             }
             .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
+            .background(RafeAdaptiveTileShape().fill(Theme.surfaceInset))
+            .overlay(RafeAdaptiveTileShape().stroke(Theme.hairline, lineWidth: 0.8))
+            .contentShape(RafeAdaptiveTileShape())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(title))
@@ -1040,6 +1074,7 @@ struct BottomActions: View {
                     analyzeLabel
                 }
                 .background(Capsule().fill(Theme.primaryFill))
+                .buttonStyle(RafePillButtonStyle())
                 .accessibilityLabel(Text("Analyze meal"))
             }
         } else {

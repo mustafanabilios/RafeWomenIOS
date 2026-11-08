@@ -60,7 +60,9 @@ struct MealReviewView: View {
                             .transition(.opacity)
                     }
 
+                    SectionDivider(variant: .review)
                     fields
+                    SectionDivider(variant: .review)
 
                     RafeInfoNote(
                         iconName: "leaf",

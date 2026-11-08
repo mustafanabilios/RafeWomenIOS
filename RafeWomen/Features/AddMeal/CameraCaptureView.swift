@@ -545,6 +545,7 @@ struct CameraEstimateCard: View {
                 .contentShape(Capsule())
             }
             .background(Capsule().fill(Theme.primaryFill))
+            .buttonStyle(RafePillButtonStyle())
             .accessibilityLabel(Text("Review this meal"))
         }
     }

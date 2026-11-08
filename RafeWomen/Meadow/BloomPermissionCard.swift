@@ -10,7 +10,7 @@ struct BloomPermissionCard: View {
                 .accessibilityHidden(true)
 
             Text("Shall Rafe wake you with yesterday’s bloom?")
-                .font(.system(size: 17, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 17, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
                 .multilineTextAlignment(.center)
 

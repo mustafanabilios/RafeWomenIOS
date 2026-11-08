@@ -11,7 +11,7 @@ struct RhythmV2View: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(greeting)
-                .font(.system(size: 29, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 29, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
             Text("This keeps your target honest without pushing you.")
                 .font(.system(size: 14.5, weight: .medium))
@@ -80,7 +80,7 @@ struct RhythmV2View: View {
             }
             .frame(height: 24)
             Text(names[data.activity])
-                .font(.system(size: 14, weight: .semibold, design: .serif).italic())
+                .font(.themeSerif(size: 14, weight: .semibold).italic())
                 .foregroundStyle(Color.rafeSub)
                 .padding(.top, 8)
         }

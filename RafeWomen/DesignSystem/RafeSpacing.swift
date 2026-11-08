@@ -21,8 +21,8 @@ enum RafeSpacing {
     /// Large breathing room, e.g. around hero content.
     static let xxl: CGFloat = 48
 
-    /// Corner radius of standard cards.
-    static let cardCornerRadius: CGFloat = 20
+    /// Corner radius of standard cards, resolved from the selected theme.
+    static var cardCornerRadius: CGFloat { ThemeStore.shared.shapes.cardRadius }
     /// Corner radius of pill-shaped buttons.
     static let buttonCornerRadius: CGFloat = 28
 }

@@ -32,7 +32,7 @@ struct BouquetShelf: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("This week’s bouquet")
-                .font(.system(size: 16, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 16, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
 
             HStack(alignment: .bottom, spacing: 14) {

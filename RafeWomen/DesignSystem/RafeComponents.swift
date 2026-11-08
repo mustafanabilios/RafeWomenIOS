@@ -11,6 +11,19 @@ import SwiftUI
 
 // MARK: - Buttons
 
+/// Consistent, restrained press feedback for primary and secondary pills.
+struct RafePillButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72),
+                       value: configuration.isPressed)
+    }
+}
+
 /// Solid primary capsule: primaryFill with an onPrimary label, calm
 /// shadow token — not glass.
 struct RafePrimaryButton: View {
@@ -37,6 +50,7 @@ struct RafePrimaryButton: View {
             .clipShape(Capsule())
             .shadow(color: Theme.shadow, radius: 10, y: 4)
         }
+        .buttonStyle(RafePillButtonStyle())
         .opacity(isEnabled ? 1.0 : 0.45)
         .accessibilityAddTraits(.isButton)
     }
@@ -65,6 +79,7 @@ struct RafeSecondaryButton: View {
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
         }
+        .buttonStyle(RafePillButtonStyle())
     }
 }
 
@@ -121,6 +136,72 @@ struct RafeSelectionCard: View {
     }
 }
 
+// MARK: - Theme-aware shapes
+
+struct RafeAdaptiveCardShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        RoundedRectangle(
+            cornerRadius: ThemeStore.shared.shapes.cardRadius,
+            style: .continuous
+        ).path(in: rect)
+    }
+}
+
+struct RafeAdaptiveTileShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        if ThemeStore.shared.shapes.usesArchTiles {
+            return RafeArchTilePath().path(in: rect)
+        }
+        let radius = min(rect.height * 0.42, RafeSpacing.cardCornerRadius * 0.72)
+        return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect)
+    }
+}
+
+struct RafeAdaptiveDayMarkerShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        switch ThemeStore.shared.shapes.gauge {
+        case .ring:
+            Capsule().path(in: rect)
+        case .necklace:
+            Ellipse().path(in: rect)
+        case .arch:
+            RafeArchTilePath().path(in: rect)
+        case .moon:
+            RoundedRectangle(cornerRadius: min(rect.height * 0.42, 14), style: .continuous)
+                .path(in: rect)
+        }
+    }
+}
+
+private struct RafeArchTilePath: Shape {
+    func path(in rect: CGRect) -> Path {
+        let corner = min(14, min(rect.width * 0.12, rect.height * 0.12))
+        let shoulderY = rect.minY + rect.height * 0.43
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + corner, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.maxX - corner, y: rect.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX, y: rect.maxY - corner),
+            control: CGPoint(x: rect.maxX, y: rect.maxY)
+        )
+        path.addLine(to: CGPoint(x: rect.maxX, y: shoulderY))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.midX, y: rect.minY),
+            control: CGPoint(x: rect.maxX, y: rect.minY)
+        )
+        path.addQuadCurve(
+            to: CGPoint(x: rect.minX, y: shoulderY),
+            control: CGPoint(x: rect.minX, y: rect.minY)
+        )
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - corner))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.minX + corner, y: rect.maxY),
+            control: CGPoint(x: rect.minX, y: rect.maxY)
+        )
+        return path
+    }
+}
+
 // MARK: - Structure
 
 /// Section title with optional supporting line.
@@ -165,6 +246,54 @@ struct RafeInfoNote: View {
         .background(Theme.surfaceInset)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Section dividers
+
+enum SectionDividerVariant {
+    case you
+    case review
+    case summary
+}
+
+struct SectionDivider: View {
+    let variant: SectionDividerVariant
+
+    private var symbol: String {
+        switch variant {
+        case .you: "leaf.fill"
+        case .review: "diamond.fill"
+        case .summary: "sparkle"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(Theme.hairline.opacity(0.72)).frame(height: 1)
+            Image(systemName: symbol)
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+            Rectangle().fill(Theme.hairline.opacity(0.72)).frame(height: 1)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+struct VelvetWaxSeal: View {
+    var size: CGFloat = 28
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Theme.accent)
+            Circle().stroke(Theme.accentWarm, lineWidth: max(1, size * 0.045))
+                .padding(size * 0.13)
+            Image(systemName: "sparkle")
+                .font(.system(size: size * 0.36, weight: .medium))
+                .foregroundStyle(Theme.accentWarm)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -301,12 +430,9 @@ struct RafeEmptyState: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, RafeSpacing.xl)
         .padding(.horizontal, RafeSpacing.l)
-        .background(Theme.surface)
-        .overlay(
-            RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius)
-                .stroke(Theme.hairline, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius))
+        .background(RafeAdaptiveCardShape().fill(Theme.surface))
+        .overlay(RafeAdaptiveCardShape().stroke(Theme.hairline, lineWidth: 1))
+        .clipShape(RafeAdaptiveCardShape())
         .accessibilityElement(children: .combine)
     }
 }
@@ -314,8 +440,8 @@ struct RafeEmptyState: View {
 // MARK: - Progress
 
 /// Calm ring-style progress indicator with room for a centered value.
-/// Within goal the arc runs accent -> aquaMist; the over-goal variant
-/// is petal -> coralClay. Never red.
+/// Within goal the arc uses the active theme's progress palette; the
+/// over-goal variant uses its warm overGoal -> accentWarm palette, never red.
 struct RafeProgressIndicator<Center: View>: View {
     var fraction: Double
     var lineWidth: CGFloat = 12
@@ -451,6 +577,7 @@ struct FillingAnalysisButton: View {
             .frame(maxWidth: .infinity)
             .frame(height: 64)
         }
+        .buttonStyle(RafePillButtonStyle())
         .disabled(isAnalyzing)
         .shadow(color: Theme.shadow, radius: 10, y: 4)
         .accessibilityLabel(Text(isAnalyzing ? "Analyzing" : title))

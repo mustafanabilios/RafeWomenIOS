@@ -48,7 +48,7 @@ struct IdentityStatsView: View {
     private func cell(_ value: Int, _ title: String) -> some View {
         VStack(spacing: 3) {
             CountUpText(value: value)
-                .font(.system(size: 22, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 22, weight: .bold))
                 .foregroundStyle(Color.rafeBrand)
             Text(title)
                 .font(.system(size: 9.5, weight: .semibold))

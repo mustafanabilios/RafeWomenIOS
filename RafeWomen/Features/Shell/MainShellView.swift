@@ -26,6 +26,7 @@ struct MainShellView: View {
     @State private var selection: Destination = .home
     @State private var isAddMealPresented = false
     @EnvironmentObject private var settingsData: RafeOnboardingData
+    @EnvironmentObject private var paywallCoordinator: PaywallCoordinator
     @ObservedObject private var gk = Gatekeeper.shared
     @State private var showPaywall = false
     /// The day Home is showing (0 = Today, 1 = Yesterday, 2 = 2 days
@@ -143,20 +144,9 @@ struct MainShellView: View {
             }
         }
         .sheet(isPresented: $showPaywall) {
-            PaywallV2View(
-                onBack: { showPaywall = false },
-                onFinish: { showPaywall = false },
-                stats: {
-                    GateStats(
-                        flowers: loggedDayCount,
-                        bouquets: loggedDayCount / 7,
-                        knocks: gk.knocksAll()
-                    )
-                }
-            )
-            .environmentObject(settingsData)
-            .presentationDetents([.large])
-            .presentationBackground(Color.rafeSurf)
+            PatronPaywallView(coordinator: paywallCoordinator)
+                .presentationDetents([.large])
+                .presentationBackground(Color.rafeLinen)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             LiquidGlassBar(

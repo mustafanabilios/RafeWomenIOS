@@ -57,15 +57,15 @@ struct HarvestMomentView: View {
                 VStack(spacing: 0) {
                     ring.padding(.top, 40)
                     Text(verbatim: "Your garden, after \(days) days")
-                        .font(.system(size: 27, weight: .bold, design: .serif))
+                        .font(.themeSerif(size: 27, weight: .bold))
                         .foregroundStyle(Color.rafeStroke).padding(.top, 18)
-                    Text("grown from your own words").font(.system(size: 13, weight: .medium, design: .serif).italic())
+                    Text("grown from your own words").font(.themeSerif(size: 13, weight: .medium).italic())
                         .foregroundStyle(Color.rafeSub)
                     stats.padding(.top, 18).padding(.horizontal, 24)
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "quote.opening").font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Color.rafeAccent)
-                        Text(patternLine).font(.system(size: 14, weight: .medium, design: .serif).italic())
+                        Text(patternLine).font(.themeSerif(size: 14, weight: .medium).italic())
                             .foregroundStyle(Color.rafeStroke)
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -125,7 +125,7 @@ struct HarvestMomentView: View {
     }
     private func box(_ v: String, _ t: String) -> some View {
         VStack(spacing: 3) {
-            Text(v).font(.system(size: 21, weight: .bold, design: .serif)).foregroundStyle(Color.rafeBrand)
+            Text(v).font(.themeSerif(size: 21, weight: .bold)).foregroundStyle(Color.rafeBrand)
             Text(t).font(.system(size: 9, weight: .semibold)).tracking(1)
                 .foregroundStyle(Color.rafeSub.opacity(0.75)).multilineTextAlignment(.center)
         }
@@ -146,7 +146,7 @@ struct GraceCardView: View {
                     .background(Circle().fill(Color.rafeBrand))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Your garden has grown to \(flowers) flowers")
-                        .font(.system(size: 14, weight: .bold, design: .serif))
+                        .font(.themeSerif(size: 14, weight: .bold))
                         .foregroundStyle(Color.rafeStroke)
                     Text(knockTitle.map { "Most knocks: \($0) — it opens whenever you’re ready." }
                          ?? "Every stem since your harvest, still yours.")

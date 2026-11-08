@@ -49,7 +49,7 @@ struct FirstBloomStory: View {
                     .frame(width: 260, height: 260)
                     .contentShape(Rectangle())
                 Text(caption)
-                    .font(.system(size: 19, weight: .semibold, design: .serif).italic())
+                    .font(.themeSerif(size: 19, weight: .semibold).italic())
                     .foregroundStyle(Theme.textPrimary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 30)
@@ -115,7 +115,7 @@ struct FirstBloomStory: View {
                         .stroke(Theme.petal, lineWidth: 2)
                         .frame(width: 54, height: 54)
                     Text("seed")
-                        .font(.system(size: 11, weight: .medium, design: .serif))
+                        .font(.themeSerif(size: 11, weight: .medium))
                         .foregroundStyle(Theme.textSecondary)
                         .offset(y: 39)
                 } else {

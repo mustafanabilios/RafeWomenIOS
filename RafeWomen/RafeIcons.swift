@@ -79,8 +79,8 @@ struct RafeTabIcon: View {
     let tab: RafeTab
     let active: Bool
     @State private var drawn = false
-    private var ink: Color { Color.rafeStroke.opacity(active ? 1 : 0.62) }
-    private var accent: Color { Color.rafeAccent }
+    private var ink: Color { active ? Theme.accent : Theme.textSecondary }
+    private var accent: Color { Theme.accent }
     private var style: StrokeStyle { .init(lineWidth: 1.8, lineCap: .round, lineJoin: .round) }
 
     var body: some View {

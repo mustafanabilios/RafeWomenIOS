@@ -99,7 +99,7 @@ struct GardenValueStrip: View {
     }
     private func cell(_ v: Int, _ t: String) -> some View {
         VStack(spacing: 2) {
-            CountUpText(value: v).font(.system(size: 19, weight: .bold, design: .serif))
+            CountUpText(value: v).font(.themeSerif(size: 19, weight: .bold))
                 .foregroundStyle(Color.rafeBrand)
             Text(t).font(.system(size: 9, weight: .semibold)).tracking(1.1)
                 .foregroundStyle(Color.rafeSub.opacity(0.75))
@@ -134,9 +134,9 @@ struct MilestoneToast: View {
                 .foregroundStyle(Color.rafeOnBrand).frame(width: 40, height: 40)
                 .background(Circle().fill(Color.rafeBrand))
             VStack(alignment: .leading, spacing: 2) {
-                Text(m.title).font(.system(size: 14, weight: .bold, design: .serif))
+                Text(m.title).font(.themeSerif(size: 14, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
-                Text(m.line).font(.system(size: 11.5, weight: .medium, design: .serif).italic())
+                Text(m.line).font(.themeSerif(size: 11.5, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
             }
             Spacer()

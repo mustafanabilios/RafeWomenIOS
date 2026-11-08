@@ -1,6 +1,7 @@
 import Foundation
 import CryptoKit
 import UIKit
+import SwiftUI
 import os
 
 struct AnalysisRefinement: Sendable {
@@ -283,7 +284,7 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
     func analyzeMealText(_ text: String) async throws -> MealAnalysisResult {
         let normalized = RootNorm.key(text)
         let key = normalized.count >= 3 ? Self.textCacheKey(normalized) : nil
-        return await analyze(.text(text), key: key)
+        return try await analyze(.text(text), key: key)
     }
 
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
@@ -291,14 +292,14 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             throw MealImageNormalizationFailure()
         }
         let digest = SHA256.hash(data: normalized).map { String(format: "%02x", $0) }.joined()
-        return await analyze(.image(normalized), key: "img:" + digest)
+        return try await analyze(.image(normalized), key: "img:" + digest)
     }
 
     private static func textCacheKey(_ normalizedText: String) -> String {
         SHA256.hash(data: Data(normalizedText.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    private func analyze(_ input: Input, key: String?) async -> MealAnalysisResult {
+    private func analyze(_ input: Input, key: String?) async throws -> MealAnalysisResult {
         let totalStart = Date()
         var route = RoutingTrace(
             cacheKeyPrefix8: key.map { String($0.prefix(8)) } ?? "skipped-short",
@@ -341,6 +342,8 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
 
         let netStart = Date()
         let fallbackModel = Self.firstModel(service: model.service)
+        let isPro = await MainActor.run { PatronStore.shared.isPro }
+        let modelReservation = try WeeklyModelAnalysisLimit.shared.reserve(isPro: isPro)
         do {
             let raw = try await Self.request(input, using: model.service)
             var result = Self.reconcile(raw)
@@ -354,6 +357,9 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                 Layer3Attempt(model: $0.model, httpStatus: $0.httpStatus, ms: $0.ms, err: $0.err)
             }
             route.finalSource = "model"
+            if let modelReservation {
+                WeeklyModelAnalysisLimit.shared.finish(modelReservation, succeeded: true)
+            }
             if case .image(let imageData) = input {
                 route.imgBytes = imageData.count
                 route.imgModel = result.modelName ?? fallbackModel
@@ -375,6 +381,9 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                      total: Date().timeIntervalSince(totalStart))
             return result
         } catch {
+            if let modelReservation {
+                WeeklyModelAnalysisLimit.shared.finish(modelReservation, succeeded: false)
+            }
             let elapsed = Int(Date().timeIntervalSince(netStart) * 1000)
             if let details = error as? Layer3FailureDetails {
                 let modelRoute = Layer3Route(

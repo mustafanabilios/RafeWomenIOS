@@ -34,7 +34,7 @@ struct WidgetCard: View {
                     .padding(.top, 14)
                     if used {
                         Text("already glowing on your home screen 🌿")
-                            .font(.system(size: 12, weight: .medium, design: .serif).italic())
+                            .font(.themeSerif(size: 12, weight: .medium).italic())
                             .foregroundStyle(Color.rafeBrand).padding(.top, 10)
                     }
                     Button {
@@ -87,7 +87,7 @@ struct WidgetCard: View {
                     VStack(alignment: .leading, spacing: 5) {
                         if snapshot.stems.isEmpty {
                             Text("the plot is resting")
-                                .font(.system(size: 10.5, weight: .medium, design: .serif).italic())
+                                .font(.themeSerif(size: 10.5, weight: .medium).italic())
                                 .foregroundStyle(Color.rafeSub)
                         } else {
                             ForEach(snapshot.stems.prefix(2)) { stem in
@@ -175,7 +175,7 @@ struct WindowRing: View {
                                 style: .init(lineWidth: 1.4, dash: [3, 4]))
             }
             Text(locked ? "" : "\(Int(pct * 100))%")
-                .font(.system(size: 13, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 13, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
         }
         .frame(width: 62, height: 62)

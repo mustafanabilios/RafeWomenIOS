@@ -64,11 +64,12 @@ struct SaveToPantryButton: View {
                 .overlay(Capsule().strokeBorder(isSaved ? Color.rafeButter
                                                         : Color.rafeBrand.opacity(0.4), lineWidth: 1.2))
             }
+            .buttonStyle(RafePillButtonStyle())
             .overlay(alignment: .top) { burst }
             .animation(.rafeSpring, value: isSaved)
             if echo {
                 Text("kept in your pantry 🌿")
-                    .font(.system(size: 11, weight: .medium, design: .serif).italic())
+                    .font(.themeSerif(size: 11, weight: .medium).italic())
                     .foregroundStyle(Color.rafeBrand)
                     .transition(.opacity)
             }
@@ -110,7 +111,7 @@ struct PetalMeterRow: View {
                 .foregroundStyle(Color.rafeSub)
             if used >= capacity - 2 && used < capacity {
                 Text("\(capacity - used) shelves left — then the gate opens wider for Premium.")
-                    .font(.system(size: 11, weight: .medium, design: .serif).italic())
+                    .font(.themeSerif(size: 11, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
             }
         }
@@ -143,14 +144,14 @@ struct SavedMealsPage: View {
                     .font(.system(size: 30, weight: .bold, design: .serif))
                     .foregroundStyle(Color.rafeStroke)
                 Text("plates you love, one tap away.")
-                    .font(.system(size: 13, weight: .medium, design: .serif).italic())
+                    .font(.themeSerif(size: 13, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
                 PetalMeterRow(used: used)
                     .frame(maxWidth: .infinity)
                 if used >= GateConfig.savedMeals {
                     HStack {
                         Text("your pantry is full — Premium shelves are unlimited.")
-                            .font(.system(size: 11.5, weight: .medium, design: .serif).italic())
+                            .font(.themeSerif(size: 11.5, weight: .medium).italic())
                             .foregroundStyle(Color.rafeSub)
                         Spacer(minLength: 6)
                         Button("Open the gate", action: onOpenGate)
@@ -200,7 +201,7 @@ struct SavedMealsPage: View {
             .frame(height: 60)
             .padding(.top, 26)
             Text("No saved meals yet")
-                .font(.system(size: 19, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 19, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
             Text("After your next analyze, tap the petal bookmark and the plate keeps a shelf here.")
                 .font(.system(size: 12.5, weight: .medium))
@@ -210,7 +211,7 @@ struct SavedMealsPage: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 30)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.rafeOat))
+        .background(RafeAdaptiveCardShape().fill(Color.rafeOat))
     }
 }
 
@@ -235,7 +236,7 @@ struct PacketCard: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name)
-                    .font(.system(size: 15, weight: .bold, design: .serif))
+                    .font(.themeSerif(size: 15, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
                     .lineLimit(1)
                 HStack(spacing: 7) {

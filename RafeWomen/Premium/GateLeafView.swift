@@ -12,9 +12,9 @@ struct GateLeafView: View {
                 .foregroundStyle(Color.rafeStroke)
                 .frame(width: 64, height: 64).background(Circle().fill(Color.rafeAccentSoft))
                 .padding(.top, 18)
-            Text(spec.title).font(.system(size: 21, weight: .bold, design: .serif))
+            Text(spec.title).font(.themeSerif(size: 21, weight: .bold))
                 .foregroundStyle(Color.rafeStroke).padding(.top, 12)
-            Text(spec.value).font(.system(size: 14, weight: .medium, design: .serif).italic())
+            Text(spec.value).font(.themeSerif(size: 14, weight: .medium).italic())
                 .foregroundStyle(Color.rafeSub).multilineTextAlignment(.center)
                 .padding(.horizontal, 26).padding(.top, 8)
             HStack(spacing: 22) {
@@ -40,7 +40,7 @@ struct GateLeafView: View {
     }
     private func cell(_ v: String, _ t: String) -> some View {
         VStack(spacing: 2) {
-            Text(v).font(.system(size: 17, weight: .bold, design: .serif)).foregroundStyle(Color.rafeBrand)
+            Text(v).font(.themeSerif(size: 17, weight: .bold)).foregroundStyle(Color.rafeBrand)
             Text(t).font(.system(size: 9, weight: .semibold)).tracking(1)
                 .foregroundStyle(Color.rafeSub.opacity(0.7))
         }
@@ -158,7 +158,7 @@ struct SavedMealsMeter: View {
             if used >= 8 && used < GateConfig.savedMeals {
                 let remaining = GateConfig.savedMeals - used
                 Text("\(remaining == 1 ? "one save" : "two saves") left — then the gate opens wider for Premium.")
-                    .font(.system(size: 11, weight: .medium, design: .serif).italic())
+                    .font(.themeSerif(size: 11, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
             }
         }

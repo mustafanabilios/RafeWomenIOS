@@ -68,7 +68,7 @@ struct MeadowDrawerView: View {
                     .padding(.bottom, 5)
 
                 Text("Peek deeper")
-                    .font(.system(size: 24, weight: .bold, design: .serif))
+                    .font(.themeSerif(size: 24, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
 
                 tideCard
@@ -165,7 +165,7 @@ struct MeadowDrawerView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text("Cycle tide")
-                            .font(.system(size: 17, weight: .bold, design: .serif))
+                            .font(.themeSerif(size: 17, weight: .bold))
                             .foregroundStyle(Theme.textPrimary)
                         Spacer()
                         Image(systemName: "lock.fill")
@@ -173,7 +173,7 @@ struct MeadowDrawerView: View {
                             .foregroundStyle(Theme.textSecondary)
                     }
                     Text("See your nutrition tides across your cycle —")
-                        .font(.system(size: 12, weight: .medium, design: .serif).italic())
+                        .font(.themeSerif(size: 12, weight: .medium).italic())
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                     Text("Unlock cycle tide insights")
@@ -193,7 +193,7 @@ struct MeadowDrawerView: View {
     private var fullTideCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Cycle tide")
-                .font(.system(size: 17, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 17, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
 
             HStack(spacing: 16) {
@@ -208,7 +208,7 @@ struct MeadowDrawerView: View {
                     }
                     VStack(spacing: 1) {
                         Text("\(days.count)")
-                            .font(.system(size: 19, weight: .bold, design: .serif))
+                            .font(.themeSerif(size: 19, weight: .bold))
                             .monospacedDigit()
                         Text("days")
                             .font(.system(size: 9, weight: .medium))
@@ -248,7 +248,7 @@ struct MeadowDrawerView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("This week, as a wave")
-                    .font(.system(size: 17, weight: .bold, design: .serif))
+                    .font(.themeSerif(size: 17, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
                 Spacer()
                 Text("kcal")
@@ -320,7 +320,7 @@ struct MeadowDrawerView: View {
     private var macroCard: some View {
         VStack(alignment: .leading, spacing: 13) {
             Text("Your average macros")
-                .font(.system(size: 17, weight: .bold, design: .serif))
+                .font(.themeSerif(size: 17, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
             Text("Grams per logged day · last 7 days")
                 .font(.system(size: 11, weight: .medium))

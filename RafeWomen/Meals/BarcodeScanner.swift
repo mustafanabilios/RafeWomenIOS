@@ -70,6 +70,7 @@ enum BarcodeMemory {
     }
     static func recall(_ code: String) -> Meal? { all[code] }
     static func remember(_ code: String, _ m: Meal) { var d = all; d[code] = m; all = d }
+    static func clear() { UserDefaults.standard.removeObject(forKey: "rafe.barcode.memory") }
 }
 
 enum ProductLookup {
@@ -158,7 +159,7 @@ struct ScannerScreen: View {
     private var resultCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let m = meal {
-                Text(m.name).font(.system(size: 19, weight: .bold, design: .serif))
+                Text(m.name).font(.themeSerif(size: 19, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
                 Text("per 100 g · \(Int(m.kcalPer100)) kcal").font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
@@ -181,7 +182,7 @@ struct ScannerScreen: View {
                         .padding(.vertical, 14).background(Capsule().fill(Color.rafeBrand))
                 }
             } else {
-                Text("We don't know this plate yet.").font(.system(size: 16, weight: .bold, design: .serif))
+                Text("We don't know this plate yet.").font(.themeSerif(size: 16, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
                 Text("Describe it in words once — Rafe will remember it by its code forever.")
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.rafeSub)

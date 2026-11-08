@@ -14,6 +14,11 @@ import SwiftData
 struct RootView: View {
 
     @StateObject private var onboardingData = RafeOnboardingData()
+    @StateObject private var paywall = PaywallCoordinator()
+    @State private var themeStore = ThemeStore.shared
+    @State private var deletionToast: String?
+    @State private var whatsNew: WhatsNewNotes?
+    @Environment(\.modelContext) private var modelContext
 
     /// The latest profile is the source of the "hasOnboarded" check.
     @Query(sort: [SortDescriptor(\WomanProfile.updatedAt, order: .reverse)])
@@ -43,6 +48,30 @@ struct RootView: View {
         }
     }
 
+    private func migrateWeightHistory() {
+        do {
+            let legacyEntries = try modelContext.fetch(FetchDescriptor<WeightEntry>())
+            let records = legacyEntries.map {
+                WeightRecord(id: $0.id, date: $0.loggedAt, kg: $0.weightKilograms)
+            }
+            WeightStore.shared.migrateLegacyOnce(
+                onboardingEntries: onboardingData.legacyWeightsForMigration,
+                swiftDataEntries: records
+            )
+            onboardingData.legacyWeightsForMigration = []
+            for entry in legacyEntries { modelContext.delete(entry) }
+            if modelContext.hasChanges { try modelContext.save() }
+            onboardingData.persist()
+        } catch {
+            // Keep legacy rows intact so a later launch can retry migration.
+        }
+    }
+
+    private func considerWhatsNew() {
+        guard whatsNew == nil else { return }
+        whatsNew = WhatsNewStore.notesIfNeeded(hasCompletedOnboarding: hasOnboarded)
+    }
+
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -56,9 +85,57 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: hasOnboarded)
         .environmentObject(onboardingData)
+        .environmentObject(paywall)
+        .environment(themeStore)
+        .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { _ in
+            let key = "rafe.hasFirstBloom"
+            guard UserDefaults.standard.object(forKey: key) == nil else { return }
+            UserDefaults.standard.set(true, forKey: key)
+            Task {
+                try? await Task.sleep(for: .seconds(1.2))
+                paywall.evaluate(.firstBloom, isPro: PatronStore.shared.isPro)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
+            paywall.evaluate(.weeklyLimit, isPro: PatronStore.shared.isPro)
+        }
+        .fullScreenCover(item: $paywall.activeTrigger) { _ in
+            PatronPaywallView(coordinator: paywall)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeDataDeletionComplete)) { notification in
+            guard let message = notification.object as? String else { return }
+            withAnimation(.rafeFade) { deletionToast = message }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+                withAnimation(.rafeFade) { deletionToast = nil }
+            }
+        }
+        .overlay(alignment: .top) {
+            if let deletionToast {
+                Text(deletionToast)
+                    .font(.themeSerif(size: 13, weight: .semibold).italic())
+                    .foregroundStyle(Color.rafeOnBrand)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(Color.rafeBrand))
+                    .shadow(color: Color.rafeStroke.opacity(0.14), radius: 12, y: 6)
+                    .padding(.top, 60)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .sheet(item: $whatsNew) { notes in
+            WhatsNewView(notes: notes)
+                .onDisappear {
+                    WhatsNewStore.markCurrentBuildSeen()
+                }
+        }
         .onAppear {
             _ = KeyboardMetrics.shared
             onboardingData.restore()
+            migrateWeightHistory()
+            considerWhatsNew()
+        }
+        .onChange(of: hasOnboarded) { _, _ in
+            considerWhatsNew()
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeReset)) { _ in
             profiles.first?.isOnboardingComplete = false

@@ -75,7 +75,7 @@ struct BloomCeremony: View {
                 .frame(width: 160, height: 160)
 
                 Text(caption)
-                    .font(.system(size: 17, weight: .semibold, design: .serif).italic())
+                    .font(.themeSerif(size: 17, weight: .semibold).italic())
                     .foregroundStyle(Theme.textPrimary)
                     .multilineTextAlignment(.center)
                     .id(phase)

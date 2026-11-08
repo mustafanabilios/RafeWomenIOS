@@ -34,62 +34,83 @@ struct PlotCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Button(action: onToggle) {
-                HStack(spacing: 11) {
-                    Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(expanded ? Color.rafeStroke : Color.rafeSub)
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(expanded ? Color.rafeAccentSoft : Color.rafeSurf))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.system(size: 17, weight: .bold, design: .serif))
-                            .foregroundStyle(Color.rafeStroke)
-                        Text(preview).font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.rafeSub).lineLimit(1)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text("\(total)").font(.system(size: 17, weight: .bold, design: .serif))
-                            .foregroundStyle(Color.rafeStroke)
-                            .contentTransition(.numericText(value: Double(total)))
-                            .animation(reduce ? nil : .rafeFade, value: total)
-                        Text(meals.isEmpty ? "kcal" : "kcal · \(meals.count) stems")
-                            .font(.system(size: 9.5, weight: .medium)).foregroundStyle(Color.rafeSub)
-                    }
-                }
-                .padding(14)
-            }
-            .buttonStyle(.plain)
+            headerButton
+            expandedContent
+        }
+        .background(
+            Theme.surface,
+            in: RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius, style: .continuous)
+                .stroke(expanded ? Color.rafeBrand : Color.clear, lineWidth: 1.6)
+        }
+    }
 
-            if expanded {
-                VStack(spacing: 0) {
-                    ForEach(Array(meals.enumerated()), id: \.element.id) { index, meal in
-                        StemRow(meal: meal, onEdit: { onEdit(meal) }, onPantry: { onPantry(meal) },
-                                onDelete: { onDelete(meal) }, onOpen: { onOpen(meal) })
-                            .transition(reduce ? .identity : .opacity.combined(with: .move(edge: .top)))
-                            .animation(reduce ? nil : .spring(response: 0.5, dampingFraction: 0.85)
-                                .delay(Double(index) * 0.06), value: expanded)
-                    }
-                    if meals.isEmpty {
-                        HStack {
-                            Text("the plot is resting — plant something?")
-                                .font(.system(size: 12, weight: .medium, design: .serif).italic())
-                                .foregroundStyle(Color.rafeSub)
-                            Spacer()
-                            Button(action: onPlant) {
-                                Text("+ plant").font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(Color.rafeStroke)
-                                    .padding(.horizontal, 12).padding(.vertical, 7)
-                                    .background(Capsule().fill(Color.rafeAccentSoft))
-                            }
-                        }
-                        .padding(14)
-                    }
+    private var headerButton: some View {
+        Button(action: onToggle) {
+            HStack(spacing: 11) {
+                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(expanded ? Color.rafeStroke : Color.rafeSub)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(expanded ? Color.rafeAccentSoft : Color.rafeSurf))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.themeSerif(size: 17, weight: .bold))
+                        .foregroundStyle(Color.rafeStroke)
+                    Text(preview).font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.rafeSub).lineLimit(1)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("\(total)").font(.themeSerif(size: 17, weight: .bold))
+                        .foregroundStyle(Color.rafeStroke)
+                        .contentTransition(.numericText(value: Double(total)))
+                        .animation(reduce ? nil : .rafeFade, value: total)
+                    Text(meals.isEmpty ? "kcal" : "kcal · \(meals.count) stems")
+                        .font(.system(size: 9.5, weight: .medium)).foregroundStyle(Color.rafeSub)
+                }
+            }
+            .padding(14)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var expandedContent: some View {
+        if expanded {
+            VStack(spacing: 0) {
+                ForEach(Array(meals.enumerated()), id: \.element.id) { index, meal in
+                    mealRow(meal, index: index)
+                }
+                if meals.isEmpty {
+                    emptyPlotPrompt
                 }
             }
         }
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.rafeOat))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .strokeBorder(expanded ? Color.rafeBrand : .clear, lineWidth: 1.6))
+    }
+
+    private func mealRow(_ meal: MealEntry, index: Int) -> some View {
+        StemRow(meal: meal, onEdit: { onEdit(meal) }, onPantry: { onPantry(meal) },
+                onDelete: { onDelete(meal) }, onOpen: { onOpen(meal) })
+            .transition(reduce ? .identity : .opacity.combined(with: .move(edge: .top)))
+            .animation(reduce ? nil : .spring(response: 0.5, dampingFraction: 0.85)
+                .delay(Double(index) * 0.06), value: expanded)
+    }
+
+    private var emptyPlotPrompt: some View {
+        HStack {
+            Text("the plot is resting — plant something?")
+                .font(.themeSerif(size: 12, weight: .medium).italic())
+                .foregroundStyle(Color.rafeSub)
+            Spacer()
+            Button(action: onPlant) {
+                Text("+ plant").font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.rafeStroke)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Capsule().fill(Color.rafeAccentSoft))
+            }
+        }
+        .padding(14)
     }
 }
 
@@ -106,7 +127,7 @@ struct StemRow: View {
             if asking {
                 HStack {
                     Text("remove this stem?")
-                        .font(.system(size: 12, weight: .medium, design: .serif).italic())
+                        .font(.themeSerif(size: 12, weight: .medium).italic())
                         .foregroundStyle(Color.rafeSub)
                     Spacer()
                     Button("keep") { withAnimation(.rafeFade) { asking = false } }
@@ -155,7 +176,7 @@ struct StemRow: View {
                 .foregroundStyle(danger ? Color.rafeBerry : Color.rafeSub)
                 .frame(width: 28, height: 28).background(Circle().fill(Color.rafeSurf))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RafePillButtonStyle())
         .accessibilityLabel(label)
     }
 }
