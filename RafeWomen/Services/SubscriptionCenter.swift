@@ -4,8 +4,8 @@
 //
 //  The app's single source of premium state. It picks the RevenueCat
 //  service when the public key is configured in the Keychain and falls
-//  back to the offline mock otherwise, so development and previews keep
-//  working without blocking the free experience.
+//  back to StoreKit 2 otherwise (products `rafe.weekly`, `rafe.monthly`,
+//  `rafe.yearly` — the same ones the onboarding paywall sells).
 //
 
 import Foundation
@@ -24,7 +24,7 @@ final class SubscriptionCenter {
     private init() {
         service = ApiKeyManager.shared.has(key: "REVENUECAT_API_KEY")
             ? RevenueCatSubscriptionService()
-            : MockSubscriptionService()
+            : StoreKitSubscriptionService()
     }
 
     /// Configures the underlying service once and refreshes premium

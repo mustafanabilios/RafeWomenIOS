@@ -3,8 +3,8 @@
 //  RafeWomen
 //
 //  The real SubscriptionServicing implementation, backed by RevenueCat:
-//  entitlement `premium`, offering `default`, products `calo_weekly_v1`,
-//  `calo_monthly_v1` and `calo_annual_v1`. All display prices are read
+//  entitlement `premium`, offering `default`, products `rafe.weekly`,
+//  `rafe.monthly` and `rafe.yearly`. All display prices are read
 //  live from the store products. The public Apple API key lives in the
 //  Keychain via ApiKeyManager — never in code or Info.plist.
 //

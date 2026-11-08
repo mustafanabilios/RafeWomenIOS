@@ -4,7 +4,7 @@
 //
 //  Offline stand-in for the RevenueCat-backed service. It mirrors the
 //  planned configuration — entitlement `premium`, offering `default`,
-//  products `calo_weekly_v1`, `calo_monthly_v1`, `calo_annual_v1` — so
+//  products `rafe.weekly`, `rafe.monthly`, `rafe.yearly` — so
 //  the paywall feature can be built against the same shape. The display
 //  prices here are clearly-labelled mock values; the real service reads
 //  prices live from store products and never hardcodes them.
@@ -21,19 +21,19 @@ final class MockSubscriptionService: SubscriptionServicing {
         identifier: "default",
         packages: [
             SubscriptionPackage(
-                productIdentifier: "calo_weekly_v1",
+                productIdentifier: "rafe.weekly",
                 title: "Weekly",
                 period: .weekly,
                 displayPrice: "Mock price — set in RevenueCat"
             ),
             SubscriptionPackage(
-                productIdentifier: "calo_monthly_v1",
+                productIdentifier: "rafe.monthly",
                 title: "Monthly",
                 period: .monthly,
                 displayPrice: "Mock price — set in RevenueCat"
             ),
             SubscriptionPackage(
-                productIdentifier: "calo_annual_v1",
+                productIdentifier: "rafe.yearly",
                 title: "Annual",
                 period: .annual,
                 displayPrice: "Mock price — set in RevenueCat"

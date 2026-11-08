@@ -5,7 +5,7 @@
 //  Abstraction over subscriptions. The concrete RevenueCat
 //  implementation arrives with its own feature; it will use the
 //  entitlement `premium`, the offering `default` and the products
-//  `calo_weekly_v1`, `calo_monthly_v1` and `calo_annual_v1`, reading
+//  `rafe.weekly`, `rafe.monthly` and `rafe.yearly`, reading
 //  all display prices live from the store products. No public or secret
 //  key is ever committed or embedded.
 //

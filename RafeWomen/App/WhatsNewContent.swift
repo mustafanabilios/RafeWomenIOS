@@ -18,28 +18,23 @@ struct WhatsNewNotes: Identifiable, Equatable {
 enum WhatsNewCatalog {
     /// Edit this entry (id + bullets) each time Mustafa sends a new zip.
     static let current = WhatsNewNotes(
-        id: "2026-11-08",
+        id: "2026-11-08-b",
         title: "What's new in Rafe",
         items: [
             WhatsNewItem(
-                id: "palettes",
-                symbol: "paintpalette.fill",
-                text: "Four palettes now live under You → Appearance: Meadow Linen, Pearl & Peony, Velvet & Verdigris, and Ivory & Onyx for Gardeners."
+                id: "patron-plans",
+                symbol: "leaf.fill",
+                text: "Rafe Patron plans now load properly — pick weekly, monthly or yearly and subscribe right from the new page."
             ),
             WhatsNewItem(
-                id: "weight",
-                symbol: "chart.xyaxis.line",
-                text: "Weight Journey keeps a gentle chart of your check-ins — not just the last number you logged."
+                id: "premium-sync",
+                symbol: "checkmark.seal.fill",
+                text: "Once you subscribe, Pro unlocks everywhere in the app straight away, and Restore Purchases finds your plan again."
             ),
             WhatsNewItem(
-                id: "pdf",
-                symbol: "doc.richtext",
-                text: "You can export a PDF meal report from You whenever you want a private copy for yourself."
-            ),
-            WhatsNewItem(
-                id: "delete",
-                symbol: "hand.raised.fill",
-                text: "Clearing data now asks you to hold, so nothing disappears on a single tap."
+                id: "polish",
+                symbol: "sparkles",
+                text: "A little polish here and there to keep your garden feeling calm and steady."
             )
         ]
     )
