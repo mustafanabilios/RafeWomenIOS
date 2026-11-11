@@ -572,9 +572,9 @@ struct ProfileLegacyView: View {
     /// Copy for the data card, reflecting the actual sync state.
     private var dataCopy: String {
         if authService.isSignedIn, ModelContainerFactory.isCloudSyncActive {
-            return "Your profile, meals, reminders and preferences sync privately through your personal iCloud account. Your data is never shared with anyone else."
+            return "Your profile, meals, reminders and preferences sync to your private iCloud account. Meal descriptions and photos are sent to Google Gemini only when you consent to AI estimates."
         }
-        return "Everything is stored locally on this device. Sign in with Apple above to sync your data privately through iCloud."
+        return "Your data remains on this device. Any existing iCloud copy remains until you delete your account data. Meal descriptions and photos are sent to Google Gemini only when you consent to AI estimates."
     }
 
     // MARK: - Actions

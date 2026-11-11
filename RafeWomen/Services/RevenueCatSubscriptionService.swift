@@ -49,13 +49,18 @@ final class RevenueCatSubscriptionService: SubscriptionServicing {
 
     var isPremium: Bool {
         get async {
-            guard Self.isConfigured else { return false }
-            do {
-                let info = try await Purchases.shared.customerInfo()
-                return info.entitlements[entitlementIdentifier]?.isActive == true
-            } catch {
-                return false
-            }
+            let status = await resolvedPremiumStatus()
+            return status.isPremium
+        }
+    }
+
+    func resolvedPremiumStatus() async -> (isPremium: Bool, isResolved: Bool) {
+        guard Self.isConfigured else { return (false, false) }
+        do {
+            let info = try await Purchases.shared.customerInfo()
+            return (info.entitlements[entitlementIdentifier]?.isActive == true, true)
+        } catch {
+            return (false, false)
         }
     }
 

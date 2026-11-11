@@ -35,7 +35,7 @@ struct BodyDataEditSheet: View {
         VStack(spacing: 0) {
             RafeBottomSheetHeader(
                 title: "Body data",
-                subtitle: "Used only to calculate your target. It stays on this device.",
+                subtitle: "Used only for your target. It stays on this device, or in your private iCloud if you turn on sync.",
                 onClose: { dismiss() }
             )
 

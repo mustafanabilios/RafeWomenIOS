@@ -6,18 +6,3 @@
 
 # macOS
 .DS_Store
-
-# Xcode user state / build output
-xcuserdata/
-build/
-DerivedData/
-__MACOSX/
-
-# Signing material and secrets — never commit
-*.p8
-*.p12
-*.mobileprovision
-*.cer
-*.pem
-.env
-.env.*

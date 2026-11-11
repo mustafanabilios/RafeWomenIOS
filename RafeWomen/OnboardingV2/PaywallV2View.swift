@@ -5,17 +5,15 @@ enum Plan: String, CaseIterable, Identifiable {
     case weekly, monthly, yearly
     var id: String { rawValue }
     var storeProductId: String { "rafe." + rawValue }
-    var price: String { switch self { case .weekly: "$4.99"; case .monthly: "$9.99"; case .yearly: "$59.99" } }
-    var per: String { switch self { case .weekly: "per week"; case .monthly: "per month"; case .yearly: "per year" } }
     var seed: String { switch self { case .weekly: "🌱"; case .monthly: "🌿"; case .yearly: "💐" } }
     var title: String { rawValue.capitalized }
     var tagline: String { switch self {
         case .weekly: "flexibility first"; case .monthly: "a gentle monthly rhythm"
-        case .yearly: "≈ $5.00 / month · SAVE 50%" } }
+        case .yearly: "grow with the seasons" } }
     var reframe: String { switch self {
-        case .weekly: "≈ a falafel a week — flexibility first, cancel anytime."
-        case .monthly: "≈ two coffees a month — a gentle, steady rhythm."
-        case .yearly: "≈ the price of one coffee a month — the whole garden, all seasons." } }
+        case .weekly: "a flexible weekly rhythm, cancel anytime."
+        case .monthly: "a gentle, steady monthly rhythm."
+        case .yearly: "the whole garden, through every season." } }
     var blooms: Int { switch self { case .weekly: 1; case .monthly: 2; case .yearly: 3 } }
     var butterfly: Bool { self != .weekly }
     var ribbon: Bool { self == .yearly }
@@ -28,10 +26,31 @@ struct PaywallV2View: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @ObservedObject private var gk = Gatekeeper.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.openURL) private var openURL
     @StateObject private var store = RafeStore()
     @State private var plan: Plan = .yearly
     @State private var peek = false
     @State private var ctaPop = false
+
+    private var selectedProduct: Product? {
+        store.products[plan.storeProductId]
+    }
+
+    private var livePrice: String {
+        if store.isLoading { return "…" }
+        return selectedProduct?.displayPrice ?? "Unavailable"
+    }
+
+    private func periodWord(for product: Product) -> String? {
+        guard let period = product.subscription?.subscriptionPeriod else { return nil }
+        switch period.unit {
+        case .day: return period.value == 1 ? "day" : "days"
+        case .week: return period.value == 1 ? "week" : "weeks"
+        case .month: return period.value == 1 ? "month" : "months"
+        case .year: return period.value == 1 ? "year" : "years"
+        @unknown default: return nil
+        }
+    }
 
     init(onBack: @escaping () -> Void, onFinish: @escaping () -> Void,
          stats: (() -> GateStats)? = nil) {
@@ -113,13 +132,14 @@ struct PaywallV2View: View {
                             if store.isSubscribed { onFinish() }
                         }
                     } label: {
-                        Text("Unlock my whole garden — \(plan.price)")
+                        Text("Unlock my whole garden — \(livePrice)")
                             .font(.system(size: 15.5, weight: .semibold))
                             .foregroundStyle(Color.rafeOnBrand)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 17)
                             .background(Capsule().fill(Color.rafeBrand))
                     }
+                    .disabled(store.isLoading || selectedProduct == nil)
                     .padding(.top, 10)
                     .scaleEffect(ctaPop ? 1.03 : 1)
                     .animation(reduce ? nil : .spring(response: 0.35, dampingFraction: 0.7), value: ctaPop)
@@ -132,11 +152,20 @@ struct PaywallV2View: View {
                             .id(error)
                     }
 
-                    Text("You already seeded 14 days free — this is the whole garden, yours to keep.\nBilled once via Apple · cancel anytime in Settings · if it doesn’t feel gentler in a week, Apple’s refund is two taps — no forms, no guilt.")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(Color.rafeSub)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 9)
+                    Group {
+                        if let product = selectedProduct,
+                           let period = periodWord(for: product) {
+                            Text(RafeLegal.renewalDisclosure(price: livePrice, period: period))
+                        } else if store.isLoading {
+                            Text(RafeLegal.renewalDisclosure(price: "…", period: "subscription period"))
+                        } else {
+                            Text("The selected plan is unavailable right now.")
+                        }
+                    }
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 9)
 
                     HStack(spacing: 7) {
                         Button("Restore") {
@@ -148,11 +177,11 @@ struct PaywallV2View: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.rafeSub)
                         Text("·").opacity(0.5)
-                        Button("Terms") { }
+                        Button("Terms of Use") { openURL(RafeLegal.termsURL) }
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color.rafeSub)
                         Text("·").opacity(0.5)
-                        Button("Privacy") { }
+                        Button("Privacy Policy") { openURL(RafeLegal.privacyURL) }
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color.rafeSub)
                     }
@@ -187,7 +216,11 @@ struct PaywallV2View: View {
     }
 
     private func packet(_ option: Plan) -> some View {
-        Button {
+        let product = store.products[option.storeProductId]
+        let displayPrice = store.isLoading ? "…" : (product?.displayPrice ?? "Unavailable")
+        let displayPeriod = product.flatMap { periodWord(for: $0) }.map { "per \($0)" }
+            ?? (store.isLoading ? "…" : "")
+        return Button {
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
             withAnimation(reduce ? nil : .rafeSpring) {
                 plan = option
@@ -212,10 +245,10 @@ struct PaywallV2View: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(option.price)
+                    Text(displayPrice)
                         .font(.themeSerif(size: 16, weight: .bold))
                         .foregroundStyle(Color.rafeStroke)
-                    Text(option.per)
+                    Text(displayPeriod)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Color.rafeSub)
                 }
@@ -225,18 +258,6 @@ struct PaywallV2View: View {
                 .fill(plan == option ? Color.rafeSurf : Color.rafeOat))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(plan == option ? Color.rafeBrand : .clear, lineWidth: 1.6))
-            .overlay(alignment: .topTrailing) {
-                if option == .yearly {
-                    Text("BEST VALUE · 2 MONTHS FREE")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .tracking(0.8)
-                        .foregroundStyle(Color.rafeStroke)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(Color.rafeAccent))
-                        .offset(x: -10, y: -9)
-                }
-            }
             .overlay(alignment: .bottom) {
                 if option == .yearly {
                     Capsule()

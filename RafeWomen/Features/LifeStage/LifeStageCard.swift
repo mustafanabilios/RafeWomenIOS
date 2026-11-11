@@ -449,7 +449,7 @@ struct LifeStageCard<Content: View>: View {
         for start in starts {
             let day = Calendar.current.startOfDay(for: start)
             guard !existing.contains(day) else { continue }
-            repository.logPeriodStart(on: day)
+            repository.logPeriodStart(on: day, source: "health")
             added += 1
         }
         guard added > 0 else { return }

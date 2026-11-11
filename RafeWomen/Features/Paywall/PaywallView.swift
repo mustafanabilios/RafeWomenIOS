@@ -293,8 +293,9 @@ struct PaywallView: View {
             isRestoring = true
             defer { isRestoring = false }
             do {
+                _ = try? await ThemePurchaseStore.shared.restorePurchases()
                 let result = try await SubscriptionCenter.shared.service.restorePurchases()
-                handle(result, successMessage: "Purchases restored — premium is active.")
+                handle(result, successMessage: "Purchases restored — access has been refreshed.")
             } catch {
                 showStatus(error.localizedDescription, isError: true)
             }

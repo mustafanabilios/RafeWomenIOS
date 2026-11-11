@@ -1,84 +1,79 @@
 import SwiftUI
 
 struct WhatsNewView: View {
-    let notes: WhatsNewNotes
-    var onContinue: () -> Void = {}
-
-    @Environment(\.dismiss) private var dismiss
+    let onContinue: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            Capsule()
-                .fill(Theme.track.opacity(0.7))
-                .frame(width: 36, height: 5)
-                .padding(.top, 10)
+            HStack {
+                RafeLogoStatic(variant: .mono, size: 38)
+                Spacer()
+                Text("WHAT’S NEW")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(1.4)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .padding(.bottom, 24)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text(WhatsNewContent.title)
+                    .font(.system(size: 32, weight: .bold, design: .serif))
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(WhatsNewContent.subtitle)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 22)
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(Theme.accent)
-                            .frame(width: 48, height: 48)
-                            .background(Circle().fill(Theme.accent.opacity(0.12)))
-                            .accessibilityHidden(true)
-
-                        Text(notes.title)
-                            .font(.themeSerif(size: 28, weight: .bold))
-                            .foregroundStyle(Theme.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    VStack(alignment: .leading, spacing: 16) {
-                        ForEach(notes.items) { item in
-                            HStack(alignment: .top, spacing: 14) {
-                                Image(systemName: item.symbol)
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(Theme.accent)
-                                    .frame(width: 36, height: 36)
-                                    .background(Circle().fill(Theme.petal.opacity(0.35)))
-                                    .accessibilityHidden(true)
-
-                                Text(item.text)
-                                    .font(.rafeBody)
+                VStack(spacing: 12) {
+                    ForEach(WhatsNewContent.highlights) { highlight in
+                        HStack(alignment: .top, spacing: 14) {
+                            Image(systemName: highlight.symbol)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 42, height: 42)
+                                .background(Theme.accent.opacity(0.12), in: Circle())
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(highlight.title)
+                                    .font(.system(size: 15, weight: .bold, design: .serif))
                                     .foregroundStyle(Theme.textPrimary)
+                                Text(highlight.detail)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(Theme.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .accessibilityElement(children: .combine)
+                            Spacer(minLength: 0)
                         }
+                        .padding(15)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(Theme.hairline, lineWidth: 1))
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 20)
                 .padding(.bottom, 12)
             }
 
-            Button {
-                onContinue()
-                dismiss()
-            } label: {
-                Text("Continue")
-                    .font(.rafeHeadline)
-                    .foregroundStyle(Theme.onPrimary)
+            Button(action: onContinue) {
+                Text("Lovely, let’s go")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Theme.onScrim)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(Capsule().fill(Theme.primaryFill))
+                    .padding(.vertical, 15)
+                    .background(Theme.accent, in: Capsule())
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 24)
-            .padding(.top, 8)
-            .padding(.bottom, 22)
-            .accessibilityHint("Closes this update note")
+            .padding(.top, 12)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.horizontal, 24)
+        .padding(.top, 24)
+        .padding(.bottom, 18)
         .background(Theme.background.ignoresSafeArea())
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.hidden)
-        .presentationCornerRadius(32)
+        .rafeCenteredContent()
+        .interactiveDismissDisabled()
     }
-}
-
-#Preview {
-    WhatsNewView(notes: WhatsNewCatalog.current)
 }

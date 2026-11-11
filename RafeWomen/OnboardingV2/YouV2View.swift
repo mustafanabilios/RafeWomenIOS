@@ -98,7 +98,7 @@ struct YouV2View: View {
             Text("Used only to calculate your energy target.")
                 .font(.system(size: 14.5, weight: .medium))
                 .foregroundStyle(Color.rafeSub).padding(.top, 8)
-            Text("It stays on this device — always.")
+            Text("Used only for your target. It stays on this device, or in your private iCloud if you turn on sync.")
                 .font(.themeSerif(size: 13, weight: .medium).italic())
                 .foregroundStyle(Color.rafeAccent).padding(.top, 8)
 
@@ -116,7 +116,7 @@ struct YouV2View: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.rafeBrand)
                     .onAppear { withAnimation(.rafeSpring.delay(0.3)) { locked = true } }
-                Text("Rafe never sends your body data anywhere.")
+                Text("Your body data is used only to calculate your energy target.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
             }

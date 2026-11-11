@@ -60,6 +60,44 @@ final class RafeCloudSyncEngine {
         status = "Paused — your iCloud copy is kept."
     }
 
+    func deleteAllCloudData() async throws {
+        guard !isSyncing else {
+            throw NSError(domain: "RafeCloudSyncEngine", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "iCloud sync is already running. Try again shortly."])
+        }
+
+        let syncWasEnabled = SyncPref.enabled
+        SyncPref.enabled = false
+        isSyncing = true
+        status = "Removing your private iCloud data…"
+        defer { isSyncing = false }
+
+        do {
+            let database = cloudContainer.privateCloudDatabase
+            let recordIDs = try await fetchAllRecords(from: database).map(\.recordID)
+            for start in stride(from: 0, to: recordIDs.count, by: 200) {
+                let end = min(start + 200, recordIDs.count)
+                let batch = Array(recordIDs[start..<end])
+                let result = try await database.modifyRecords(saving: [], deleting: batch)
+                guard result.deleteResults.count == batch.count else {
+                    throw NSError(domain: "RafeCloudSyncEngine", code: 2,
+                                  userInfo: [NSLocalizedDescriptionKey: "CloudKit did not confirm every deletion."])
+                }
+                for deletion in result.deleteResults.values {
+                    try deletion.get()
+                }
+            }
+            localDigests.removeAll()
+            localDates.removeAll()
+            saveSyncMetadata()
+            status = "Your private iCloud data was deleted."
+        } catch {
+            if syncWasEnabled { SyncPref.enabled = true }
+            status = "Could not delete your iCloud data."
+            throw error
+        }
+    }
+
     func syncNow() async {
         guard SyncPref.enabled, AuthService.shared.isSignedIn,
               let modelContainer, !isSyncing else {
@@ -238,7 +276,7 @@ final class RafeCloudSyncEngine {
         var records: [CKRecord] = []
         while true {
             for (_, result) in page.matchResults {
-                if case .success(let record) = result { records.append(record) }
+                records.append(try result.get())
             }
             guard let cursor = page.queryCursor else { break }
             page = try await database.records(continuingMatchFrom: cursor, desiredKeys: nil, resultsLimit: 100)
@@ -271,10 +309,14 @@ final class RafeCloudSyncEngine {
             try append("reminder", model.id.uuidString, ReminderSyncValue(model))
         }
         try append("weightHistory", "primary", WeightStore.shared.syncSnapshot)
-        for model in try context.fetch(FetchDescriptor<PeriodLog>()) {
-            try append("period", model.id.uuidString, PeriodSyncValue(model))
+        let cycleSettings = try context.fetch(FetchDescriptor<CycleSettings>())
+        let healthSyncOn = cycleSettings.contains(where: \.healthSyncOn)
+        if !healthSyncOn {
+            for model in try context.fetch(FetchDescriptor<PeriodLog>()) where model.source != "health" {
+                try append("period", model.id.uuidString, PeriodSyncValue(model))
+            }
         }
-        for model in try context.fetch(FetchDescriptor<CycleSettings>()) {
+        for model in cycleSettings {
             try append("cycleSettings", model.id.uuidString, CycleSettingsSyncValue(model))
         }
         for model in try context.fetch(FetchDescriptor<PregnancySettings>()) {

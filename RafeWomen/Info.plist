@@ -8,12 +8,16 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Rafe</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -25,30 +29,6 @@
 			</array>
 		</dict>
 	</array>
-	<key>NSCameraUsageDescription</key>
-	<string>Rafe uses the camera only when you choose to snap your plate. The photo is sent securely to our AI estimate service (Google Gemini) just to estimate the meal for your review, and is not used for anything else.</string>
-	<key>NSHealthShareUsageDescription</key>
-	<string>Rafe reads your period dates from Apple Health so you do not have to enter them twice. Nothing is read except your cycle records, and they are only used in your own cards in the app.</string>
-	<key>NSHealthUpdateUsageDescription</key>
-	<string>Rafe writes the period starts you log in the app to Apple Health so your records agree in both places. Nothing is written except the dates you logged yourself.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Rafe uses your photo library only when you choose a photo from your library. The photo is sent securely to our AI estimate service (Google Gemini) just to estimate the meal for your review, and is not used for anything else.</string>
-	<key>UIDeviceFamily</key>
-	<array>
-		<integer>1</integer>
-		<integer>2</integer>
-	</array>
-	<key>UILaunchScreen</key>
-	<dict/>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-	</array>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>CormorantGaramond.ttf</string>
@@ -60,6 +40,23 @@
 		<string>BodoniModa-Italic.ttf</string>
 		<string>HankenGrotesk.ttf</string>
 		<string>DMSans.ttf</string>
+		<string>Fraunces[SOFT,WONK,opsz,wght].ttf</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Rafe uses the camera when you choose to photograph a meal or scan a barcode. Meal photos you choose are sent to Google's Gemini AI service to estimate nutrition. Barcodes are looked up in food databases.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Rafe reads your period dates from Apple Health so you don't have to enter them twice. They are used only in your cycle card on this device and are never uploaded to iCloud or any server.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Rafe saves the period start dates you log in Rafe to Apple Health so both stay in step.</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UIDeviceFamily</key>
+	<array>
+		<integer>1</integer>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict/>
 </dict>
 </plist>

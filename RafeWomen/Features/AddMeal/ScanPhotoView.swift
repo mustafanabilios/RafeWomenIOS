@@ -2,9 +2,9 @@
 //  ScanPhotoView.swift
 //  RafeWomen
 //
-//  Photo Library entry for the Add Meal flow. The user picks a photo
-//  (a plate or a label), it is analyzed locally into an editable draft
-//  and handed to the single review screen. Nothing is uploaded.
+//  Photo Library entry for the Add Meal flow. With consent, the selected
+//  photo is sent to Google's Gemini AI service for an estimate, then
+//  handed to the single review screen as an editable draft.
 //
 
 import SwiftUI
@@ -20,6 +20,7 @@ struct ScanPhotoView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var isAnalyzing = false
     @State private var errorText: String?
+    @State private var showAIConsent = false
     /// Light poll so the busy-hour notice tracks real conditions
     /// during a long analysis.
     @State private var busyPoll = 0
@@ -70,7 +71,7 @@ struct ScanPhotoView: View {
 
             RafeInfoNote(
                 iconName: "lock.shield",
-                text: "The photo is sent securely to our AI estimate service (Google Gemini) only to estimate this meal, and is not used for anything else."
+                text: "The photo you choose is sent to Google's Gemini AI service only to estimate this meal."
             )
 
             Spacer(minLength: 0)
@@ -87,6 +88,13 @@ struct ScanPhotoView: View {
         .onReceive(busyPollTimer) { _ in
             if isAnalyzing { busyPoll += 1 }
         }
+        .sheet(isPresented: $showAIConsent, onDismiss: {
+            if !AIConsent.granted { pickerItem = nil }
+        }) {
+            AIConsentSheet(onAllow: {
+                if let pickerItem { analyze(item: pickerItem) }
+            })
+        }
         .navigationTitle("Scan")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden()
@@ -99,6 +107,10 @@ struct ScanPhotoView: View {
     }
 
     private func analyze(item: PhotosPickerItem) {
+        guard AIConsent.granted else {
+            showAIConsent = true
+            return
+        }
         isAnalyzing = true
         errorText = nil
         Task {

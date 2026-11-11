@@ -95,7 +95,7 @@ struct WelcomeV2View: View {
                         .transition(.opacity)
                 }
 
-                Text("Everything stays on your device unless you choose to sync.")
+                Text("Your garden stays on this device unless you turn on iCloud sync. Meal estimates use an AI service; see the Privacy Policy.")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Color.rafeSub.opacity(0.7))
                     .frame(maxWidth: .infinity)

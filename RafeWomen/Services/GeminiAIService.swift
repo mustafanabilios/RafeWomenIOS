@@ -179,11 +179,6 @@ struct GeminiAIService: AIService {
     ) async throws -> MealAnalysisResult {
         Self.beginAttemptLog()
         guard let apiKey = ApiKeyManager.shared.get(key: Self.keyName), !apiKey.isEmpty else {
-            if Self.claimDiagnostic(trace) {
-                #if DEBUG
-                print("[Gemini diagnostic][\(trace.rawValue)] HTTP_STATUS=<none> ERROR_BODY=AI service key unavailable")
-                #endif
-            }
             throw AnalysisError.missingKey
         }
 
@@ -893,10 +888,12 @@ struct GeminiAIService: AIService {
 
 enum AIServiceFactory {
     static func makeDefault() -> AIService {
-        if ApiKeyManager.shared.has(key: GeminiAIService.keyName) {
-            return AnalysisPipeline(modelService: GeminiAIService())
+        #if DEBUG
+        guard ApiKeyManager.shared.has(key: GeminiAIService.keyName) else {
+            return AnalysisPipeline(modelService: MockAIService())
         }
-        return AnalysisPipeline(modelService: MockAIService())
+        #endif
+        return AnalysisPipeline(modelService: GeminiAIService())
     }
 }
 

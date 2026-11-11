@@ -48,6 +48,7 @@ struct OnboardingV2Container: View {
                 }
             )
             .environmentObject(data)
+            .rafeCenteredContent()
             .presentationDetents([.large])
             .presentationBackground(Color.rafeSurf)
         }

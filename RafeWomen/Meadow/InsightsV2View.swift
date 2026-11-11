@@ -265,6 +265,7 @@ struct InsightsV2View: View {
         .accessibilityHidden(summaryDay != nil)
         .sheet(isPresented: $showDrawer) {
             MeadowDrawerView(days: days, target: targetCalories)
+                .rafeCenteredContent()
                 .presentationDetents([.large])
                 .presentationBackground(Theme.surface)
         }
@@ -341,6 +342,13 @@ struct InsightsV2View: View {
                !allMeals.contains(where: { $0.id == candidate.mealID }) {
                 DonationService.discard(candidate)
                 donationCandidate = nil
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeDonationPreferenceChanged)) { _ in
+            if DonationService.isOptedOut {
+                withAnimation(MeadowMotion.spring) { donationCandidate = nil }
+            } else {
+                refreshDonationWhisper()
             }
         }
         .onAppear {
@@ -598,15 +606,15 @@ struct InsightsV2View: View {
                 .frame(width: 30, height: 30)
                 .background(Theme.petal.opacity(0.35), in: Circle())
             VStack(alignment: .leading, spacing: 7) {
-                Text("A little meadow whisper")
+                Text("Help Rafe’s pantry grow")
                     .font(.themeSerif(size: 13, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
-                Text("share this plate anonymously with the meadow?")
+                Text("Share anonymous nutrition numbers (no photos or text) from your meals about once a week to improve Rafe’s food list? You can stop anytime in You.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {
-                    Button("share") {
+                    Button("Share estimate") {
                         guard allMeals.contains(where: { $0.id == candidate.mealID && !$0.isPantryTemplate }) else {
                             DonationService.discard(candidate)
                             donationCandidate = nil
@@ -619,7 +627,7 @@ struct InsightsV2View: View {
                     .foregroundStyle(Theme.accent)
                     .buttonStyle(.plain)
 
-                    Button("not now") {
+                    Button("Not now") {
                         DonationService.decline(candidate)
                         withAnimation(MeadowMotion.spring) { donationCandidate = nil }
                     }

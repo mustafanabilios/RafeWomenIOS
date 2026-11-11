@@ -15,6 +15,7 @@ struct MealDonationCandidate: Codable, Equatable, Sendable {
 
 enum DonationService {
     private static let consentKey = "rafe.donate.consent"
+    private static let optOutKey = "rafe.donate.optOut"
     private static let pendingKey = "rafe.donate.pending"
     private static let sessionKey = "rafe.donate.session"
     private static let lastPromptKey = "rafe.donate.lastPrompt"
@@ -26,7 +27,8 @@ enum DonationService {
     }
 
     static func recordModelMeal(meal: Meal, draft: MealDraft) {
-        guard draft.analysisIsModelGenerated else { return }
+        guard draft.analysisIsModelGenerated,
+              !UserDefaults.standard.bool(forKey: optOutKey) else { return }
         let gramsFromItems = draft.items.compactMap { item in
             item.portionDescription.flatMap { RootNorm.grams(in: $0) }
         }.reduce(0, +)
@@ -55,7 +57,8 @@ enum DonationService {
     }
 
     static func candidateForNextSession(survivingMealIDs: Set<UUID>, now: Date = .now) -> MealDonationCandidate? {
-        guard let candidate = pendingCandidate() else { return nil }
+        guard !UserDefaults.standard.bool(forKey: optOutKey),
+              let candidate = pendingCandidate() else { return nil }
         guard candidate.sessionID != UserDefaults.standard.string(forKey: sessionKey) else { return nil }
         guard survivingMealIDs.contains(candidate.mealID) else {
             discard(candidate)
@@ -76,8 +79,23 @@ enum DonationService {
     }
 
     static func consent(to candidate: MealDonationCandidate) async {
+        guard !UserDefaults.standard.bool(forKey: optOutKey) else { return }
         UserDefaults.standard.set(true, forKey: consentKey)
         await upload(candidate, now: .now)
+    }
+
+    static var isOptedOut: Bool {
+        UserDefaults.standard.bool(forKey: optOutKey)
+    }
+
+    static func setOptOut(_ enabled: Bool) {
+        let defaults = UserDefaults.standard
+        defaults.set(enabled, forKey: optOutKey)
+        if enabled {
+            defaults.set(false, forKey: consentKey)
+            clearPendingCandidate()
+        }
+        NotificationCenter.default.post(name: .rafeDonationPreferenceChanged, object: nil)
     }
 
     static func decline(_ candidate: MealDonationCandidate) {
@@ -106,7 +124,9 @@ enum DonationService {
 
     private static func upload(_ candidate: MealDonationCandidate, now: Date) async {
         let defaults = UserDefaults.standard
-        guard intervalElapsed(since: defaults.object(forKey: lastUploadKey) as? Date, now: now) else { return }
+        guard defaults.bool(forKey: consentKey),
+              !defaults.bool(forKey: optOutKey),
+              intervalElapsed(since: defaults.object(forKey: lastUploadKey) as? Date, now: now) else { return }
 
         // Saving a new record creates the Donations record type in CloudKit Development;
         // the schema must be deployed from CloudKit Console before production use.
@@ -127,4 +147,9 @@ enum DonationService {
             // Anonymous contributions are optional; CloudKit failures stay silent.
         }
     }
+}
+
+
+extension Notification.Name {
+    static let rafeDonationPreferenceChanged = Notification.Name("rafeDonationPreferenceChanged")
 }

@@ -46,7 +46,7 @@ protocol LifeStageRepository: AnyObject {
     func periodLogs() -> [PeriodLogRecord]
     /// Logs a period start on the given day; logging the same day twice
     /// is a no-op. Days are normalized to the start of day.
-    func logPeriodStart(on day: Date)
+    func logPeriodStart(on day: Date, source: String)
     /// Sets or clears the end date of the period with the given start.
     func setPeriodEndDate(for startDate: Date, endDate: Date?)
     func deletePeriodLog(id: UUID)
@@ -67,6 +67,12 @@ protocol LifeStageRepository: AnyObject {
     func glasses(on day: Date) -> Int
     func addGlass(on day: Date)
     func removeGlass(on day: Date)
+}
+
+extension LifeStageRepository {
+    func logPeriodStart(on day: Date) {
+        logPeriodStart(on: day, source: "user")
+    }
 }
 
 // MARK: - In-memory implementation (tests and previews)
@@ -93,7 +99,7 @@ final class InMemoryLifeStageRepository: LifeStageRepository {
         logs.sorted { $0.startDate < $1.startDate }
     }
 
-    func logPeriodStart(on day: Date) {
+    func logPeriodStart(on day: Date, source: String) {
         let start = startOfDay(day)
         guard !logs.contains(where: { startOfDay($0.startDate) == start }) else { return }
         logs.append(PeriodLogRecord(id: UUID(), startDate: start, endDate: nil))
@@ -189,14 +195,14 @@ final class PersistentLifeStageRepository: LifeStageRepository {
             .sorted { $0.startDate < $1.startDate }
     }
 
-    func logPeriodStart(on day: Date) {
+    func logPeriodStart(on day: Date, source: String) {
         let start = startOfDay(day)
         let dayEnd = calendar.date(byAdding: .day, value: 1, to: start) ?? start
         let alreadyLogged = fetchAll(PeriodLog.self).contains {
             $0.startDate >= start && $0.startDate < dayEnd
         }
         guard !alreadyLogged else { return }
-        modelContext.insert(PeriodLog(startDate: start))
+        modelContext.insert(PeriodLog(startDate: start, source: source))
         try? modelContext.save()
     }
 

@@ -44,13 +44,16 @@ struct LaunchCurtain: View {
         }
     }
 }
+
 enum LaunchCurtainState {
     /// True once the launch splash has finished fading out this session.
     static var hasLifted = false
 }
+
 extension Notification.Name {
     static let rafeLaunchCurtainLifted = Notification.Name("rafe.launchCurtainLifted")
 }
+
 extension View {
     /// Place ONCE on the outermost root container (covers onboarding + root tabs).
     func launchCurtain() -> some View { overlay { LaunchCurtain() } }

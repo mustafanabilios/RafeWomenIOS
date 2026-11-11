@@ -6,18 +6,12 @@ import Combine
 final class RafeStore: ObservableObject {
     @Published private(set) var products: [String: Product] = [:]
     @Published private(set) var isSubscribed = false
+    @Published private(set) var isLoading = true
     @Published private(set) var lastError: String?
 
-    private var updates: Task<Void, Never>?
-    private let productIDs: Set<String> = ["rafe.weekly", "rafe.monthly", "rafe.yearly"]
+    private let productIDs = SubscriptionCenter.storeKitProductIDs
 
     init() {
-        updates = Task { [weak self] in
-            for await _ in Transaction.updates {
-                await self?.refreshStatus()
-                await Gatekeeper.shared.refresh()
-            }
-        }
         Task {
             await load()
             await refreshStatus()
@@ -25,11 +19,9 @@ final class RafeStore: ObservableObject {
         }
     }
 
-    deinit {
-        updates?.cancel()
-    }
-
     func load() async {
+        isLoading = true
+        defer { isLoading = false }
         do {
             let loadedProducts = try await Product.products(for: Array(productIDs))
             products = Dictionary(uniqueKeysWithValues: loadedProducts.map { ($0.id, $0) })
@@ -72,6 +64,7 @@ final class RafeStore: ObservableObject {
     func restore() async {
         do {
             try await AppStore.sync()
+            await ThemePurchaseStore.shared.refreshEntitlements()
             lastError = nil
             await refreshStatus()
             await Gatekeeper.shared.refresh()

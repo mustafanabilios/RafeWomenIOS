@@ -68,6 +68,7 @@ struct MealRepository {
     }
 
     /// Store a reusable template without adding it to a logged day.
+    @MainActor
     @discardableResult
     func saveToPantry(_ draft: MealDraft, countSlot: Bool = true) throws -> Meal {
         if let existing = savedMeal(matching: draft) { return existing }
@@ -114,10 +115,17 @@ struct MealRepository {
 
     // MARK: - Save / edit
 
+    @MainActor
     @discardableResult
     func add(_ meal: Meal) throws -> Meal {
+        if !meal.isPantryTemplate, let existingMeals = try? allMeals() {
+            LevelStore.shared.backfillIfNeeded(meals: existingMeals)
+        }
         modelContext.insert(meal)
         try modelContext.save()
+        if !meal.isPantryTemplate {
+            LevelStore.shared.recordMeal(id: meal.id.uuidString, day: meal.createdAt)
+        }
         NotificationCenter.default.post(name: .rafeMealsChanged, object: nil)
         return meal
     }

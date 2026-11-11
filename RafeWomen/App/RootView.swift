@@ -17,7 +17,10 @@ struct RootView: View {
     @StateObject private var paywall = PaywallCoordinator()
     @State private var themeStore = ThemeStore.shared
     @State private var deletionToast: String?
-    @State private var whatsNew: WhatsNewNotes?
+    @State private var launchCurtainHasLifted = LaunchCurtainState.hasLifted
+    @State private var showWhatsNew = false
+    @State private var recordWhatsNewOnDismiss = false
+    @AppStorage("rafe.whatsNew.lastSeenCatalogID") private var lastSeenWhatsNewID = ""
     @Environment(\.modelContext) private var modelContext
 
     /// The latest profile is the source of the "hasOnboarded" check.
@@ -36,6 +39,20 @@ struct RootView: View {
     /// completed profile exists.
     private var hasOnboarded: Bool {
         profiles.first?.isOnboardingComplete ?? false
+    }
+
+    private func presentWhatsNewIfReady() {
+        guard launchCurtainHasLifted,
+              hasOnboarded,
+              paywall.activeTrigger == nil,
+              lastSeenWhatsNewID != WhatsNewContent.presentationID else { return }
+        DispatchQueue.main.async {
+            guard launchCurtainHasLifted,
+                  hasOnboarded,
+                  paywall.activeTrigger == nil,
+                  lastSeenWhatsNewID != WhatsNewContent.presentationID else { return }
+            showWhatsNew = true
+        }
     }
 
     private func widgetMealType(_ value: String?) -> MealType {
@@ -67,21 +84,16 @@ struct RootView: View {
         }
     }
 
-    private func considerWhatsNew() {
-        // Never present over the launch splash; wait until it has lifted.
-        guard LaunchCurtainState.hasLifted else { return }
-        guard whatsNew == nil else { return }
-        whatsNew = WhatsNewStore.notesIfNeeded(hasCompletedOnboarding: hasOnboarded)
-    }
-
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
             if hasOnboarded {
                 MainShellView()
+                    .rafeCenteredContent()
                     .transition(.opacity)
             } else {
                 OnboardingV2Container()
+                    .rafeCenteredContent()
                     .transition(.opacity)
             }
         }
@@ -101,8 +113,52 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
             paywall.evaluate(.weeklyLimit, isPro: PatronStore.shared.isPro)
         }
-        .fullScreenCover(item: $paywall.activeTrigger) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .rafeLaunchCurtainLifted)) { _ in
+            launchCurtainHasLifted = true
+            presentWhatsNewIfReady()
+        }
+        .fullScreenCover(item: Binding(
+            get: { launchCurtainHasLifted ? paywall.activeTrigger : nil },
+            set: { if $0 == nil { paywall.activeTrigger = nil } }
+        )) { _ in
             PatronPaywallView(coordinator: paywall)
+                .rafeCenteredContent()
+        }
+        .sheet(isPresented: $showWhatsNew, onDismiss: {
+            if recordWhatsNewOnDismiss {
+                lastSeenWhatsNewID = WhatsNewContent.presentationID
+            }
+            recordWhatsNewOnDismiss = false
+            if paywall.activeTrigger == nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    presentWhatsNewIfReady()
+                }
+            }
+        }) {
+            WhatsNewView {
+                recordWhatsNewOnDismiss = true
+                showWhatsNew = false
+            }
+            .presentationDetents([.large])
+            .presentationBackground(Theme.background)
+        }
+        .onChange(of: hasOnboarded) { _, isOnboarded in
+            if isOnboarded { presentWhatsNewIfReady() }
+        }
+        .onChange(of: launchCurtainHasLifted) { _, hasLifted in
+            if hasLifted { presentWhatsNewIfReady() }
+        }
+        .onChange(of: paywall.activeTrigger) { _, trigger in
+            if trigger != nil {
+                if showWhatsNew {
+                    recordWhatsNewOnDismiss = false
+                    showWhatsNew = false
+                }
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    presentWhatsNewIfReady()
+                }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeDataDeletionComplete)) { notification in
             guard let message = notification.object as? String else { return }
@@ -124,23 +180,11 @@ struct RootView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .sheet(item: $whatsNew) { notes in
-            WhatsNewView(notes: notes)
-                .onDisappear {
-                    WhatsNewStore.markCurrentBuildSeen()
-                }
-        }
         .onAppear {
             _ = KeyboardMetrics.shared
             onboardingData.restore()
             migrateWeightHistory()
-            considerWhatsNew()
-        }
-        .onChange(of: hasOnboarded) { _, _ in
-            considerWhatsNew()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .rafeLaunchCurtainLifted)) { _ in
-            considerWhatsNew()
+            presentWhatsNewIfReady()
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeReset)) { _ in
             profiles.first?.isOnboardingComplete = false

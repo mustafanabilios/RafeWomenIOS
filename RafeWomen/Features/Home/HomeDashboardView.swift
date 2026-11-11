@@ -427,6 +427,7 @@ struct HomeDashboardView: View {
                     showHarvest = false
                 }
             )
+            .rafeCenteredContent()
         }
         .sheet(isPresented: $showPlans) {
             PaywallV2View(
@@ -441,16 +442,19 @@ struct HomeDashboardView: View {
                 }
             )
             .environmentObject(data)
+            .rafeCenteredContent()
             .presentationDetents([.large])
             .presentationBackground(Color.rafeSurf)
         }
         .sheet(isPresented: $isExplanationPresented) {
             TargetExplanationSheet(explanation: displayTarget?.explanation ?? "")
+                .rafeCenteredContent()
         }
         .sheet(item: $editingMeal) { meal in
             MealQuickEditSheet(meal: meal) {
                 try? MealRepository(modelContext: modelContext).update(meal)
             }
+            .rafeCenteredContent()
         }
         .task(id: profile?.updatedAt) {
             refreshTarget(for: profile)
@@ -517,6 +521,7 @@ struct HomeDashboardView: View {
                 footerLine: "your edit wins over any analysis",
                 onDismiss: { breakdown = nil }
             )
+            .rafeCenteredContent()
             .presentationDetents([.medium])
             .presentationBackground(Color.rafeSurf)
         }

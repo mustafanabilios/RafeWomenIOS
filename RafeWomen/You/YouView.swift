@@ -35,7 +35,11 @@ struct YouView: View {
     @Query private var periodLogModels: [PeriodLog]
     @State private var route: YouRoute? = nil
     @State private var showAppearancePicker = false
+    @State private var showLevels = false
+    @State private var celebrationLevel: Int?
     @State private var themeStore = ThemeStore.shared
+    @ObservedObject private var levelStore = LevelStore.shared
+    @ObservedObject private var proGift = ProGiftStore.shared
     @State private var calcOpen = false
     @State private var deletionConfirmation: YouDataDeletion? = nil
     @State private var shareURL: ExportShareItem? = nil
@@ -43,10 +47,16 @@ struct YouView: View {
     @State private var showKind = false
     @State private var widgetUsed = false
     @AppStorage("rafe.you.appleIDMigration.v1") private var appleIDMigrationDone = false
+    @AppStorage("rafe.ai.consent.v1") private var aiConsentGranted = false
+    @AppStorage("rafe.donate.consent") private var donationConsent = false
+    @AppStorage("rafe.donate.optOut") private var donationOptOut = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             mirror
+            if proGift.announcementPending && !SubscriptionCenter.shared.paidSubscriptionActive {
+                proGiftAnnouncement
+            }
             SectionDivider(variant: .you)
                 .padding(.horizontal, 36)
                 .padding(.vertical, 14)
@@ -63,7 +73,7 @@ struct YouView: View {
                 .padding(.horizontal, 36)
                 .padding(.vertical, 14)
             dataCard
-            Text("Everything lives on this device. Nothing leaves Rafe.")
+            Text("iCloud sync is optional. Meal descriptions and photos are sent to Google Gemini only with your consent.")
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(Color.rafeSub.opacity(0.7))
                 .frame(maxWidth: .infinity)
@@ -92,6 +102,8 @@ struct YouView: View {
             }
         }
         .onAppear {
+            levelStore.backfillIfNeeded(meals: mealStore)
+            DispatchQueue.main.async { presentPendingLevelCelebration() }
             refreshWidgetUsed()
             if data.showWindowRequested {
                 data.showWindowRequested = false
@@ -110,8 +122,13 @@ struct YouView: View {
             openWidgetCard()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refreshWidgetUsed() }
+            if phase == .active {
+                refreshWidgetUsed()
+                proGift.refreshExpiry()
+                Task { await SubscriptionCenter.shared.refresh() }
+            }
         }
+        .task { await SubscriptionCenter.shared.configure() }
         .sheet(item: $route) { selectedRoute in
             Group {
                 switch selectedRoute {
@@ -128,24 +145,90 @@ struct YouView: View {
                 case .window: WidgetCard(onGate: { route = .premium }, onDismiss: { route = nil })
                 }
             }
+            .rafeCenteredContent()
             .environmentObject(data)
             .presentationDetents(selectedRoute == .premium ? [.large] : [.medium, .large])
             .presentationBackground(Color.rafeSurf)
         }
         .sheet(item: $shareURL) { item in
             ActivityView(url: item.url)
+                .rafeCenteredContent()
                 .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showAppearancePicker) {
             AppearancePickerView()
+                .rafeCenteredContent()
         }
         .kindWordHost(show: $showKind, register: false)
+        .fullScreenCover(isPresented: $showLevels) {
+            LevelsView(
+                onLogMeal: {
+                    showLevels = false
+                    data.showAddRequested = true
+                },
+                onPro: {
+                    showLevels = false
+                    DispatchQueue.main.async { route = .premium }
+                }
+            )
+            .rafeCenteredContent()
+        }
+        .overlay {
+            if let celebrationLevel {
+                CelebrationView(level: celebrationLevel) {
+                    levelStore.markCelebrated(celebrationLevel)
+                    self.celebrationLevel = nil
+                }
+                .zIndex(5)
+            }
+        }
+    }
+
+    private var proGiftAnnouncement: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "gift.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(Theme.accent.opacity(0.12)))
+            VStack(alignment: .leading, spacing: 5) {
+                Text("500 meals, a month on us")
+                    .font(.themeSerif(size: 16, weight: .bold))
+                    .foregroundStyle(Color.rafeStroke)
+                Text(proGift.expirationDate.map { expirationDate in
+                    "\(proGift.isActive ? "Your 30-day Rafe Pro gift is active through " : "Your Rafe Pro gift ended on ")\(expirationDate.formatted(date: .abbreviated, time: .omitted))"
+                } ?? "Your 30-day Rafe Pro gift is ready.")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Color.rafeSub)
+                .fixedSize(horizontal: false, vertical: true)
+                Button("Got it") { proGift.acknowledgeAnnouncement() }
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(Color.rafeBrand)
+                    .padding(.top, 2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .strokeBorder(Theme.hairline.opacity(0.75), lineWidth: 1))
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
     }
 
     private var mirror: some View {
         VStack(spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
-                avatar.frame(width: 104, height: 104)
+                ZStack {
+                    Circle().stroke(Theme.track.opacity(0.75), lineWidth: 2)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(LevelEngine.litTicks(levelStore.count)) / 50)
+                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    avatar.frame(width: 104, height: 104)
+                }
+                .frame(width: 112, height: 112)
                 Button { route = .card } label: {
                     Image(systemName: "camera.fill")
                         .font(.system(size: 12, weight: .semibold))
@@ -160,6 +243,20 @@ struct YouView: View {
                 Text(YouLogic.displayName(data))
                     .font(.system(size: 31, weight: .bold, design: .serif))
                     .foregroundStyle(Color.rafeStroke)
+                Button { showLevels = true } label: {
+                    HStack(spacing: 5) {
+                        LevelGlyphView(glyph: .bloom, color: Theme.accent).frame(width: 14, height: 14)
+                        Text("L\(LevelEngine.level(for: levelStore.count)) · \(currentLevelName)")
+                            .font(.themeSans(size: 9.5, weight: .bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Theme.brandTint))
+                }
+                .buttonStyle(.plain)
                 Button { route = .card } label: {
                     Image(systemName: "pencil")
                         .font(.system(size: 13, weight: .semibold))
@@ -200,8 +297,12 @@ struct YouView: View {
             Text(voiceLine)
                 .font(.themeSerif(size: 14, weight: .medium).italic())
                 .foregroundStyle(Color.rafeSub)
-            IdentityStatsView(stats: identityStats)
-                .padding(.top, 6)
+            Button { showLevels = true } label: {
+                IdentityStatsView(stats: identityStats)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open Levels and meal rewards")
+            .padding(.top, 6)
         }
         .padding(.top, 12)
     }
@@ -261,6 +362,15 @@ struct YouView: View {
     }
 
     private var totalMealsCount: Int { mealStore.count }
+
+    private var currentLevelName: String {
+        LevelConfig.stages[LevelEngine.level(for: levelStore.count) - 1].name
+    }
+
+    private func presentPendingLevelCelebration() {
+        guard celebrationLevel == nil, let pending = levelStore.pendingCelebrationLevel else { return }
+        celebrationLevel = pending
+    }
 
     private var loggedDayDates: [Date] { mealStore.map(\.createdAt) }
 
@@ -425,8 +535,59 @@ struct YouView: View {
             prow(.activity, "Activity", value: actName) { route = .activity }
             prow(.goal, "Goal", value: goalName) { route = .goal }
             prow(.reminders, "Meal reminders", value: data.remindersEnabled ? "On" : nil) { route = .reminders }
+            Toggle(isOn: $aiConsentGranted) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AI meal estimates (Google Gemini)")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Color.rafeStroke)
+                    Text(aiConsentGranted
+                         ? "Meal details may be sent to Google to estimate nutrition."
+                         : "Gemini estimates are off until you allow them.")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                }
+            }
+            .tint(Color.rafeBrand)
+            .padding(.vertical, 8)
+            Toggle(isOn: $donationOptOut) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Stop anonymous estimate sharing")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Color.rafeStroke)
+                    Text(donationOptOut
+                         ? "Future sharing and prompts are turned off."
+                         : (donationConsent
+                            ? "Estimates are shared after you say yes. Turn this on to stop."
+                            : "Rafe asks before sharing. Turn this on to stop future prompts."))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                }
+            }
+            .tint(Color.rafeBrand)
+            .padding(.vertical, 8)
+            .onChange(of: donationOptOut) { _, optedOut in
+                DonationService.setOptOut(optedOut)
+                if optedOut { donationConsent = false }
+            }
+            if proGift.isPending {
+                Text("Your 30-day Pro gift will begin when your paid subscription ends.")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .padding(.leading, 48)
+                    .padding(.vertical, 3)
+            } else if !SubscriptionCenter.shared.paidSubscriptionActive,
+                      proGift.isActive,
+                      let expiry = proGift.expirationDate {
+                Text("Pro gift active · through \(expiry.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .padding(.leading, 48)
+                    .padding(.vertical, 3)
+            }
             prow(.premium, "Rafe Premium", value: nil) { route = .premium }
             prow(.account, "Account", value: data.appleID == nil ? nil : "Synced") { route = .account }
+            legalLinkRow("Privacy Policy", symbol: "hand.raised", url: RafeLegal.privacyURL)
+            legalLinkRow("Terms of Use", symbol: "doc.text", url: RafeLegal.termsURL)
             prow(.widget, "Rafe on your Home Screen",
                  value: gk.premium ? (widgetUsed ? "On" : "3 taps") : "Premium") {
                 openWidgetCard()
@@ -478,8 +639,12 @@ struct YouView: View {
                 deletionConfirmation = .lifeStage
             }
             Rectangle().fill(Theme.berryAlert.opacity(0.18)).frame(height: 1)
-            destructiveRow("Delete all local data", detail: "Start again on this device") {
+            destructiveRow("Delete all local data", detail: "iCloud copy is kept") {
                 deletionConfirmation = .everything
+            }
+            Rectangle().fill(Theme.berryAlert.opacity(0.18)).frame(height: 1)
+            destructiveRow("Delete account & iCloud data", detail: "Remove cloud data and sign out") {
+                deletionConfirmation = .accountAndCloud
             }
         }
         .padding(17)
@@ -494,6 +659,7 @@ struct YouView: View {
             DeleteConfirmationSheet(request: request) {
                 completeDeletion(request)
             }
+            .rafeCenteredContent()
         }
     }
 
@@ -587,8 +753,9 @@ struct YouView: View {
         return true
     }
 
+    @discardableResult
     @MainActor
-    private func completeDeletion(_ request: YouDataDeletion) {
+    private func completeDeletion(_ request: YouDataDeletion) -> Bool {
         do {
             switch request {
             case .lifeStage:
@@ -638,14 +805,32 @@ struct YouView: View {
                 clearWidgetData()
                 NotificationCenter.default.post(name: .rafeMealsChanged, object: nil)
                 NotificationCenter.default.post(name: .lifeStageDataDidChange, object: nil)
+
+            case .accountAndCloud:
+                Task { @MainActor in
+                    do {
+                        try await RafeCloudSyncEngine.shared.deleteAllCloudData()
+                        guard completeDeletion(.everything) else { return }
+                        data.appleID = nil
+                        data.persist()
+                    } catch {
+                        NotificationCenter.default.post(
+                            name: .rafeDataDeletionComplete,
+                            object: "Your iCloud data could not be deleted. You are still signed in; please try again."
+                        )
+                    }
+                }
+                return false
             }
 
             NotificationCenter.default.post(name: .rafeDataDeletionComplete,
                                             object: "done — the room is empty.")
+            return true
         } catch {
             modelContext.rollback()
             NotificationCenter.default.post(name: .rafeDataDeletionComplete,
                                             object: "The data could not be cleared. Please try again.")
+            return false
         }
     }
 
@@ -680,6 +865,28 @@ struct YouView: View {
         }
         .frame(width: 38, height: 38)
         .accessibilityHidden(true)
+    }
+
+    private func legalLinkRow(_ title: String, symbol: String, url: URL) -> some View {
+        Link(destination: url) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Color.rafeBrand)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(Color.rafeBrand.opacity(0.12)))
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Color.rafeStroke)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.rafeSub.opacity(0.6))
+            }
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func prow(_ icon: RafeIcon.Kind, _ name: String, value: String?, _ action: @escaping () -> Void) -> some View {

@@ -2,13 +2,11 @@
 //  PermissionService.swift
 //  RafeWomen
 //
-//  Point-of-use permission requests. Camera and photo-library access
-//  are requested only when the user starts Camera or Photo Library,
-//  never at launch.
+//  Point-of-use camera permission requests. Photo selection uses
+//  PhotosPicker, which does not require library authorization.
 //
 
 import AVFoundation
-import Photos
 
 enum PermissionService {
 
@@ -19,20 +17,6 @@ enum PermissionService {
             return true
         case .notDetermined:
             return await AVCaptureDevice.requestAccess(for: .video)
-        default:
-            return false
-        }
-    }
-
-    /// Requests photo-library access at the moment the user opens Scan.
-    /// Limited access still lets the user pick their own photos.
-    static func requestPhotoLibraryAccess() async -> Bool {
-        switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
-        case .authorized, .limited:
-            return true
-        case .notDetermined:
-            let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-            return status == .authorized || status == .limited
         default:
             return false
         }

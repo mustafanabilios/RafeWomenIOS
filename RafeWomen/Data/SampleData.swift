@@ -10,6 +10,7 @@
 import Foundation
 import SwiftData
 
+@MainActor
 enum SampleData {
 
     /// An in-memory container seeded with a completed profile, today's

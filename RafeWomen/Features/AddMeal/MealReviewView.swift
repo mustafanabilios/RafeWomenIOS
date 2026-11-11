@@ -16,8 +16,10 @@ import UIKit
 struct MealReviewView: View {
 
     @State private var draft: MealDraft
+    #if DEBUG
     @State private var showRoutingTrace = false
     @State private var routingTraceText = ""
+    #endif
     var onSave: () -> Void
 
     @Environment(\.modelContext) private var modelContext
@@ -123,6 +125,7 @@ struct MealReviewView: View {
                 applyRefinement(update)
             }
         .onAppear { consumePendingRefinement() }
+        #if DEBUG
         .alert("Routing trace", isPresented: $showRoutingTrace) {
             Button("Copy") { UIPasteboard.general.string = routingTraceText }
             Button("Done", role: .cancel) {}
@@ -130,6 +133,7 @@ struct MealReviewView: View {
             Text(routingTraceText)
                 .font(.system(.footnote, design: .monospaced))
         }
+        #endif
     }
 
     private func consumePendingRefinement() {
@@ -175,11 +179,13 @@ struct MealReviewView: View {
     private var statusRow: some View {
         HStack(spacing: RafeSpacing.m) {
             AnalysisStatusBadge(status: draft.analysisStatus)
+                #if DEBUG
                 .onLongPressGesture(minimumDuration: 0.55) {
                     guard draft.analysisStatus == .analyzed else { return }
                     routingTraceText = AnalysisPipeline.lastRoutingTraceJSON() ?? "No routing trace is stored yet."
                     showRoutingTrace = true
                 }
+                #endif
             Spacer(minLength: 0)
             if let identifier = draft.imageLocalIdentifier {
                 MealPhotoThumbnail(identifier: identifier)
@@ -222,10 +228,12 @@ struct MealReviewView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Color.rafeBrand.opacity(0.15), lineWidth: 1)
         )
+        #if DEBUG
         .onLongPressGesture(minimumDuration: 0.55) {
             routingTraceText = AnalysisPipeline.lastRoutingTraceJSON() ?? "No routing trace is stored yet."
             showRoutingTrace = true
         }
+        #endif
     }
 
     private var fields: some View {

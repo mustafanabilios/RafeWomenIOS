@@ -91,9 +91,11 @@ enum PremiumStatus {
         let center = SubscriptionCenter.shared
         do {
             let result = try await center.service.restorePurchases()
+            _ = try? await ThemePurchaseStore.shared.restorePurchases()
             await center.refresh()
             return result == .success && center.isPremium
         } catch {
+            _ = try? await ThemePurchaseStore.shared.restorePurchases()
             await center.refresh()
             return center.isPremium
         }
@@ -267,7 +269,7 @@ struct AccountSheet: View {
                         data.persist()
                         AuthService.shared.signOut()
                         RafeCloudSyncEngine.shared.setEnabled(false)
-                        confirm("Signed out — nothing leaves this device.")
+                        confirm("Signed out. Your local data remains here; your existing iCloud data is unchanged.")
                     } label: {
                         Text("Sign out")
                             .font(.system(size: 12.5, weight: .semibold))

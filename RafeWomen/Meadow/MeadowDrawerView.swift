@@ -76,7 +76,7 @@ struct MeadowDrawerView: View {
                 macroCard
                 bloomTimeCard
 
-                Text("Computed on your device. Nothing leaves Rafe.")
+                Text("Based on your meal log. With iCloud Sync on, your data is also saved to your private iCloud account.")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(Theme.textSecondary.opacity(0.75))
                     .frame(maxWidth: .infinity)

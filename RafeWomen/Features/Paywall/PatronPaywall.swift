@@ -88,6 +88,7 @@ final class PatronStore: ObservableObject {
 
     @discardableResult
     func restore() async -> Bool {
+        _ = try? await ThemePurchaseStore.shared.restorePurchases()
         do {
             let result = try await SubscriptionCenter.shared.service.restorePurchases()
             await refresh()
@@ -251,19 +252,18 @@ struct PatronPaywallView: View {
     }
 
     private let freeList: [(String, String)] = [
-        ("5 analyses a week", "text + photo, always gentle"),
+        ("5 meal estimates a week", "describe your plate in words"),
+        ("3 photo & barcode scans to try", "then they're part of Pro"),
         ("30-day meadow memory", "your recent blooms, safe"),
-        ("240 familiar foods", "instant answers, even offline"),
+        ("200+ familiar foods", "quick matches for everyday meals"),
         ("Meadow, bouquet & whispers", "the whole soul of Rafe"),
         ("Privacy, free forever", "no ads, no tracing, no selling")
     ]
     private let proList: [(String, String)] = [
         ("Unlimited analyses", "every plate, every craving, every time"),
         ("Forever memory", "every bloom since day one — yours"),
-        ("Deeper photo eyes", "richer breakdowns for complex plates"),
         ("Cycle-whisper insights", "how your seasons shape your appetite"),
-        ("PDF reports for your doctor", "your year, beautifully summarized"),
-        ("Rare blooms & themes", "patron flowers, extra palettes, first tastes")
+        ("PDF reports for your doctor", "your year, beautifully summarized")
     ]
 
     var body: some View {
@@ -278,6 +278,7 @@ struct PatronPaywallView: View {
                     listSection
                     plans
                     ctaButton
+                    renewalDisclosure
                     stayFree
                     footer
                 }
@@ -601,16 +602,40 @@ struct PatronPaywallView: View {
         .rise(2.4)
     }
 
+    private var renewalDisclosure: some View {
+        Group {
+            if let package = store.product(selectedID) {
+                switch package.period {
+                case .weekly:
+                    Text(RafeLegal.renewalDisclosure(price: package.displayPrice, period: "week"))
+                case .monthly:
+                    Text(RafeLegal.renewalDisclosure(price: package.displayPrice, period: "month"))
+                case .annual:
+                    Text(RafeLegal.renewalDisclosure(price: package.displayPrice, period: "year"))
+                }
+            }
+        }
+        .font(.system(size: 9.5, weight: .medium))
+        .foregroundStyle(Color.rafeStroke.opacity(0.55))
+        .multilineTextAlignment(.center)
+        .lineSpacing(2)
+        .padding(.top, 8)
+    }
+
     private var footer: some View {
-        HStack(spacing: 6) {
+        VStack(spacing: 8) {
             Button("Restore purchases") {
                 Task { await store.restore(); showToast(store.isPro ? "welcome back, patron 🌿" : "no previous purchases found") }
             }
             .font(.system(size: 9.5, weight: .semibold))
             .foregroundStyle(Color.rafeStroke.opacity(0.6))
-            Text("· Your meals stay on-device, free or Pro, always.")
-                .font(.system(size: 9.5))
-                .foregroundStyle(Color.rafeStroke.opacity(0.5))
+
+            HStack(spacing: 18) {
+                Link("Terms of Use", destination: RafeLegal.termsURL)
+                Link("Privacy Policy", destination: RafeLegal.privacyURL)
+            }
+            .font(.system(size: 9.5, weight: .semibold))
+            .foregroundStyle(Color.rafeStroke.opacity(0.6))
         }
         .padding(.top, 10)
         .rise(2.4)

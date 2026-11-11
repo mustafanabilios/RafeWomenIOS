@@ -46,6 +46,7 @@ enum RafeWidgetSync {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    @MainActor
     @discardableResult
     static func consumePending(into context: ModelContext) -> Bool {
         let logs = RafeWidgetKit.pending()

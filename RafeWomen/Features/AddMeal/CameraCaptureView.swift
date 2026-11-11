@@ -4,8 +4,8 @@
 //
 //  In-app camera capture with Rafe's Garden Frame overlay, followed by
 //  the same skeleton waiting card and found-card language. The photo is
-//  stored locally and temporarily through ImageStorageService; nothing
-//  is uploaded.
+//  stored locally through ImageStorageService and, with consent, sent to
+//  Google's Gemini AI service for the nutrition estimate.
 //
 
 import SwiftUI
@@ -37,6 +37,8 @@ struct CameraCaptureView: View {
 
     @State private var state: CameraScanState = .framing
     @State private var isTorchOn = false
+    @State private var showAIConsent = false
+    @State private var pendingAnalysisData: Data?
     @State private var capturePulse = 0
     @State private var showStageLine = false
     @State private var showLongWait = false
@@ -99,6 +101,15 @@ struct CameraCaptureView: View {
             analyzeTask?.cancel()
             session.stop()
         }
+        .sheet(isPresented: $showAIConsent, onDismiss: {
+            if !AIConsent.granted { pendingAnalysisData = nil }
+        }) {
+            AIConsentSheet(onAllow: {
+                guard let pendingAnalysisData else { return }
+                self.pendingAnalysisData = nil
+                analyze(data: pendingAnalysisData)
+            })
+        }
     }
 
     private var stateBindingProxy: CameraScanState {
@@ -132,6 +143,11 @@ struct CameraCaptureView: View {
     }
 
     private func analyze(data: Data) {
+        guard AIConsent.granted else {
+            pendingAnalysisData = data
+            showAIConsent = true
+            return
+        }
         showStageLine = false
         showLongWait = false
         photoProgressIndex = 0

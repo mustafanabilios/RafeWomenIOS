@@ -3,8 +3,9 @@
 //  RafeWomen
 //
 //  Apple Health bridge for the life-stage cards. The cycle version is
-//  the finished implementation: it reads and writes menstrual flow and
-//  maps runs of consecutive flow days to PeriodLog start dates. The
+//  the finished implementation: it reads menstrual-flow history and
+//  maps runs of consecutive flow days to PeriodLog start dates; outbound
+//  writes contain only an unspecified period-start marker. The
 //  pregnancy and nursing versions are protocol-shaped stubs behind the
 //  feature flag until they ship as full syncs.
 //
@@ -23,7 +24,7 @@ protocol HealthSyncing {
     /// run of consecutive days that carry a menstrual flow sample.
     func readPeriodStarts() async -> [Date]
 
-    /// Writes one logged period (a run of days with flow) to Health.
+    /// Writes only an unspecified start marker for a logged period.
     func writePeriod(start: Date, days: Int) async throws
 
     /// Called when the toggle is switched off. Writes simply stop;
@@ -97,23 +98,18 @@ struct CycleHealthSync: HealthSyncing {
         return starts
     }
 
-    /// Writes one logged period as daily menstrual flow samples
-    /// (medium flow), starting on the logged start day.
+    /// Writes only a start marker for the logged period; flow and duration
+    /// are left unspecified because Rafe does not collect those details.
     func writePeriod(start: Date, days: Int) async throws {
         let startDay = calendar.startOfDay(for: start)
-        var samples: [HKObject] = []
-        for offset in 0..<max(days, 1) {
-            guard let day = calendar.date(byAdding: .day, value: offset, to: startDay),
-                  let dayEnd = calendar.date(byAdding: DateComponents(day: 1), to: day) else { continue }
-            samples.append(HKCategorySample(
-                type: flowType,
-                value: 3, // HKCategoryValue menstrual flow: medium
-                start: day,
-                end: dayEnd
-            ))
-        }
-        guard !samples.isEmpty else { return }
-        try await store.save(samples)
+        let sample = HKCategorySample(
+            type: flowType,
+            value: HKCategoryValueMenstrualFlow.unspecified.rawValue,
+            start: startDay,
+            end: startDay,
+            metadata: [HKMetadataKeyMenstrualCycleStart: true]
+        )
+        try await store.save(sample)
     }
 }
 

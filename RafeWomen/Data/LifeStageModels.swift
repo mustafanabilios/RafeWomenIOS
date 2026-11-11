@@ -17,11 +17,13 @@ final class PeriodLog {
     var id: UUID = UUID()
     var startDate: Date = Date.now
     var endDate: Date?
+    var source: String = "user"
 
-    init(startDate: Date, endDate: Date? = nil) {
+    init(startDate: Date, endDate: Date? = nil, source: String = "user") {
         self.id = UUID()
         self.startDate = startDate
         self.endDate = endDate
+        self.source = source
     }
 }
 

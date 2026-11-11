@@ -85,8 +85,8 @@ final class Meal {
     // Internal (not private) so SwiftData predicates in repositories can
     // filter on the stored raw value directly.
     var sourceRaw: String = MealSource.manual.rawValue
-    /// Local photo reference only. Photos stay on-device; nothing is
-    /// uploaded in this version.
+    /// Local photo reference only. A photo selected for an estimate may
+    /// be sent to Google's Gemini AI service after the user consents.
     var imageLocalIdentifier: String?
 
     private var analysisStatusRaw: String = AnalysisStatus.notAnalyzed.rawValue

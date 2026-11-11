@@ -41,6 +41,7 @@ struct AddMealSheet: View {
 
     @State private var path: [Route] = []
     @State private var deniedPermission: DeniedPermission?
+    @State private var showAIConsent = false
     @State private var tasteHint = false
 
     @State private var query = ""
@@ -306,6 +307,9 @@ struct AddMealSheet: View {
             .presentationDetents([.medium])
             .presentationBackground(Color.rafeSurf)
         }
+        .sheet(isPresented: $showAIConsent) {
+            AIConsentSheet(onAllow: { analyze() })
+        }
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
             DispatchQueue.main.async { rebuildRootIndex() }
         }
@@ -469,6 +473,10 @@ struct AddMealSheet: View {
 
     private func analyze() {
         guard canAnalyze, !isAnalyzing else { return }
+        guard AIConsent.granted else {
+            showAIConsent = true
+            return
+        }
         isAnalyzing = true
         analysisMessageIndex = 0
         sproutPulse = false
@@ -531,13 +539,7 @@ struct AddMealSheet: View {
     }
 
     private func openPhotoLibrary() {
-        Task {
-            if await PermissionService.requestPhotoLibraryAccess() {
-                path.append(.scan)
-            } else {
-                deniedPermission = .photoLibrary
-            }
-        }
+        path.append(.scan)
     }
 
     /// The barcode entry point opens the real scanner now: the layered
@@ -557,19 +559,16 @@ struct AddMealSheet: View {
 
     private enum DeniedPermission {
         case camera
-        case photoLibrary
     }
 
     private var alertTitle: String {
-        deniedPermission == .camera ? "Camera access needed" : "Photo library access needed"
+        "Camera access needed"
     }
 
     private var alertMessage: String {
         switch deniedPermission {
         case .camera:
             return "Rafe uses the camera only to estimate a meal you choose to photograph, or to read a barcode you point it at. You can allow it in Settings."
-        case .photoLibrary:
-            return "Rafe reads a photo only when you pick one to estimate a meal. You can allow it in Settings."
         case nil:
             return ""
         }

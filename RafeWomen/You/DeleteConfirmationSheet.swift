@@ -8,6 +8,7 @@ extension Notification.Name {
 enum YouDataDeletion: String, Identifiable {
     case lifeStage
     case everything
+    case accountAndCloud
 
     var id: String { rawValue }
 
@@ -15,6 +16,7 @@ enum YouDataDeletion: String, Identifiable {
         switch self {
         case .lifeStage: "Clear life-stage data?"
         case .everything: "Clear all local data?"
+        case .accountAndCloud: "Delete account & iCloud data?"
         }
     }
 
@@ -24,6 +26,8 @@ enum YouDataDeletion: String, Identifiable {
             "This removes period, pregnancy and nursing records, saved settings and care reminders. Meals, weight history and your profile stay."
         case .everything:
             "This removes meals, saved foods, photos, water logs, weight history, profile and life-stage records, and cached food memories from this device. Your Apple account and any iCloud copy are not deleted."
+        case .accountAndCloud:
+            "This deletes your Rafe data from iCloud and from this device, and signs you out. To stop using your Apple ID with Rafe, go to Settings → Apple ID → Sign in with Apple → Rafe → Stop Using."
         }
     }
 
@@ -31,6 +35,7 @@ enum YouDataDeletion: String, Identifiable {
         switch self {
         case .lifeStage: "Hold to clear life-stage data"
         case .everything: "Hold to delete everything"
+        case .accountAndCloud: "Hold to delete account & iCloud data"
         }
     }
 }

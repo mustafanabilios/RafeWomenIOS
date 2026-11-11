@@ -3,7 +3,7 @@
 //  RafeWomen
 //
 //  Offline stand-in for the RevenueCat-backed service. It mirrors the
-//  planned configuration — entitlement `premium`, offering `default`,
+//  configured entitlement `premium`, offering `default`, and subscription
 //  products `rafe.weekly`, `rafe.monthly`, `rafe.yearly` — so
 //  the paywall feature can be built against the same shape. The display
 //  prices here are clearly-labelled mock values; the real service reads

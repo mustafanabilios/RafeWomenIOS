@@ -18,6 +18,7 @@ struct DescribeMealView: View {
     @State private var description = ""
     @State private var isAnalyzing = false
     @State private var errorText: String?
+    @State private var showAIConsent = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: RafeSpacing.l) {
@@ -76,6 +77,9 @@ struct DescribeMealView: View {
                     .foregroundStyle(RafeColor.textSecondary)
             }
         }
+        .sheet(isPresented: $showAIConsent) {
+            AIConsentSheet(onAllow: { analyze() })
+        }
     }
 
     private var isTrimmedEmpty: Bool {
@@ -83,6 +87,10 @@ struct DescribeMealView: View {
     }
 
     private func analyze() {
+        guard AIConsent.granted else {
+            showAIConsent = true
+            return
+        }
         isAnalyzing = true
         errorText = nil
         Task {

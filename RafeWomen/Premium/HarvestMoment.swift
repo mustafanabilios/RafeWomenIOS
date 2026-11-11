@@ -84,7 +84,7 @@ struct HarvestMomentView: View {
                             .foregroundStyle(Color.rafeOnBrand).frame(maxWidth: .infinity)
                             .padding(.vertical, 17).background(Capsule().fill(Color.rafeBrand))
                     }.padding(.top, 18).padding(.horizontal, 24)
-                    Text("Premium opens every ritual — from $59.99/year.")
+                    Text("Premium opens every ritual.")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(Color.rafeSub.opacity(0.75)).padding(.top, 8)
                     Button(action: onKeepFree) {

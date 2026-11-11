@@ -319,7 +319,7 @@ private struct MealReportPDFPage: View {
 
     private var footer: some View {
         HStack {
-            Text("Prepared locally · Nothing leaves this device.")
+            Text("Prepared on this device from your meal log.")
             Spacer()
             Text("RAFE  ·  \(pageNumber) / \(pageCount)")
                 .fontWeight(.bold)

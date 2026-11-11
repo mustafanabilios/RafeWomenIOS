@@ -159,16 +159,20 @@ enum RafeThemeID: String, CaseIterable, Identifiable {
         }
     }
 
-    func isUnlocked(gardenerTier: Bool = false) -> Bool {
-        self == .meadowLinen || self == .pearlPeony || self == .velvetVerdigris
-            || (self == .ivoryOnyx && gardenerTier)
+    func isUnlocked(verifiedPurchase: Bool = false, levelUnlocks: Set<String>? = nil) -> Bool {
+        if self == .meadowLinen { return true }
+        if self == .lavenderDusk { return false }
+        let unlocked = levelUnlocks ?? LevelThemePreferences.earnedThemeIDs()
+        return verifiedPurchase || unlocked.contains(rawValue)
     }
 
     var lockedWhisper: String? {
         switch self {
         case .lavenderDusk: "A lavender evening is still taking root."
-        case .ivoryOnyx: "Ivory & Onyx opens with the Gardener tier."
-        default: nil
+        case .pearlPeony: "Pearl & Peony opens at Level 4."
+        case .ivoryOnyx: "Ivory & Onyx opens at Level 5."
+        case .velvetVerdigris: "Velvet & Verdigris opens at Level 7."
+        case .meadowLinen: nil
         }
     }
 
@@ -412,30 +416,40 @@ enum RafeThemeID: String, CaseIterable, Identifiable {
 final class ThemeStore {
     static let shared = ThemeStore()
 
-    private let selectedThemeKey = "rafe.selectedTheme.v1"
-    private var premiumObserver: NSObjectProtocol?
+    private var purchaseObserver: NSObjectProtocol?
+    private var earnedObserver: NSObjectProtocol?
     private(set) var selectedThemeID: RafeThemeID
-    private(set) var gardenerTierUnlocked = false
     var activeWhisper: String?
 
     private init() {
-        let storedID = UserDefaults.standard.string(forKey: selectedThemeKey)
-            .flatMap(RafeThemeID.init(rawValue:))
-        selectedThemeID = storedID?.isUnlocked() == true ? storedID! : .meadowLinen
-        premiumObserver = NotificationCenter.default.addObserver(
-            forName: .rafePremiumChanged,
+        let storedID = LevelThemePreferences.selectedTheme()
+        let levelUnlocks = LevelThemePreferences.earnedThemeIDs()
+        if let storedID,
+           storedID.isUnlocked(verifiedPurchase: ThemeOwnershipSnapshot.shared.owns(storedID), levelUnlocks: levelUnlocks) {
+            selectedThemeID = storedID
+        } else {
+            selectedThemeID = .meadowLinen
+        }
+        purchaseObserver = NotificationCenter.default.addObserver(
+            forName: .rafeThemePurchasesChanged,
             object: nil,
             queue: .main
-        ) { [weak self] notification in
-            guard let unlocked = notification.object as? Bool else { return }
-            self?.setGardenerTierUnlocked(unlocked)
+        ) { [weak self] _ in
+            self?.restoreValidSelection()
         }
+        earnedObserver = NotificationCenter.default.addObserver(
+            forName: .rafeEarnedThemesChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.restoreValidSelection()
+        }
+        Task { @MainActor in _ = ThemePurchaseStore.shared }
     }
 
     deinit {
-        if let premiumObserver {
-            NotificationCenter.default.removeObserver(premiumObserver)
-        }
+        if let purchaseObserver { NotificationCenter.default.removeObserver(purchaseObserver) }
+        if let earnedObserver { NotificationCenter.default.removeObserver(earnedObserver) }
     }
 
     var selectedTheme: ThemePalette { selectedThemeID.palette }
@@ -452,32 +466,40 @@ final class ThemeStore {
         )
     }
 
+    func canUse(_ themeID: RafeThemeID, levelUnlocks: Set<String>? = nil) -> Bool {
+        themeID.isUnlocked(
+            verifiedPurchase: ThemeOwnershipSnapshot.shared.owns(themeID),
+            levelUnlocks: levelUnlocks
+        )
+    }
+
     func select(_ themeID: RafeThemeID) {
-        guard themeID.isUnlocked(gardenerTier: gardenerTierUnlocked) else {
+        guard canUse(themeID) else {
             activeWhisper = themeID.lockedWhisper
             return
         }
         if selectedThemeID == themeID {
-            UserDefaults.standard.set(themeID.rawValue, forKey: selectedThemeKey)
+            LevelThemePreferences.persistSelection(themeID)
             activeWhisper = nil
             return
         }
         selectedThemeID = themeID
-        UserDefaults.standard.set(themeID.rawValue, forKey: selectedThemeKey)
+        LevelThemePreferences.persistSelection(themeID)
         activeWhisper = nil
     }
 
-    private func setGardenerTierUnlocked(_ unlocked: Bool) {
-        gardenerTierUnlocked = unlocked
-        if unlocked {
-            let storedID = UserDefaults.standard.string(forKey: selectedThemeKey)
-                .flatMap(RafeThemeID.init(rawValue:))
-            if storedID == .ivoryOnyx {
-                selectedThemeID = .ivoryOnyx
-                activeWhisper = nil
-            }
-        } else if selectedThemeID == .ivoryOnyx {
+    private func restoreValidSelection() {
+        let levelUnlocks = LevelThemePreferences.earnedThemeIDs()
+        if let storedID = LevelThemePreferences.selectedTheme(), 
+           storedID.isUnlocked(verifiedPurchase: ThemeOwnershipSnapshot.shared.owns(storedID), levelUnlocks: levelUnlocks) {
+            selectedThemeID = storedID
+            activeWhisper = nil
+        } else if !selectedThemeID.isUnlocked(
+            verifiedPurchase: ThemeOwnershipSnapshot.shared.owns(selectedThemeID),
+            levelUnlocks: levelUnlocks
+        ) {
             selectedThemeID = .meadowLinen
+            LevelThemePreferences.persistSelection(.meadowLinen)
         }
     }
 

@@ -145,6 +145,7 @@ struct MainShellView: View {
         }
         .sheet(isPresented: $showPaywall) {
             PatronPaywallView(coordinator: paywallCoordinator)
+                .rafeCenteredContent()
                 .presentationDetents([.large])
                 .presentationBackground(Color.rafeLinen)
         }
@@ -164,6 +165,7 @@ struct MainShellView: View {
                 initialMealType: MealDraft.guessedMealType(),
                 entryDate: addMealEntryDate
             )
+            .rafeCenteredContent()
         }
         .sheet(isPresented: $showsStageSwitch) {
             if let profile = profiles.max(by: { $0.updatedAt < $1.updatedAt }) {
@@ -172,6 +174,7 @@ struct MainShellView: View {
                     preselectedStage: stageSwitchStage,
                     defaultBirthDate: stageSwitchBirthDate
                 )
+                .rafeCenteredContent()
             }
         }
         // A tapped life-stage notification lands on Home with the
@@ -185,6 +188,7 @@ struct MainShellView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeOpenInsights)) { _ in
             selection = .insights
         }
+        .rafeCenteredContent()
     }
 
     /// Meals opened while Home shows a past day are logged for that day;

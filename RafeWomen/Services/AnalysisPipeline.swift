@@ -217,28 +217,6 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         var thinkingOff: Bool?
         var escalated: Bool?
         let timestamp: Date
-        let rawQueryText: String
-
-        private enum CodingKeys: String, CodingKey {
-            case cacheKeyPrefix8, cacheHit, localMatch, layer3, layer3Attempts, finalSource, imgBytes, imgModel
-            case thinkingOff, escalated, timestamp, rawQueryText
-        }
-
-        func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(cacheKeyPrefix8, forKey: .cacheKeyPrefix8)
-            try container.encode(cacheHit, forKey: .cacheHit)
-            try container.encode(localMatch, forKey: .localMatch)
-            try container.encode(layer3, forKey: .layer3)
-            try container.encodeIfPresent(layer3Attempts, forKey: .layer3Attempts)
-            try container.encode(finalSource, forKey: .finalSource)
-            try container.encodeIfPresent(imgBytes, forKey: .imgBytes)
-            try container.encodeIfPresent(imgModel, forKey: .imgModel)
-            try container.encodeIfPresent(thinkingOff, forKey: .thinkingOff)
-            try container.encodeIfPresent(escalated, forKey: .escalated)
-            try container.encode(timestamp, forKey: .timestamp)
-            try container.encode(rawQueryText, forKey: .rawQueryText)
-        }
 
         var prettyJSON: String {
             let encoder = JSONEncoder()
@@ -254,7 +232,11 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
     private static let routingTraceDefaultsKey = "rafe.debug.lastTrace"
 
     static func lastRoutingTraceJSON() -> String? {
-        UserDefaults.standard.string(forKey: routingTraceDefaultsKey)
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: routingTraceDefaultsKey)
+        #else
+        return nil
+        #endif
     }
 
     fileprivate enum Input: Sendable {
@@ -303,8 +285,7 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         let totalStart = Date()
         var route = RoutingTrace(
             cacheKeyPrefix8: key.map { String($0.prefix(8)) } ?? "skipped-short",
-            timestamp: .now,
-            rawQueryText: input.textValue ?? ""
+            timestamp: .now
         )
         if case .image(let imageData) = input {
             route.imgBytes = imageData.count
@@ -312,6 +293,25 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             route.escalated = false
         }
         defer { Self.logRouting(route) }
+
+        if !AIConsent.granted {
+            let localStart = Date()
+            if case .text(let text) = input,
+               let local = LocalPantryDB.match(text, minimumCoverage: 1.0, confidence: 0.8,
+                                               note: "Estimated from familiar pantry foods — review portions and adjust what feels right.") {
+                route.localMatch = LocalMatchRoute(name: local.name, score: local.score)
+                route.finalSource = "local"
+                let result = Self.reconcile(local.analysis)
+                Self.log(cache: 0, local: Date().timeIntervalSince(localStart), net: 0,
+                         total: Date().timeIntervalSince(totalStart))
+                return result
+            }
+            let fallback = Self.localOnlyFallback(for: input)
+            route.finalSource = "fallback"
+            Self.log(cache: 0, local: Date().timeIntervalSince(localStart), net: 0,
+                     total: Date().timeIntervalSince(totalStart))
+            return fallback
+        }
 
         let cacheStart = Date()
         if let key, let cached = MealCache.value(for: key) {
@@ -342,7 +342,15 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
 
         let netStart = Date()
         let fallbackModel = Self.firstModel(service: model.service)
-        let isPro = await MainActor.run { PatronStore.shared.isPro }
+        await SubscriptionCenter.shared.refresh()
+        let isPro = await MainActor.run { SubscriptionCenter.shared.isPremium }
+        guard AIConsent.granted else {
+            let fallback = Self.localOnlyFallback(for: input)
+            route.finalSource = "fallback"
+            Self.log(cache: cacheTime, local: localTime, net: 0,
+                     total: Date().timeIntervalSince(totalStart))
+            return fallback
+        }
         let modelReservation = try WeeklyModelAnalysisLimit.shared.reserve(isPro: isPro)
         do {
             let raw = try await Self.request(input, using: model.service)
@@ -433,28 +441,32 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         return "gemini-3.5-flash-lite"
     }
 
+    private static func localOnlyFallback(for input: Input) -> MealAnalysisResult {
+        let localFallback = input.textValue.flatMap {
+            LocalPantryDB.match($0, minimumCoverage: 0, confidence: 0.4, note: Self.offlineNote)?.analysis
+        }
+        var fallback = Self.reconcile(localFallback ?? Self.heuristic(for: input))
+        fallback.confidence = 0.4
+        fallback.summary = Self.offlineNote
+        fallback.isModelGenerated = false
+        return fallback
+    }
+
     private static func logLayer3Invocation(_ layer: Layer3Route) {
         let status = layer.httpStatus.map(String.init) ?? "none"
         let message = "layer3 invoked: \(layer.model) \(status) \(layer.ms)"
-        logger.info("\(message, privacy: .public)")
-        #if DEBUG
-        print(message)
-        #endif
+        logger.info("\(message, privacy: .private)")
     }
 
     private static func logRouting(_ trace: RoutingTrace) {
         let message = trace.prettyJSON
-        UserDefaults.standard.set(message, forKey: routingTraceDefaultsKey)
-        logger.info("\(message, privacy: .public)")
         #if DEBUG
-        print("[AnalysisRouting] \(message)")
+        UserDefaults.standard.set(message, forKey: routingTraceDefaultsKey)
         #endif
+        logger.info("\(message, privacy: .private)")
         if !trace.cacheHit, trace.localMatch == nil, trace.layer3 == nil {
             let warning = "WARNING analysis completed without cache/local hit or layer3 invocation; \(message)"
-            logger.warning("\(warning, privacy: .public)")
-            #if DEBUG
-            print(warning)
-            #endif
+            logger.warning("\(warning, privacy: .private)")
         }
     }
 
@@ -476,10 +488,15 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
     }
 
     private func scheduleRefinement(_ input: Input, key: String?, id: UUID) {
-        guard model.service is GeminiAIService,
+        guard AIConsent.granted,
+              model.service is GeminiAIService,
               AnalysisRefinementStore.shared.begin(id) else { return }
         let serviceBox = model
         Task.detached(priority: .utility) {
+            guard AIConsent.granted else {
+                AnalysisRefinementStore.shared.finish(id)
+                return
+            }
             do {
                 let refined = Self.reconcile(try await Self.request(input, using: serviceBox.service, backgroundRefine: true))
                 if let key { MealCache.store(refined, for: key) }
@@ -730,8 +747,7 @@ enum LocalPantryDB {
       {"n":"tandoori chicken","al":["دجاج تندوري","tandoori"],"k":165,"p":24,"c":4,"f":6},
       {"n":"turkey breast","al":["ديك رومي","turkey"],"k":135,"p":28,"c":0,"f":2},
       {"n":"mortadella","al":["مرتديلا"],"k":280,"p":11,"c":4,"f":25,"piece":15},
-      {"n":"bacon","al":["لحم مقدد","bacon"],"k":541,"p":37,"c":1,"f":42,"piece":10},
-      {"n":"sausage","al":["سجق","سوسيس"],"k":301,"p":18,"c":3,"f":25,"piece":50},
+      {"n":"beef sausage","al":["سجق","سوسيس"],"k":301,"p":18,"c":3,"f":25,"piece":50},
       {"n":"fried fish","al":["سمك مقلي"],"k":205,"p":20,"c":6,"f":11,"piece":150},
       {"n":"salmon fillet","al":["سلمون","salmon"],"k":208,"p":20,"c":0,"f":13,"piece":150},
       {"n":"shrimp","al":["جمبري","روبيان"],"k":99,"p":24,"c":0,"f":0,"piece":100},
@@ -846,7 +862,7 @@ enum LocalPantryDB {
       {"n":"burrito","al":["بوريتو","burrito"],"k":180,"p":8,"c":22,"f":7,"piece":350},
       {"n":"sushi roll","al":["سوشي","sushi"],"k":150,"p":6,"c":25,"f":3,"piece":120},
       {"n":"spring roll","al":["سبرينج رول","spring roll"],"k":195,"p":5,"c":22,"f":9,"piece":50},
-      {"n":"hot dog","al":["هوت دوغ","hotdog"],"k":247,"p":11,"c":20,"f":14,"piece":150},
+      {"n":"beef hot dog","al":["هوت دوغ","hotdog"],"k":247,"p":11,"c":20,"f":14,"piece":150},
       {"n":"beef shawarma plate","al":["صحن شاورما لحم"],"k":210,"p":15,"c":18,"f":9},
       {"n":"chicken shawarma plate","al":["صحن شاورما دجاج"],"k":195,"p":18,"c":16,"f":7},
       {"n":"mixed grill","al":["مشاوي مشكلة","mixed grill"],"k":230,"p":20,"c":5,"f":15,"piece":250},

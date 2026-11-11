@@ -55,16 +55,11 @@ final class Gatekeeper: ObservableObject {
     @Published var pendingChip: GateID? = nil
     @Published private(set) var usageRevision = 0
     private let d = UserDefaults.standard
-    private var listener: Task<Void, Never>?
 
     private init() {
         if d.object(forKey: "rafe.seed.start") == nil { d.set(Date(), forKey: "rafe.seed.start") }
-        listener = Task { [weak self] in
-            for await _ in Transaction.updates { await self?.refresh() }
-        }
         Task { await refresh() }
     }
-    deinit { listener?.cancel() }
     func refresh() async {
         let nowPremium = await PremiumStatus.isSubscribed()
         let changed = nowPremium != premium
