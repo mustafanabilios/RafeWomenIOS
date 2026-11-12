@@ -22,6 +22,7 @@ struct RootView: View {
     @State private var recordWhatsNewOnDismiss = false
     @AppStorage("rafe.whatsNew.lastSeenCatalogID") private var lastSeenWhatsNewID = ""
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
 
     /// The latest profile is the source of the "hasOnboarded" check.
     @Query(sort: [SortDescriptor(\WomanProfile.updatedAt, order: .reverse)])
@@ -107,11 +108,21 @@ struct RootView: View {
             UserDefaults.standard.set(true, forKey: key)
             Task {
                 try? await Task.sleep(for: .seconds(1.2))
-                paywall.evaluate(.firstBloom, isPro: PatronStore.shared.isPro)
+                await Gatekeeper.shared.refresh()
+                await PatronStore.shared.refresh()
+                paywall.evaluate(.firstBloom, isPro: Gatekeeper.shared.premium)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
-            paywall.evaluate(.weeklyLimit, isPro: PatronStore.shared.isPro)
+            Task {
+                await Gatekeeper.shared.refresh()
+                await PatronStore.shared.refresh()
+                paywall.evaluate(.weeklyLimit, isPro: Gatekeeper.shared.premium)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafePremiumChanged)) { notification in
+            guard notification.object as? Bool == true else { return }
+            paywall.activeTrigger = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeLaunchCurtainLifted)) { _ in
             launchCurtainHasLifted = true
@@ -180,6 +191,17 @@ struct RootView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .task {
+            await Gatekeeper.shared.refresh()
+            await PatronStore.shared.refresh()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task {
+                await Gatekeeper.shared.refresh()
+                await PatronStore.shared.refresh()
+            }
+        }
         .onAppear {
             _ = KeyboardMetrics.shared
             onboardingData.restore()
@@ -194,6 +216,9 @@ struct RootView: View {
             switch url.host?.lowercased() {
             case "home":
                 onboardingData.focusHomeRequested = true
+            case "water":
+                onboardingData.focusHomeRequested = true
+                NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
             case "add":
                 let rawType = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                     .queryItems?.first(where: { $0.name == "type" })?.value

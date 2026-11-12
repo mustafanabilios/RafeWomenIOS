@@ -21,6 +21,7 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct HomeDashboardView: View {
 
@@ -30,6 +31,7 @@ struct HomeDashboardView: View {
     /// day Home is currently showing. 0 = Today, 1 = Yesterday, 2 = 2
     /// days ago.
     @Binding var selectedDayOffset: Int
+    @Binding var waterExperiencePresented: Bool
     /// Opens the stage-switch flow (e.g. from the baby-arrival card).
     /// The date defaults the new stage's missing-date ask.
     var onRequestStageSwitch: (LifeStage, Date?) -> Void = { _, _ in }
@@ -45,9 +47,6 @@ struct HomeDashboardView: View {
     @Query(sort: [SortDescriptor(\Meal.createdAt, order: .reverse)])
     private var allMeals: [Meal]
 
-    @Query(sort: [SortDescriptor(\WaterLog.loggedAt, order: .reverse)])
-    private var allWaterLogs: [WaterLog]
-
     @Query private var periodLogModels: [PeriodLog]
 
     @State private var isExplanationPresented = false
@@ -56,7 +55,16 @@ struct HomeDashboardView: View {
     @State private var breakdown: MealMemory? = nil
     @State private var homeEcho: String? = nil
     @State private var showHistory = false
-    @State private var widgetWaterRevision = 0
+    @AppStorage(WaterGate.key) private var waterEnabled = true
+    @AppStorage(WaterDiagnostics.matchedGeometryKey) private var waterMatchedGeometryEnabled = true
+    @State private var waterStore: WaterStore?
+    @Namespace private var waterNamespace
+    @State private var waterCelebrateToken = 0
+    @State private var waterGlowToken = 0
+    @State private var waterToast: String?
+    @State private var waterToastToken = UUID()
+    @State private var showWaterUndo = false
+    @State private var waterUndoToken = UUID()
     @State private var milestone: SeedMilestone?
     @State private var showHarvest = false
     @State private var showGrace = false
@@ -296,6 +304,7 @@ struct HomeDashboardView: View {
     }
 
     var body: some View {
+        ZStack {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 GeometryReader { proxy in
@@ -393,8 +402,10 @@ struct HomeDashboardView: View {
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isLifeStageTab)
 
-                hydrationCard
-                    .padding(.top, 24)
+                if WaterGate.enabled, waterEnabled, let waterStore {
+                    hydrationCard(store: waterStore)
+                        .padding(.top, 24)
+                }
             }
             .padding(.horizontal, Theme.screenPadding)
             .padding(.bottom, 160)
@@ -403,6 +414,38 @@ struct HomeDashboardView: View {
         .pullToSearchDepth(progress: showHistory ? 1 : 0, reduceMotion: reduceMotion)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .background(Theme.background.ignoresSafeArea())
+        .accessibilityHidden(waterExperiencePresented)
+
+        if WaterGate.enabled, waterEnabled, let waterStore, waterExperiencePresented {
+            WaterExperienceView(
+                store: waterStore,
+                namespace: waterNamespace,
+                showWater: waterExperiencePresented,
+                celebrateToken: waterCelebrateToken,
+                glowToken: waterGlowToken,
+                onClose: closeWaterExperience,
+                onAddWater: addWater,
+                onUndoWater: undoLastWater,
+                onGoalChanged: refreshWidgetSnapshot,
+                showUndo: $showWaterUndo
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(waterMatchedGeometryEnabled ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
+            .zIndex(40)
+        }
+
+        if WaterGate.enabled, waterEnabled, let waterToast {
+            WaterToast(text: waterToast)
+                .padding(.top, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                .zIndex(80)
+        }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeOpenWaterExperience)) { _ in
+            guard WaterGate.enabled, waterEnabled else { return }
+            openWaterExperience()
+        }
         .fullScreenCover(isPresented: $showHarvest) {
             HarvestMomentView(
                 days: min(gk.seedDay, 21),
@@ -457,8 +500,22 @@ struct HomeDashboardView: View {
             .rafeCenteredContent()
         }
         .task(id: profile?.updatedAt) {
+            if WaterGate.enabled, waterEnabled {
+                connectWaterStore()
+            }
             refreshTarget(for: profile)
             refreshWidgetSnapshot()
+        }
+        .onChange(of: waterEnabled) { _, enabled in
+            guard WaterGate.enabled == enabled else { return }
+            if enabled {
+                connectWaterStore()
+            } else {
+                waterExperiencePresented = false
+                waterStore = nil
+                waterToast = nil
+                showWaterUndo = false
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeProfileChanged)) { _ in
             selectedDayOffset = 0
@@ -470,6 +527,9 @@ struct HomeDashboardView: View {
             DispatchQueue.main.async { refreshWidgetSnapshot() }
         }
         .onChange(of: lifeStage) { _, newStage in
+            if WaterGate.enabled, waterEnabled {
+                connectWaterStore(defaultGoal: Int(HydrationGoal.milliliters(for: newStage).rounded()))
+            }
             refreshWidgetSnapshot()
             // The stage tab only exists for cycle, pregnancy and
             // nursing; switching to normal returns Home to Today.
@@ -497,6 +557,8 @@ struct HomeDashboardView: View {
                 evaluateHarvestState()
                 evaluateSeedMilestone()
                 refreshWidgetSnapshot()
+            } else if phase == .background {
+                WaterDiagnostics.clearHomeRendered()
             }
         }
         .onChange(of: seedFlowerCount) { _, _ in
@@ -882,119 +944,34 @@ struct HomeDashboardView: View {
 
     // MARK: - Hydration
 
-    private var todaysWaterLogs: [WaterLog] {
-        allWaterLogs.filter { Calendar.current.isDate($0.loggedAt, inSameDayAs: .now) }
-    }
-
-    private var widgetWaterGlasses: Int {
-        _ = widgetWaterRevision
-        return RafeWidgetKit.water()
-    }
-
-    private var waterGoalGlasses: Int {
-        max(1, Int((HydrationGoal.milliliters(for: lifeStage) / 250).rounded()))
-    }
-
-    private var waterTotalMilliliters: Double {
-        Double(widgetWaterGlasses) * 250
-    }
-
-    private var waterGoalMilliliters: Double {
-        Double(waterGoalGlasses) * 250
-    }
-
-    private var hydrationCard: some View {
-        VStack(alignment: .leading, spacing: RafeSpacing.m) {
-            HStack(alignment: .firstTextBaseline) {
-                HStack(spacing: RafeSpacing.s) {
-                    Image(systemName: "drop.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.aquaMist)
-                        .frame(width: 34, height: 34)
-                        .background(Theme.surfaceInset)
-                        .clipShape(Circle())
-
-                    Text("Water")
-                        .font(.rafeCardTitle)
-                        .foregroundStyle(Theme.textPrimary)
-                }
-
-                Spacer()
-
-                Text("\(widgetWaterGlasses) of \(waterGoalGlasses) glasses")
-                    .font(.rafeFootnote.weight(.semibold))
-                    .foregroundStyle(Theme.textSecondary)
-                    .monospacedDigit()
-            }
-
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Theme.track)
-                    Capsule()
-                        .fill(Theme.aquaMist)
-                        .frame(width: max(8, geometry.size.width * waterFraction))
-                        .overlay(
-                            Capsule().stroke(Theme.trackEdge, lineWidth: 1)
-                        )
-                        .animation(.easeInOut(duration: 0.3), value: waterFraction)
-                }
-            }
-            .frame(height: 8)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Water intake"))
-            .accessibilityValue(Text("\(widgetWaterGlasses) of \(waterGoalGlasses) glasses"))
-
-            Text(HydrationGoal.note(for: lifeStage))
-                .font(.rafeFootnote)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: RafeSpacing.s) {
-                waterQuickButton(title: "Glass", amount: 250)
-                waterQuickButton(title: "Bottle", amount: 500)
-
-                Spacer()
-
-                if widgetWaterGlasses > 0 {
-                    Button {
-                        undoLastWater()
-                    } label: {
-                        Label("Undo last", systemImage: "arrow.uturn.backward")
-                            .font(.rafeFootnote.weight(.semibold))
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                    .accessibilityLabel(Text("Undo last water entry"))
-                }
-            }
+    private func connectWaterStore(defaultGoal: Int? = nil) {
+        guard WaterGate.enabled, waterEnabled else { return }
+        let store: WaterStore
+        if let waterStore {
+            store = waterStore
+        } else {
+            store = WaterStore()
+            waterStore = store
         }
-        .padding(16)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius))
-        .shadow(color: Theme.shadow, radius: 12, y: 5)
+        store.connect(modelContext: modelContext,
+                      defaultGoal: defaultGoal ?? Int(HydrationGoal.milliliters(for: lifeStage).rounded()))
     }
 
-    private var waterFraction: Double {
-        guard waterGoalMilliliters > 0 else { return 0 }
-        return min(max(waterTotalMilliliters / waterGoalMilliliters, 0), 1)
-    }
-
-    private func waterQuickButton(title: String, amount: Double) -> some View {
-        Button {
-            addWater(amount)
-        } label: {
-            HStack(spacing: RafeSpacing.xs) {
-                Image(systemName: "plus")
-                    .font(.caption2.weight(.bold))
-                Text("\(title) · \(Int(amount)) ml")
-                    .font(.rafeFootnote.weight(.semibold))
-            }
-            .foregroundStyle(Theme.textPrimary)
-            .padding(.horizontal, RafeSpacing.m)
-            .padding(.vertical, RafeSpacing.s)
-            .background(Theme.surfaceInset)
-            .clipShape(Capsule())
-        }
-        .accessibilityLabel(Text("Add \(Int(amount)) milliliters of water"))
+    private func hydrationCard(store: WaterStore) -> some View {
+        WaterHomeCard(
+            consumed: store.consumedToday,
+            goal: store.goal,
+            visualLevel: store.visualLevel,
+            celebrateToken: waterCelebrateToken,
+            glowToken: waterGlowToken,
+            namespace: waterNamespace,
+            isSource: !waterExperiencePresented,
+            onOpen: openWaterExperience,
+            onAdd: { _ = addWater($0) },
+            onSqueeze: squeezeWaterBottle
+        )
+        .onAppear { WaterDiagnostics.markHomeRendered() }
+        .onDisappear { WaterDiagnostics.clearHomeRendered() }
     }
 
     // MARK: - Actions
@@ -1003,21 +980,92 @@ struct HomeDashboardView: View {
         try? MealRepository(modelContext: modelContext).delete(meal)
     }
 
-    private func addWater(_ milliliters: Double) {
-        seedSharedWaterIfNeeded()
-        let glasses = max(1, Int((milliliters / 250).rounded()))
-        for _ in 0..<glasses { RafeWidgetKit.addWater(goal: waterGoalGlasses) }
-        try? WaterRepository(modelContext: modelContext).add(milliliters)
+    @discardableResult
+    private func addWater(_ milliliters: Int) -> WaterAddOutcome {
+        guard WaterGate.enabled, waterEnabled, let waterStore else { return .ignored }
+        let outcome = waterStore.addWater(milliliters)
+        guard outcome.accepted else { return outcome }
+        revealWaterUndo()
+
+        if outcome.crossedHalf { waterGlowToken &+= 1 }
+        if outcome.crossedGoal { waterCelebrateToken &+= 1 }
+        if outcome.crossedGoal {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            if outcome.crossedHalf {
+                showWaterWhisper("Halfway — a quiet glow for you 🌿")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    showWaterWhisper("Full bloom — every cell says thank you 🌿")
+                }
+            } else {
+                showWaterWhisper("Full bloom — every cell says thank you 🌿")
+            }
+        } else if outcome.crossedHalf {
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            showWaterWhisper("Halfway — a quiet glow for you 🌿")
+        } else {
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        }
         refreshWidgetSnapshot()
+        return outcome
     }
 
-    private func undoLastWater() {
-        seedSharedWaterIfNeeded()
-        let latest = todaysWaterLogs.first
-        let glasses = latest.map { max(1, Int(($0.amountMilliliters / 250).rounded())) } ?? 1
-        RafeWidgetKit.removeWater(glasses: glasses)
-        if latest != nil { try? WaterRepository(modelContext: modelContext).deleteLatest() }
+    private func undoLastWater() -> Bool {
+        guard WaterGate.enabled, waterEnabled, let waterStore,
+              waterStore.undoLastAdd() else { return false }
+        waterUndoToken = UUID()
+        withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86)) {
+            showWaterUndo = false
+        }
         refreshWidgetSnapshot()
+        return true
+    }
+
+    private func revealWaterUndo() {
+        waterUndoToken = UUID()
+        let token = waterUndoToken
+        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82)) {
+            showWaterUndo = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            guard waterUndoToken == token else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                showWaterUndo = false
+            }
+        }
+    }
+
+    private func openWaterExperience() {
+        guard WaterGate.enabled, waterEnabled, !waterExperiencePresented else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.62, dampingFraction: 0.82)) {
+            waterExperiencePresented = true
+        }
+    }
+
+    private func closeWaterExperience() {
+        guard waterExperiencePresented else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.62, dampingFraction: 0.82)) {
+            waterExperiencePresented = false
+        }
+    }
+
+    private func squeezeWaterBottle() {
+        guard WaterGate.enabled, waterEnabled else { return }
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        openWaterExperience()
+    }
+
+    private func showWaterWhisper(_ message: String) {
+        waterToastToken = UUID()
+        let token = waterToastToken
+        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86)) {
+            waterToast = message
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
+            guard waterToastToken == token else { return }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.9)) {
+                waterToast = nil
+            }
+        }
     }
 
     private var widgetWeekFlowers: [Bool] {
@@ -1043,16 +1091,7 @@ struct HomeDashboardView: View {
         RootIndex.shared.roots.max { $0.count < $1.count }
     }
 
-    private func seedSharedWaterIfNeeded() {
-        guard RafeWidgetKit.defaults.object(forKey: RafeWidgetKit.waterKey) == nil else { return }
-        let milliliters = todaysWaterLogs.reduce(0) { $0 + $1.amountMilliliters }
-        RafeWidgetKit.defaults.set(max(0, Int((milliliters / 250).rounded())),
-                                   forKey: RafeWidgetKit.waterKey)
-    }
-
     private func refreshWidgetSnapshot() {
-        seedSharedWaterIfNeeded()
-        widgetWaterRevision &+= 1
         let sources = allMeals.filter { !$0.isPantryTemplate }.map { meal in
             let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
             return RootSource(name: meal.title, portionLabel: grams.map { "\(Int($0)) g" } ?? "",
@@ -1060,11 +1099,21 @@ struct HomeDashboardView: View {
                               c: meal.carbohydrateGrams, f: meal.fatGrams, date: meal.createdAt)
         }
         RootIndex.shared.rebuild(from: sources)
+        let waterValues: (goal: Int, consumed: Double, goalMilliliters: Double)
+        if WaterGate.enabled, waterEnabled, let waterStore {
+            let goal = waterStore.goal
+            waterValues = (max(1, Int((Double(goal) / 250).rounded())),
+                           Double(waterStore.consumedToday), Double(goal))
+        } else {
+            waterValues = (8, 0, 2000)
+        }
         RafeWidgetSync.publish(
             meals: todaysMeals,
             target: todaysTarget,
             premium: gk.premium,
-            waterGoal: waterGoalGlasses,
+            waterGoal: waterValues.goal,
+            waterMilliliters: waterValues.consumed,
+            waterGoalMilliliters: waterValues.goalMilliliters,
             weekFlowers: widgetWeekFlowers,
             cycleDay: widgetPhaseName == nil ? nil : currentCycleDay,
             phase: widgetPhaseName,
@@ -1621,26 +1670,26 @@ private struct TargetExplanationSheet: View {
 // MARK: - Previews
 
 #Preview("Home dashboard") {
-    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0))
+    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0), waterExperiencePresented: .constant(false))
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(AuthService())
 }
 
 #Preview("Empty day") {
-    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0))
+    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0), waterExperiencePresented: .constant(false))
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(AuthService())
 }
 
 #Preview("Dynamic Type XXL") {
-    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0))
+    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0), waterExperiencePresented: .constant(false))
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(AuthService())
         .environment(\.dynamicTypeSize, .accessibility3)
 }
 
 #Preview("Right to left") {
-    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0))
+    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0), waterExperiencePresented: .constant(false))
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(AuthService())
         .environment(\.layoutDirection, .rightToLeft)
@@ -1718,7 +1767,7 @@ private struct TargetExplanationSheet: View {
 }
 
 #Preview("Home dashboard, dark") {
-    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0))
+    HomeDashboardView(onOpenProfile: {}, onAddMeal: {}, selectedDayOffset: .constant(0), waterExperiencePresented: .constant(false))
         .modelContainer(try! SampleData.makePreviewContainer())
         .environment(AuthService())
         .environment(\.colorScheme, .dark)

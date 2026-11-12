@@ -58,13 +58,12 @@ final class Gatekeeper: ObservableObject {
 
     private init() {
         if d.object(forKey: "rafe.seed.start") == nil { d.set(Date(), forKey: "rafe.seed.start") }
-        Task { await refresh() }
     }
     func refresh() async {
         let nowPremium = await PremiumStatus.isSubscribed()
         let changed = nowPremium != premium
         premium = nowPremium
-        if premium {
+        if changed || premium {
             pendingGate = nil
             pendingChip = nil
         }
@@ -74,6 +73,8 @@ final class Gatekeeper: ObservableObject {
         if changed || snapshotChanged {
             RafeWidgetKit.save(snapshot)
             WidgetCenter.shared.reloadAllTimelines()
+        }
+        if changed {
             NotificationCenter.default.post(name: .rafePremiumChanged, object: premium)
         }
     }

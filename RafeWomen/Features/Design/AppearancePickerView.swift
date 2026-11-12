@@ -135,7 +135,7 @@ struct AppearancePickerView: View {
         case .pearlPeony: "Level 4"
         case .ivoryOnyx: "Level 5"
         case .velvetVerdigris: "Level 7"
-        case .lavenderDusk: "Coming soon"
+        case .lavenderDusk: "Unavailable"
         case .meadowLinen: "Light & dark"
         }
     }
@@ -147,6 +147,7 @@ struct AppearancePickerView: View {
         let earned = levelUnlocks.contains(theme.rawValue)
         let selected = themeStore.selectedThemeID == theme
         let requiredMeals = ThemeProductCatalog.requiredMeals(for: theme)
+        let price = themePurchases.price(for: theme)
         return VStack(alignment: .leading, spacing: 8) {
             Button {
                 withAnimation(.easeInOut(duration: 0.35)) {
@@ -226,9 +227,11 @@ struct AppearancePickerView: View {
                         Text("\(max(0, requiredMeals - levelStore.count)) meals to earn free")
                             .font(.rafeFootnote.weight(.medium))
                             .foregroundStyle(Theme.textSecondary)
-                        Text("Or buy once · \(themePurchases.price(for: theme))")
-                            .font(.rafeFootnote.weight(.semibold))
-                            .foregroundStyle(Theme.accent)
+                        if !price.isEmpty {
+                            Text("Or buy once · \(price)")
+                                .font(.rafeFootnote.weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                        }
                     }
                     Spacer(minLength: 0)
                     Button {

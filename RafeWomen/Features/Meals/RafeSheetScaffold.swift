@@ -1,9 +1,5 @@
 import SwiftUI
 
-private extension Color {
-    static var rafeInk: Color { rafeStroke }
-}
-
 struct RafeSheetScaffold<Header: View, Card: View, Actions: View>: View {
     @ObservedObject private var kb = KeyboardMetrics.shared
     private let follow = Animation.interactiveSpring(response: 0.22, dampingFraction: 0.86)

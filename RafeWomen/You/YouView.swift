@@ -35,6 +35,7 @@ struct YouView: View {
     @Query private var periodLogModels: [PeriodLog]
     @State private var route: YouRoute? = nil
     @State private var showAppearancePicker = false
+    @State private var showWaterDiagnostics = false
     @State private var showLevels = false
     @State private var celebrationLevel: Int?
     @State private var themeStore = ThemeStore.shared
@@ -158,6 +159,12 @@ struct YouView: View {
         .sheet(isPresented: $showAppearancePicker) {
             AppearancePickerView()
                 .rafeCenteredContent()
+        }
+        .sheet(isPresented: $showWaterDiagnostics) {
+            WaterDiagnosticsSheet()
+                .rafeCenteredContent()
+                .presentationDetents([.medium, .large])
+                .presentationBackground(Color.rafeLinen)
         }
         .kindWordHost(show: $showKind, register: false)
         .fullScreenCover(isPresented: $showLevels) {
@@ -532,6 +539,11 @@ struct YouView: View {
             prow(.appearance, "Appearance", value: themeStore.selectedThemeTitle) {
                 showAppearancePicker = true
             }
+            AppIconRow()
+                .highPriorityGesture(
+                    LongPressGesture(minimumDuration: 0.8)
+                        .onEnded { _ in showWaterDiagnostics = true }
+                )
             prow(.activity, "Activity", value: actName) { route = .activity }
             prow(.goal, "Goal", value: goalName) { route = .goal }
             prow(.reminders, "Meal reminders", value: data.remindersEnabled ? "On" : nil) { route = .reminders }

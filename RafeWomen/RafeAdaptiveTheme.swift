@@ -21,13 +21,25 @@ extension Color {
     static var rafeSub: Color { Theme.textSecondary }
     static var rafeBrand: Color { Theme.accent }
     static var rafeOnBrand: Color { Theme.onPrimary }
+    static var rafeInk: Color { rafeStroke }
+    static var rafeMint: Color { Theme.accent }
+    static var rafeHairline: Color { Theme.hairline }
     static var rafeTrack: Color { Theme.track }
     static var rafeDisabled: Color { Theme.textSecondary.opacity(0.42) }
     static var rafeAccent: Color { Theme.petal }
     static var rafeAccentSoft: Color { Theme.petal.opacity(0.30) }
     static var rafeSelCard: Color { Theme.petal.opacity(0.16) }
     static var rafeButter: Color { Theme.butter }
-    static var rafeAqua: Color { Theme.aquaMist }
+    static var rafeAqua: Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark ? rgb(0x8FD8E0) : rgb(0x7CC7D2)
+        })
+    }
+    static var rafeAquaDeep: Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark ? rgb(0x7CC7D2) : rgb(0x2C6E7A)
+        })
+    }
     static var rafePeri: Color { Theme.periwinkle }
     static var rafeClay: Color { Theme.coralClay }
     static var rafeBerry: Color { Theme.berryAlert }

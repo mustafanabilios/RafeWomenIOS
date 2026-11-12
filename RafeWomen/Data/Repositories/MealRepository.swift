@@ -60,7 +60,8 @@ struct MealRepository {
 
     /// Find the reusable pantry template that matches a reviewed meal.
     func savedMeal(matching draft: MealDraft) -> Meal? {
-        (try? savedMeals())?.first(where: { Self.matches($0, draft) })
+        let baseDraft = Self.baseServingDraft(draft)
+        return (try? savedMeals())?.first(where: { Self.matches($0, baseDraft) })
     }
 
     func isSaved(_ draft: MealDraft) -> Bool {
@@ -71,23 +72,25 @@ struct MealRepository {
     @MainActor
     @discardableResult
     func saveToPantry(_ draft: MealDraft, countSlot: Bool = true) throws -> Meal {
-        if let existing = savedMeal(matching: draft) { return existing }
+        let baseDraft = Self.baseServingDraft(draft)
+        if let existing = savedMeal(matching: baseDraft) { return existing }
         let template = Meal(
             createdAt: .distantPast,
-            mealType: draft.mealType,
-            title: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
-            calories: draft.calories,
-            proteinGrams: draft.proteinGrams,
-            carbohydrateGrams: draft.carbohydrateGrams,
-            fatGrams: draft.fatGrams,
-            fiberGrams: draft.fiberGrams,
+            mealType: baseDraft.mealType,
+            title: baseDraft.title.trimmingCharacters(in: .whitespacesAndNewlines),
+            calories: baseDraft.calories,
+            proteinGrams: baseDraft.proteinGrams,
+            carbohydrateGrams: baseDraft.carbohydrateGrams,
+            fatGrams: baseDraft.fatGrams,
+            fiberGrams: baseDraft.fiberGrams,
             source: .saved,
-            analysisStatus: draft.analysisStatus,
-            userEditedAfterAnalysis: draft.userEditedAfterAnalysis,
-            notes: draft.notes.isEmpty ? nil : draft.notes,
+            analysisStatus: baseDraft.analysisStatus,
+            userEditedAfterAnalysis: baseDraft.userEditedAfterAnalysis,
+            notes: baseDraft.notes.isEmpty ? nil : baseDraft.notes,
             isPantryTemplate: true,
             pantrySlotCounted: countSlot,
-            pantrySavedAt: .now
+            pantrySavedAt: .now,
+            servingMultiplier: 1
         )
         return try add(template)
     }
@@ -100,6 +103,20 @@ struct MealRepository {
         try modelContext.save()
         NotificationCenter.default.post(name: .rafeMealsChanged, object: nil)
         return releasedCountedSlot
+    }
+
+    private static func baseServingDraft(_ draft: MealDraft) -> MealDraft {
+        var result = draft
+        let multiplier = draft.servingMultiplier.isFinite && draft.servingMultiplier > 0
+            ? draft.servingMultiplier
+            : 1
+        result.calories = (draft.calories / multiplier).rounded()
+        result.proteinGrams = (draft.proteinGrams / multiplier).rounded()
+        result.carbohydrateGrams = (draft.carbohydrateGrams / multiplier).rounded()
+        result.fatGrams = (draft.fatGrams / multiplier).rounded()
+        result.fiberGrams = draft.fiberGrams.map { ($0 / multiplier).rounded() }
+        result.servingMultiplier = 1
+        return result
     }
 
     private static func matches(_ meal: Meal, _ draft: MealDraft) -> Bool {

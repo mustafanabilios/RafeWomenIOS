@@ -81,6 +81,7 @@ final class Meal {
     var carbohydrateGrams: Double = 0
     var fatGrams: Double = 0
     var fiberGrams: Double?
+    var servingMultiplier: Double = 1
 
     // Internal (not private) so SwiftData predicates in repositories can
     // filter on the stored raw value directly.
@@ -113,7 +114,8 @@ final class Meal {
         notes: String? = nil,
         isPantryTemplate: Bool = false,
         pantrySlotCounted: Bool = false,
-        pantrySavedAt: Date? = nil
+        pantrySavedAt: Date? = nil,
+        servingMultiplier: Double = 1
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -132,6 +134,7 @@ final class Meal {
         self.isPantryTemplate = isPantryTemplate
         self.pantrySlotCounted = pantrySlotCounted
         self.pantrySavedAt = pantrySavedAt
+        self.servingMultiplier = servingMultiplier
     }
 
     // MARK: - Typed accessors

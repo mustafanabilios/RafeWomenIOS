@@ -80,6 +80,11 @@ final class ThemePurchaseStore: ObservableObject {
                    transaction.productType == .nonConsumable {
                     await transaction.finish()
                 }
+                if case .verified(let transaction) = update,
+                   SubscriptionCenter.storeKitProductIDs.contains(transaction.productID) {
+                    await SubscriptionCenter.shared.refresh()
+                    await Gatekeeper.shared.refresh()
+                }
                 await self?.refreshEntitlements()
             }
         }
@@ -108,7 +113,7 @@ final class ThemePurchaseStore: ObservableObject {
 
     func price(for theme: RafeThemeID) -> String {
         guard let productID = ThemeProductCatalog.productID(for: theme) else { return "" }
-        return products[productID]?.displayPrice ?? "Price unavailable"
+        return products[productID]?.displayPrice ?? ""
     }
 
     func owns(_ theme: RafeThemeID) -> Bool {

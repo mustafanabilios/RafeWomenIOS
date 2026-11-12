@@ -609,7 +609,7 @@ struct InsightsV2View: View {
                 Text("Help Rafe’s pantry grow")
                     .font(.themeSerif(size: 13, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
-                Text("Share anonymous nutrition numbers (no photos or text) from your meals about once a week to improve Rafe’s food list? You can stop anytime in You.")
+                Text("Share these nutrition values and a one-way food-name hash? Your notes, photos, and account details stay private.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

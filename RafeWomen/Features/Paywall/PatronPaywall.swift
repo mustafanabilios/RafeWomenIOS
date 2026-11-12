@@ -82,6 +82,8 @@ final class PatronStore: ObservableObject {
             await Gatekeeper.shared.refresh()
             return result == .success && isPro
         } catch {
+            await refresh()
+            await Gatekeeper.shared.refresh()
             return false
         }
     }
@@ -96,6 +98,7 @@ final class PatronStore: ObservableObject {
             return result == .success && isPro
         } catch {
             await refresh()
+            await Gatekeeper.shared.refresh()
             return isPro
         }
     }
@@ -241,6 +244,7 @@ struct PatronPaywallView: View {
     @State private var listSeed = UUID()
     @State private var burst: [BurstPetal] = []
     @State private var purchased = false
+    @State private var premiumChecked = false
     @State private var toast: String?
 
     private struct BurstPetal: Identifiable {
@@ -251,14 +255,18 @@ struct PatronPaywallView: View {
         let color: Color
     }
 
-    private let freeList: [(String, String)] = [
-        ("5 meal estimates a week", "describe your plate in words"),
-        ("3 photo & barcode scans to try", "then they're part of Pro"),
-        ("30-day meadow memory", "your recent blooms, safe"),
-        ("200+ familiar foods", "quick matches for everyday meals"),
-        ("Meadow, bouquet & whispers", "the whole soul of Rafe"),
-        ("Privacy, free forever", "no ads, no tracing, no selling")
-    ]
+    private var freeList: [(String, String)] {
+        let weeklyLimit = WeeklyModelAnalysisLimit.maximumSuccessfulAnalyses
+        let analysisWord = weeklyLimit == 1 ? "estimate" : "estimates"
+        return [
+            ("\(weeklyLimit) meal \(analysisWord) a week", "describe your plate in words"),
+            ("3 photo & barcode scans to try", "then they're part of Pro"),
+            ("30-day meadow memory", "your recent blooms, safe"),
+            ("200+ familiar foods", "quick matches for everyday meals"),
+            ("Meadow, bouquet & whispers", "the whole soul of Rafe"),
+            ("Privacy, free forever", "no ads, no tracing, no selling")
+        ]
+    }
     private let proList: [(String, String)] = [
         ("Unlimited analyses", "every plate, every craving, every time"),
         ("Forever memory", "every bloom since day one — yours"),
@@ -300,7 +308,11 @@ struct PatronPaywallView: View {
         }
         .onAppear {
             selectDefaultPlanIfNeeded()
-            Task { await store.refresh() }
+            Task {
+                await store.refresh()
+                if store.isPro { dismiss() }
+                else { premiumChecked = true }
+            }
             if reduce {
                 bloomed = true
                 sketchVisible = false
@@ -313,6 +325,17 @@ struct PatronPaywallView: View {
         }
         .onChange(of: store.products.map(\.id)) { _, _ in
             selectDefaultPlanIfNeeded()
+        }
+        .onChange(of: store.isPro) { _, isPro in
+            if isPro { dismiss() }
+        }
+        .overlay {
+            if !premiumChecked {
+                ZStack {
+                    Color.rafeLinen.ignoresSafeArea()
+                    ProgressView().tint(Color.rafeBrand)
+                }
+            }
         }
     }
 
@@ -772,8 +795,6 @@ private struct RiseModifier: ViewModifier {
 private extension Color {
     enum rafe { case lilac }
     init(rafe: rafe) { self = Color(red: 0.72, green: 0.75, blue: 0.91) }
-    static var rafeInk: Color { rafeStroke }
-    static var rafeMint: Color { rafeBrand }
 }
 
 // MARK: - Preview

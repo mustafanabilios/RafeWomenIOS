@@ -14,6 +14,23 @@ struct MealBreakdownView: View {
 
     let items: [FoodItem]
     let totalCalories: Double
+    let proteinGrams: Double?
+    let carbohydrateGrams: Double?
+    let fatGrams: Double?
+
+    init(
+        items: [FoodItem],
+        totalCalories: Double,
+        proteinGrams: Double? = nil,
+        carbohydrateGrams: Double? = nil,
+        fatGrams: Double? = nil
+    ) {
+        self.items = items
+        self.totalCalories = totalCalories
+        self.proteinGrams = proteinGrams
+        self.carbohydrateGrams = carbohydrateGrams
+        self.fatGrams = fatGrams
+    }
 
     @State private var appeared = false
     @State private var displayedTotal: Double = 0
@@ -46,6 +63,9 @@ struct MealBreakdownView: View {
             withAnimation(.easeOut(duration: 1.1).delay(Double(items.count) * 0.1)) {
                 displayedTotal = totalCalories
             }
+        }
+        .onChange(of: totalCalories) { _, updated in
+            withAnimation(.snappy(duration: 0.25)) { displayedTotal = updated }
         }
     }
 
@@ -107,10 +127,11 @@ struct MealBreakdownView: View {
                             .font(.rafeFootnote.weight(.bold))
                             .foregroundStyle(RafeColor.coral.opacity(0.75))
                     }
-                    Text(item.calories, format: .number.precision(.fractionLength(0)))
+                    Text("\(Int(item.calories.rounded()))")
                         .font(.rafeBody.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(RafeColor.textPrimary)
+                        .contentTransition(.numericText())
                     Text("kcal")
                         .font(.rafeFootnote)
                         .foregroundStyle(RafeColor.textSecondary)
@@ -146,10 +167,11 @@ struct MealBreakdownView: View {
             Spacer(minLength: RafeSpacing.s)
 
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(displayedTotal, format: .number.precision(.fractionLength(0)))
+                Text("\(Int(displayedTotal.rounded()))")
                     .font(Font.themeSerif(.title2, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(RafeColor.coral)
+                    .contentTransition(.numericText())
                 Text("kcal")
                     .font(.rafeFootnote)
                     .foregroundStyle(RafeColor.textSecondary)
@@ -166,14 +188,23 @@ struct MealBreakdownView: View {
     }
 
     private var macroFootnote: some View {
-        let protein = items.reduce(0) { $0 + $1.proteinGrams }
-        let carbs = items.reduce(0) { $0 + $1.carbohydrateGrams }
-        let fat = items.reduce(0) { $0 + $1.fatGrams }
-        return Text("Protein \(Int(protein.rounded())) g  ·  Carbs \(Int(carbs.rounded())) g  ·  Fat \(Int(fat.rounded())) g")
-            .font(.rafeFootnote)
-            .foregroundStyle(RafeColor.textSecondary)
-            .opacity(appeared ? 1 : 0)
-            .animation(.easeOut(duration: 0.4).delay(Double(items.count) * 0.1 + 0.2), value: appeared)
+        let protein = proteinGrams ?? items.reduce(0) { $0 + $1.proteinGrams }
+        let carbs = carbohydrateGrams ?? items.reduce(0) { $0 + $1.carbohydrateGrams }
+        let fat = fatGrams ?? items.reduce(0) { $0 + $1.fatGrams }
+        return HStack(spacing: 3) {
+            Text("Protein")
+            Text("\(Int(protein.rounded()))").contentTransition(.numericText())
+            Text("g · Carbs")
+            Text("\(Int(carbs.rounded()))").contentTransition(.numericText())
+            Text("g · Fat")
+            Text("\(Int(fat.rounded()))").contentTransition(.numericText())
+            Text("g")
+        }
+        .font(.rafeFootnote)
+        .foregroundStyle(RafeColor.textSecondary)
+        .monospacedDigit()
+        .opacity(appeared ? 1 : 0)
+        .animation(.easeOut(duration: 0.4).delay(Double(items.count) * 0.1 + 0.2), value: appeared)
     }
 }
 

@@ -99,7 +99,7 @@ final class InMemoryLifeStageRepository: LifeStageRepository {
         logs.sorted { $0.startDate < $1.startDate }
     }
 
-    func logPeriodStart(on day: Date, source: String) {
+    func logPeriodStart(on day: Date, source: String = "user") {
         let start = startOfDay(day)
         guard !logs.contains(where: { startOfDay($0.startDate) == start }) else { return }
         logs.append(PeriodLogRecord(id: UUID(), startDate: start, endDate: nil))
@@ -195,7 +195,7 @@ final class PersistentLifeStageRepository: LifeStageRepository {
             .sorted { $0.startDate < $1.startDate }
     }
 
-    func logPeriodStart(on day: Date, source: String) {
+    func logPeriodStart(on day: Date, source: String = "user") {
         let start = startOfDay(day)
         let dayEnd = calendar.date(byAdding: .day, value: 1, to: start) ?? start
         let alreadyLogged = fetchAll(PeriodLog.self).contains {

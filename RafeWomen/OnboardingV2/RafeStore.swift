@@ -34,30 +34,36 @@ final class RafeStore: ObservableObject {
     func purchase(_ id: String) async {
         guard let product = products[id] else {
             lastError = "This plan is unavailable right now."
+            await refreshStatus()
+            await Gatekeeper.shared.refresh()
             return
         }
 
+        var completedPurchase = false
         do {
             switch try await product.purchase() {
             case .success(let verification):
-                guard case .verified(let transaction) = verification else {
+                if case .verified(let transaction) = verification {
+                    await transaction.finish()
+                    lastError = nil
+                    completedPurchase = true
+                } else {
                     lastError = "We couldn’t verify the purchase. Please try again."
-                    return
-                }
-                await transaction.finish()
-                lastError = nil
-                await refreshStatus()
-                await Gatekeeper.shared.refresh()
-                if !isSubscribed {
-                    lastError = "The subscription isn’t active yet. Please try again."
                 }
             case .userCancelled, .pending:
                 break
             @unknown default:
                 break
             }
+            await refreshStatus()
+            await Gatekeeper.shared.refresh()
+            if completedPurchase && !isSubscribed {
+                lastError = "The subscription isn’t active yet. Please try again."
+            }
         } catch {
             lastError = "Something went wrong. Please try again."
+            await refreshStatus()
+            await Gatekeeper.shared.refresh()
         }
     }
 
@@ -73,6 +79,8 @@ final class RafeStore: ObservableObject {
             }
         } catch {
             lastError = "Restore failed. Check your Apple ID and try again."
+            await refreshStatus()
+            await Gatekeeper.shared.refresh()
         }
     }
 

@@ -14,6 +14,8 @@ struct RafeWidgetSnapshot: Codable {
     var fG: Double = 0
     var water: Int = 0
     var waterGoal: Int = 8
+    var waterMilliliters: Double? = nil
+    var waterGoalMilliliters: Double? = nil
     var stems: [StemSnap] = []
     var weekFlowers: [Bool] = Array(repeating: false, count: 7)
     var cycleDay: Int? = nil
@@ -42,7 +44,7 @@ struct RafeWidgetSnapshot: Codable {
 
 enum RafeWidgetKit {
     static let group = "group.com.mustafanabil.rafe.shared"
-    static var defaults: UserDefaults { UserDefaults(suiteName: group)! }
+    static var defaults: UserDefaults { UserDefaults(suiteName: group) ?? .standard }
 
     static func dayKey() -> String {
         let formatter = DateFormatter()
@@ -72,20 +74,6 @@ enum RafeWidgetKit {
     }
 
     static func water() -> Int { defaults.integer(forKey: waterKey) }
-
-    @discardableResult
-    static func addWater(goal: Int = 8) -> Int {
-        let value = min(goal, water() + 1)
-        defaults.set(value, forKey: waterKey)
-        return value
-    }
-
-    @discardableResult
-    static func removeWater(glasses: Int = 1) -> Int {
-        let value = max(0, water() - max(glasses, 0))
-        defaults.set(value, forKey: waterKey)
-        return value
-    }
 
     struct PendingLog: Codable {
         var id: UUID

@@ -342,8 +342,8 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
 
         let netStart = Date()
         let fallbackModel = Self.firstModel(service: model.service)
-        await SubscriptionCenter.shared.refresh()
-        let isPro = await MainActor.run { SubscriptionCenter.shared.isPremium }
+        await Gatekeeper.shared.refresh()
+        let isPro = await MainActor.run { Gatekeeper.shared.premium || PatronStore.shared.isPro }
         guard AIConsent.granted else {
             let fallback = Self.localOnlyFallback(for: input)
             route.finalSource = "fallback"

@@ -142,9 +142,11 @@ struct GateChipView: View {
 
 struct SavedMealsMeter: View {
     var used: Int
+    @ObservedObject private var gk = Gatekeeper.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        if !gk.premium {
+            VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 ForEach(0..<GateConfig.savedMeals, id: \.self) { index in
                     Circle()
@@ -161,6 +163,7 @@ struct SavedMealsMeter: View {
                     .font(.themeSerif(size: 11, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
             }
+        }
         }
     }
 }

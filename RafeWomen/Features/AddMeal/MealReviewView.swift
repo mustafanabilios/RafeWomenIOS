@@ -16,6 +16,9 @@ import UIKit
 struct MealReviewView: View {
 
     @State private var draft: MealDraft
+    @State private var base: ServingBase
+    @State private var multiplier: Double
+    @State private var servingEntranceActive = false
     #if DEBUG
     @State private var showRoutingTrace = false
     @State private var routingTraceText = ""
@@ -26,8 +29,76 @@ struct MealReviewView: View {
     @ObservedObject private var gk = Gatekeeper.shared
 
     init(initialDraft: MealDraft, onSave: @escaping () -> Void) {
+        let initialMultiplier = ServingMath.steps[ServingMath.index(initialDraft.servingMultiplier)]
         _draft = State(initialValue: initialDraft)
+        _multiplier = State(initialValue: initialMultiplier)
+        _base = State(initialValue: ServingBase(draft: initialDraft, multiplier: initialMultiplier))
         self.onSave = onSave
+    }
+
+    private struct ServingBase {
+        var calories: Int
+        var protein: Int
+        var carbohydrates: Int
+        var fat: Int
+        var fiber: Int?
+
+        init(draft: MealDraft, multiplier: Double) {
+            let safeMultiplier = multiplier.isFinite && multiplier > 0 ? multiplier : 1
+            calories = Int((draft.calories / safeMultiplier).rounded())
+            protein = Int((draft.proteinGrams / safeMultiplier).rounded())
+            carbohydrates = Int((draft.carbohydrateGrams / safeMultiplier).rounded())
+            fat = Int((draft.fatGrams / safeMultiplier).rounded())
+            fiber = draft.fiberGrams.map { Int(($0 / safeMultiplier).rounded()) }
+        }
+
+        init(analysis: MealAnalysisResult) {
+            calories = Int(analysis.calories.rounded())
+            protein = Int(analysis.proteinGrams.rounded())
+            carbohydrates = Int(analysis.carbohydrateGrams.rounded())
+            fat = Int(analysis.fatGrams.rounded())
+            fiber = analysis.fiberGrams.map { Int($0.rounded()) }
+        }
+    }
+
+    private var scaledCalories: Int { ServingMath.scaled(base.calories, multiplier) }
+    private var scaledProtein: Int { ServingMath.scaled(base.protein, multiplier) }
+    private var scaledCarbohydrates: Int { ServingMath.scaled(base.carbohydrates, multiplier) }
+    private var scaledFat: Int { ServingMath.scaled(base.fat, multiplier) }
+    private var scaledFiber: Double? { base.fiber.map { Double(ServingMath.scaled($0, multiplier)) } }
+
+    private var scaledItems: [FoodItem] {
+        draft.items.map { item in
+            var scaled = item
+            scaled.calories = Double(ServingMath.scaled(Int(item.calories.rounded()), multiplier))
+            scaled.proteinGrams = Double(ServingMath.scaled(Int(item.proteinGrams.rounded()), multiplier))
+            scaled.carbohydrateGrams = Double(ServingMath.scaled(Int(item.carbohydrateGrams.rounded()), multiplier))
+            scaled.fatGrams = Double(ServingMath.scaled(Int(item.fatGrams.rounded()), multiplier))
+            scaled.fiberGrams = item.fiberGrams.map { Double(ServingMath.scaled(Int($0.rounded()), multiplier)) }
+            return scaled
+        }
+    }
+
+    private var draftForCurrentServing: MealDraft {
+        var result = draft
+        result.calories = Double(scaledCalories)
+        result.proteinGrams = Double(scaledProtein)
+        result.carbohydrateGrams = Double(scaledCarbohydrates)
+        result.fatGrams = Double(scaledFat)
+        result.fiberGrams = scaledFiber
+        result.servingMultiplier = multiplier
+        return result
+    }
+
+    private var draftForBaseServing: MealDraft {
+        var result = draft
+        result.calories = Double(base.calories)
+        result.proteinGrams = Double(base.protein)
+        result.carbohydrateGrams = Double(base.carbohydrates)
+        result.fatGrams = Double(base.fat)
+        result.fiberGrams = base.fiber.map(Double.init)
+        result.servingMultiplier = 1
+        return result
     }
 
     var body: some View {
@@ -57,10 +128,25 @@ struct MealReviewView: View {
                     }
 
                     if !draft.items.isEmpty {
-                        MealBreakdownView(items: draft.items, totalCalories: draft.calories)
-                            .id(draft.analysisRefreshToken)
-                            .transition(.opacity)
+                        MealBreakdownView(
+                            items: scaledItems,
+                            totalCalories: Double(scaledCalories),
+                            proteinGrams: Double(scaledProtein),
+                            carbohydrateGrams: Double(scaledCarbohydrates),
+                            fatGrams: Double(scaledFat)
+                        )
+                        .id(draft.analysisRefreshToken)
+                        .transition(.opacity)
                     }
+
+                    ServingSizeCard(
+                        multiplier: $multiplier,
+                        baseKcal: base.calories,
+                        referenceDescription: servingReferenceDescription,
+                        referenceKcalLabel: servingReferenceKcalLabel,
+                        referenceKind: servingReferenceKind,
+                        onEntranceChange: { servingEntranceActive = $0 }
+                    )
 
                     SectionDivider(variant: .review)
                     fields
@@ -78,12 +164,12 @@ struct MealReviewView: View {
 
             HStack(alignment: .center, spacing: RafeSpacing.s) {
                 SaveToPantryButton(
-                    isSaved: MealRepository(modelContext: modelContext).isSaved(draft),
+                    isSaved: MealRepository(modelContext: modelContext).isSaved(draftForCurrentServing),
                     onSave: {
                         gk.gated(.savedMeals) {
                             do {
                                 try MealRepository(modelContext: modelContext).saveToPantry(
-                                    draft, countSlot: !gk.premium
+                                    draftForBaseServing, countSlot: !gk.premium
                                 )
                             }
                             catch { }
@@ -111,9 +197,13 @@ struct MealReviewView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RafeColor.background.ignoresSafeArea())
+        .onChange(of: multiplier) { _, _ in
+            synchronizeDraftNumbers()
+        }
         .onChange(of: draft) { previous, updated in
-            // A producer refresh is not a user edit; keep normal review edits flagged.
-            guard previous.analysisRefreshToken == updated.analysisRefreshToken else { return }
+            // A producer refresh and the card's entrance motion are not user edits.
+            guard previous.analysisRefreshToken == updated.analysisRefreshToken,
+                  !servingEntranceActive else { return }
             if updated.analysisStatus == .analyzed {
                 draft.userEditedAfterAnalysis = true
             }
@@ -145,6 +235,7 @@ struct MealReviewView: View {
     private func applyRefinement(_ update: AnalysisRefinement) {
         guard update.id == draft.analysisRefinementID, !draft.userEditedAfterAnalysis else { return }
         let analysis = update.analysis
+        base = ServingBase(analysis: analysis)
         var refreshed = draft
         refreshed.title = analysis.title
         refreshed.calories = analysis.calories
@@ -167,11 +258,35 @@ struct MealReviewView: View {
             }
             return item
         }
-        withAnimation(.easeInOut(duration: 0.25)) { draft = refreshed }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            draft = refreshed
+            synchronizeDraftNumbers()
+        }
+    }
+
+    private var servingReferenceDescription: String {
+        if draft.imageLocalIdentifier != nil {
+            return "The photo showed a full plate — tell Rafe what yours was."
+        }
+        if draft.analysisStatus == .analyzed {
+            return "Rafe's estimate starts with one serving — tell Rafe how much you had."
+        }
+        return "One serving is a starting point — tell Rafe how much you had."
+    }
+
+    private var servingReferenceKcalLabel: String {
+        if draft.imageLocalIdentifier != nil { return "in the photo" }
+        return draft.analysisStatus == .analyzed ? "in the estimate" : "per serving"
+    }
+
+    private var servingReferenceKind: String {
+        if draft.imageLocalIdentifier != nil { return "photo" }
+        if draft.analysisStatus == .analyzed { return "the estimate" }
+        return draft.source == .saved ? "your saved serving" : "your entry"
     }
 
     private var canSave: Bool {
-        !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.calories > 0
+        !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && scaledCalories > 0
     }
 
     // MARK: - Sections
@@ -255,12 +370,28 @@ struct MealReviewView: View {
                 .pickerStyle(.segmented)
             }
 
-            RafeMealNumberField(label: "Calories", value: $draft.calories, suffix: "kcal")
+            RafeMealNumberField(
+                label: "Calories",
+                value: servingBinding(\.calories, draftValue: $draft.calories),
+                suffix: "kcal"
+            )
 
             HStack(spacing: RafeSpacing.m) {
-                RafeMealNumberField(label: "Protein", value: $draft.proteinGrams, suffix: "g")
-                RafeMealNumberField(label: "Carbs", value: $draft.carbohydrateGrams, suffix: "g")
-                RafeMealNumberField(label: "Fat", value: $draft.fatGrams, suffix: "g")
+                RafeMealNumberField(
+                    label: "Protein",
+                    value: servingBinding(\.protein, draftValue: $draft.proteinGrams),
+                    suffix: "g"
+                )
+                RafeMealNumberField(
+                    label: "Carbs",
+                    value: servingBinding(\.carbohydrates, draftValue: $draft.carbohydrateGrams),
+                    suffix: "g"
+                )
+                RafeMealNumberField(
+                    label: "Fat",
+                    value: servingBinding(\.fat, draftValue: $draft.fatGrams),
+                    suffix: "g"
+                )
             }
 
             RafeField(label: "Notes") {
@@ -278,6 +409,30 @@ struct MealReviewView: View {
         .clipShape(RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius))
     }
 
+    private func servingBinding(
+        _ keyPath: WritableKeyPath<ServingBase, Int>,
+        draftValue: Binding<Double>
+    ) -> Binding<Double> {
+        Binding(
+            get: { Double(ServingMath.scaled(base[keyPath: keyPath], multiplier)) },
+            set: { editedValue in
+                base[keyPath: keyPath] = ServingMath.base(
+                    fromEdited: Int(editedValue.rounded()), multiplier
+                )
+                draftValue.wrappedValue = Double(ServingMath.scaled(base[keyPath: keyPath], multiplier))
+            }
+        )
+    }
+
+    private func synchronizeDraftNumbers() {
+        draft.calories = Double(scaledCalories)
+        draft.proteinGrams = Double(scaledProtein)
+        draft.carbohydrateGrams = Double(scaledCarbohydrates)
+        draft.fatGrams = Double(scaledFat)
+        draft.fiberGrams = scaledFiber
+        draft.servingMultiplier = multiplier
+    }
+
     // MARK: - Save
 
     static func log(_ meal: Meal, in modelContext: ModelContext) throws {
@@ -286,11 +441,12 @@ struct MealReviewView: View {
     }
 
     private func save() {
+        let savedDraft = draftForCurrentServing
         do {
-            let meal = draft.makeMeal()
+            let meal = savedDraft.makeMeal()
             try Self.log(meal, in: modelContext)
-            rememberBarcodeMeal()
-            DonationService.recordModelMeal(meal: meal, draft: draft)
+            rememberBarcodeMeal(using: savedDraft)
+            DonationService.recordModelMeal(meal: meal, draft: savedDraft)
         } catch {
             // Persistence failures surface through the disabled save
             // state staying available; the draft is not lost.
@@ -298,22 +454,22 @@ struct MealReviewView: View {
         onSave()
     }
 
-    private func rememberBarcodeMeal() {
-        guard let code = draft.barcodeCode else { return }
-        let itemGrams = draft.items.compactMap { item in
+    private func rememberBarcodeMeal(using savedDraft: MealDraft) {
+        guard let code = savedDraft.barcodeCode else { return }
+        let itemGrams = savedDraft.items.compactMap { item in
             item.portionDescription.flatMap { RootNorm.grams(in: $0) }
         }.reduce(0, +)
-        let grams = RootNorm.grams(in: draft.notes)
-            ?? RootNorm.grams(in: draft.title)
-            ?? draft.barcodeGrams
+        let grams = RootNorm.grams(in: savedDraft.notes)
+            ?? RootNorm.grams(in: savedDraft.title)
+            ?? savedDraft.barcodeGrams
             ?? (itemGrams > 0 ? itemGrams : 100)
         guard grams > 0, grams.isFinite else { return }
         BarcodeMemory.remember(code, .init(
-            name: draft.title,
-            kcalPer100: draft.calories * 100 / grams,
-            p: draft.proteinGrams * 100 / grams,
-            c: draft.carbohydrateGrams * 100 / grams,
-            f: draft.fatGrams * 100 / grams,
+            name: savedDraft.title,
+            kcalPer100: savedDraft.calories * 100 / grams,
+            p: savedDraft.proteinGrams * 100 / grams,
+            c: savedDraft.carbohydrateGrams * 100 / grams,
+            f: savedDraft.fatGrams * 100 / grams,
             grams: grams
         ))
     }
@@ -422,6 +578,7 @@ struct RafeMealNumberField: View {
                 TextField("0", value: $value, format: .number)
                     .font(.rafeHeadline)
                     .monospacedDigit()
+                    .contentTransition(.numericText())
                     .keyboardType(.decimalPad)
                 if !suffix.isEmpty {
                     Text(suffix)

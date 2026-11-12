@@ -135,6 +135,7 @@ struct SavedMealsPage: View {
     var onRelease: (Item) -> Void
     var onOpenGate: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var gk = Gatekeeper.shared
     @State private var appeared = false
 
     var body: some View {
@@ -146,9 +147,11 @@ struct SavedMealsPage: View {
                 Text("plates you love, one tap away.")
                     .font(.themeSerif(size: 13, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
-                PetalMeterRow(used: used)
-                    .frame(maxWidth: .infinity)
-                if used >= GateConfig.savedMeals {
+                if !gk.premium {
+                    PetalMeterRow(used: used)
+                        .frame(maxWidth: .infinity)
+                }
+                if !gk.premium && used >= GateConfig.savedMeals {
                     HStack {
                         Text("your pantry is full — Premium shelves are unlimited.")
                             .font(.themeSerif(size: 11.5, weight: .medium).italic())

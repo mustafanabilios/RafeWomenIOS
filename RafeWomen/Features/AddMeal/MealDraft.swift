@@ -18,6 +18,7 @@ struct MealDraft: Hashable {
     var carbohydrateGrams: Double = 0
     var fatGrams: Double = 0
     var fiberGrams: Double?
+    var servingMultiplier: Double = 1
     var notes: String = ""
     /// Per-item breakdown from an analysis, shown animated on review.
     var items: [FoodItem] = []
@@ -67,7 +68,8 @@ struct MealDraft: Hashable {
             imageLocalIdentifier: imageLocalIdentifier,
             analysisStatus: analysisStatus,
             userEditedAfterAnalysis: userEditedAfterAnalysis,
-            notes: notes.isEmpty ? nil : notes
+            notes: notes.isEmpty ? nil : notes,
+            servingMultiplier: servingMultiplier
         )
     }
 
@@ -100,6 +102,7 @@ struct MealDraft: Hashable {
         carbohydrateGrams = meal.carbohydrateGrams
         fatGrams = meal.fatGrams
         fiberGrams = meal.fiberGrams
+        servingMultiplier = meal.servingMultiplier
         notes = meal.notes ?? ""
         source = .saved
         analysisStatus = .notAnalyzed

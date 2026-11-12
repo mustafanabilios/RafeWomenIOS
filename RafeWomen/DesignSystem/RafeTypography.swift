@@ -16,6 +16,12 @@ extension Font {
     static var rafeSubheadline: Font { .themeSans(.subheadline) }
     static var rafeFootnote: Font { .themeSans(.footnote) }
     static var rafeWordmark: Font { .themeSerif(size: 32, weight: .semibold) }
+    static func rafeSans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .themeSans(size: size, weight: weight)
+    }
+    static func rafeSerif(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .themeSerif(size: size, weight: weight)
+    }
 }
 
 extension View {

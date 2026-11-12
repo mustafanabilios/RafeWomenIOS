@@ -5,9 +5,8 @@
 //  Offline stand-in for the RevenueCat-backed service. It mirrors the
 //  configured entitlement `premium`, offering `default`, and subscription
 //  products `rafe.weekly`, `rafe.monthly`, `rafe.yearly` — so
-//  the paywall feature can be built against the same shape. The display
-//  prices here are clearly-labelled mock values; the real service reads
-//  prices live from store products and never hardcodes them.
+//  the paywall feature can be built against the same shape. It deliberately
+//  provides no display price; real prices come from StoreKit or RevenueCat.
 //
 
 import Foundation
@@ -24,19 +23,19 @@ final class MockSubscriptionService: SubscriptionServicing {
                 productIdentifier: "rafe.weekly",
                 title: "Weekly",
                 period: .weekly,
-                displayPrice: "Mock price — set in RevenueCat"
+                displayPrice: ""
             ),
             SubscriptionPackage(
                 productIdentifier: "rafe.monthly",
                 title: "Monthly",
                 period: .monthly,
-                displayPrice: "Mock price — set in RevenueCat"
+                displayPrice: ""
             ),
             SubscriptionPackage(
                 productIdentifier: "rafe.yearly",
                 title: "Annual",
                 period: .annual,
-                displayPrice: "Mock price — set in RevenueCat"
+                displayPrice: ""
             )
         ]
     )

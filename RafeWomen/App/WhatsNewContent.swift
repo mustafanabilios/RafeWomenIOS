@@ -8,40 +8,40 @@ struct WhatsNewHighlight: Identifiable {
 }
 
 enum WhatsNewContent {
-    static let catalogID = "2026-11-10-final"
+    static let catalogID = "2026-11-12-b17"
 
     static var presentationID: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
         return "\(catalogID)-\(build)"
     }
 
-    static let title = "Your garden, level by level"
-    static let subtitle = "A few new things to grow into with Rafe."
+    static let title = "Fresh water, fresh look"
+    static let subtitle = "A few new things to sip, tap, and slide in Rafe."
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
-            id: "levels",
-            symbol: "leaf",
-            title: "Levels",
-            detail: "Every meal you log grows your garden through 8 levels."
+            id: "water",
+            symbol: "drop.fill",
+            title: "A home for your water",
+            detail: "Tap the bottle on Home to open your water page: quick pours, a custom amount, your own daily goal, and today's sips at a glance."
         ),
         WhatsNewHighlight(
-            id: "themes",
-            symbol: "paintpalette",
-            title: "Earn themes as you go",
-            detail: "Pearl & Peony at Level 4, Ivory & Onyx at Level 5, Velvet & Verdigris at Level 7, or buy any of them once."
+            id: "water-widget",
+            symbol: "square.grid.2x2",
+            title: "Water on your Home Screen",
+            detail: "With Pro, the Rafe widget shows a little bottle that fills as you drink. Tap it to jump straight to your water page."
         ),
         WhatsNewHighlight(
-            id: "pro-gift",
-            symbol: "gift",
-            title: "A month of Pro, on us",
-            detail: "Reach Level 6 (500 meals) and get one month of Rafe Pro."
+            id: "portion",
+            symbol: "slider.horizontal.3",
+            title: "How much did you have?",
+            detail: "A new portion slider on the meal review lets you pick from a quarter to double the serving, and the numbers follow along."
         ),
         WhatsNewHighlight(
-            id: "your-choice",
-            symbol: "hand.raised",
-            title: "Your privacy, your choice",
-            detail: "Rafe now asks before sending a meal to its AI estimate service, and you can turn it off anytime in You."
+            id: "icons",
+            symbol: "app.badge",
+            title: "A new icon, and three more",
+            detail: "Rafe has a fresh icon. Choose Meadow Linen, Pearl & Peony, Velvet & Verdigris, or Onyx Night under You → App icon."
         )
     ]
 }

@@ -16,6 +16,8 @@ struct RafeWidgetSnapshot: Codable {
     var fG: Double = 0
     var water: Int = 0
     var waterGoal: Int = 8
+    var waterMilliliters: Double? = nil
+    var waterGoalMilliliters: Double? = nil
     var stems: [StemSnap] = []
     var weekFlowers: [Bool] = Array(repeating: false, count: 7)
     var cycleDay: Int? = nil
@@ -44,7 +46,7 @@ struct RafeWidgetSnapshot: Codable {
 
 enum RafeWidgetKit {
     static let group = "group.com.mustafanabil.rafe.shared"
-    static var defaults: UserDefaults { UserDefaults(suiteName: group)! }
+    static var defaults: UserDefaults { UserDefaults(suiteName: group) ?? .standard }
 
     static func dayKey() -> String {
         let formatter = DateFormatter()
@@ -74,20 +76,6 @@ enum RafeWidgetKit {
     }
 
     static func water() -> Int { defaults.integer(forKey: waterKey) }
-
-    @discardableResult
-    static func addWater(goal: Int = 8) -> Int {
-        let value = min(goal, water() + 1)
-        defaults.set(value, forKey: waterKey)
-        return value
-    }
-
-    @discardableResult
-    static func removeWater(glasses: Int = 1) -> Int {
-        let value = max(0, water() - max(glasses, 0))
-        defaults.set(value, forKey: waterKey)
-        return value
-    }
 
     struct PendingLog: Codable {
         var id: UUID
@@ -173,21 +161,6 @@ private struct Provider: TimelineProvider {
     }
 }
 
-private struct WaterPlusIntent: AppIntent {
-    static var title: LocalizedStringResource = "Add a glass of water"
-
-    func perform() async -> some IntentResult {
-        var snapshot = RafeWidgetKit.load()
-        guard snapshot.premium else { return .result() }
-        snapshot.dayKey = RafeWidgetKit.dayKey()
-        snapshot.water = RafeWidgetKit.addWater(goal: snapshot.waterGoal)
-        RafeWidgetKit.defaults.set(true, forKey: "rafe.widget.used")
-        RafeWidgetKit.save(snapshot)
-        WidgetCenter.shared.reloadTimelines(ofKind: "RafeWidget")
-        return .result()
-    }
-}
-
 private struct RootLogIntent: AppIntent {
     static var title: LocalizedStringResource = "Log remembered stem"
 
@@ -253,6 +226,22 @@ private struct RafeWidgetView: View {
     private var percent: Double {
         snapshot.targetKcal > 0 ? snapshot.loggedKcal / snapshot.targetKcal : 0
     }
+    private var waterMilliliters: Double {
+        let amount = snapshot.waterMilliliters ?? Double(snapshot.water) * 250
+        return amount.isFinite ? max(amount, 0) : 0
+    }
+    private var waterGoalMilliliters: Double {
+        let goal = snapshot.waterGoalMilliliters ?? Double(snapshot.waterGoal) * 250
+        return goal.isFinite ? max(goal, 250) : 250
+    }
+    private var waterProgress: Double {
+        guard waterGoalMilliliters.isFinite, waterGoalMilliliters > 0,
+              waterMilliliters.isFinite else { return 0 }
+        return min(max(waterMilliliters / waterGoalMilliliters, 0), 1)
+    }
+    private var waterPercent: Int {
+        Int((waterProgress * 100).rounded(.down))
+    }
 
     var body: some View {
         Group {
@@ -265,7 +254,7 @@ private struct RafeWidgetView: View {
         .containerBackground(for: .widget) {
             dark ? WP.night : WP.linen
         }
-        .widgetURL(URL(string: snapshot.premium ? "rafe://home" : "rafe://window"))
+        .widgetURL(URL(string: snapshot.premium ? "rafe://water" : "rafe://window"))
     }
 
     @ViewBuilder
@@ -346,22 +335,15 @@ private struct RafeWidgetView: View {
                         .foregroundStyle(dark ? WP.cream : WP.ink)
                     Text("kcal left").font(.system(size: 8.5, weight: .semibold))
                         .tracking(1).foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
-                    waterDots
+                    Text("\(Int(waterProgress * 100))% water")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
                 }
             }
             Spacer(minLength: 6)
-            Button(intent: WaterPlusIntent()) {
-                HStack(spacing: 5) {
-                    Image(systemName: "drop.fill").font(.system(size: 9))
-                    Text("\(snapshot.water)/\(snapshot.waterGoal)")
-                        .font(.system(size: 10.5, weight: .bold))
-                }
-                .foregroundStyle(dark ? WP.night : WP.ink)
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
-                .background(Capsule().fill(WP.aqua.opacity(0.4)))
-            }
+            waterLabel
         }
-        .widgetURL(URL(string: "rafe://home"))
+        .widgetURL(URL(string: "rafe://water"))
     }
 
     private var medium: some View {
@@ -399,15 +381,7 @@ private struct RafeWidgetView: View {
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 6) {
-                    Button(intent: WaterPlusIntent()) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "drop.fill").font(.system(size: 9))
-                            Text("+1").font(.system(size: 10.5, weight: .bold))
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 7)
-                        .background(Capsule().fill(WP.aqua.opacity(0.4)))
-                        .foregroundStyle(dark ? WP.night : WP.ink)
-                    }
+                    waterLabel
                     Button(intent: RootLogIntent()) {
                         HStack(spacing: 4) {
                             Image(systemName: "leaf.fill").font(.system(size: 9))
@@ -422,7 +396,7 @@ private struct RafeWidgetView: View {
                 }
             }
         }
-        .widgetURL(URL(string: "rafe://home"))
+        .widgetURL(URL(string: "rafe://water"))
     }
 
     private var large: some View {
@@ -461,7 +435,7 @@ private struct RafeWidgetView: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 6) {
-                Button(intent: WaterPlusIntent()) { waterLabel }.buttonStyle(.plain)
+                waterLabel
                 Button(intent: RootLogIntent()) { rootLabel }.buttonStyle(.plain)
                 Link(destination: URL(string: "rafe://add")!) {
                     Text("open plot").font(.system(size: 10.5, weight: .bold))
@@ -471,7 +445,7 @@ private struct RafeWidgetView: View {
                 }
             }
         }
-        .widgetURL(URL(string: "rafe://home"))
+        .widgetURL(URL(string: "rafe://water"))
     }
 
     private var accessoryRectangular: some View {
@@ -487,12 +461,24 @@ private struct RafeWidgetView: View {
     }
 
     private var waterLabel: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "drop.fill").font(.system(size: 9))
-            Text("\(snapshot.water)/\(snapshot.waterGoal)").font(.system(size: 10.5, weight: .bold))
+        HStack(spacing: 6) {
+            WidgetWaterBottle(level: waterProgress)
+                .frame(width: 19, height: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(Int(waterMilliliters.rounded())) ml")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text("of \(Int(waterGoalMilliliters.rounded())) ml · \(waterPercent)%")
+                    .font(.system(size: 8.5, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.68)
+            }
+            .foregroundStyle(dark ? WP.night : WP.ink)
+            Spacer(minLength: 0)
         }
-        .foregroundStyle(dark ? WP.night : WP.ink)
-        .frame(maxWidth: .infinity).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .padding(.horizontal, 8)
         .background(Capsule().fill(WP.aqua.opacity(0.4)))
     }
 
@@ -526,15 +512,6 @@ private struct RafeWidgetView: View {
             Text("\(title) \(Int(logged))/\(Int(goal))")
                 .font(.system(size: 8.5, weight: .semibold))
                 .foregroundStyle(dark ? WP.cream.opacity(0.7) : WP.sub)
-        }
-    }
-
-    private var waterDots: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<max(snapshot.waterGoal, 0), id: \.self) { index in
-                Circle().fill(index < snapshot.water ? WP.aqua : (dark ? WP.cream.opacity(0.2) : WP.track))
-                    .frame(width: 5.5, height: 5.5)
-            }
         }
     }
 
@@ -611,4 +588,54 @@ private extension Font {
 
 private extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+
+
+private struct WidgetWaterBottle: View {
+    let level: Double
+
+    var body: some View {
+        GeometryReader { geometry in
+            let rect = CGRect(origin: .zero, size: geometry.size)
+            let visualLevel = min(max(level, 0), 1)
+            let surface = rect.height * (44 + (1 - visualLevel) * 360) / 420
+            ZStack {
+                WidgetBottleOutline().fill(.white.opacity(0.48))
+                Path { path in
+                    path.addRect(CGRect(x: rect.minX, y: surface,
+                                        width: rect.width, height: max(0, rect.maxY - surface)))
+                }
+                .fill(WP.aqua)
+                .clipShape(WidgetBottleOutline())
+                WidgetBottleOutline().stroke(WP.ink.opacity(0.28), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(WP.mint)
+                    .frame(width: rect.width * 0.20, height: rect.height * 0.07)
+                    .position(x: rect.midX, y: rect.height * 0.045)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct WidgetBottleOutline: Shape {
+    func path(in rect: CGRect) -> Path {
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x / 200 * rect.width,
+                    y: rect.minY + y / 420 * rect.height)
+        }
+        var path = Path()
+        path.move(to: point(80, 40))
+        path.addLine(to: point(80, 86))
+        path.addCurve(to: point(36, 152), control1: point(80, 104), control2: point(36, 118))
+        path.addLine(to: point(36, 368))
+        path.addCurve(to: point(100, 410), control1: point(36, 396), control2: point(58, 410))
+        path.addCurve(to: point(164, 368), control1: point(142, 410), control2: point(164, 396))
+        path.addLine(to: point(164, 152))
+        path.addCurve(to: point(120, 86), control1: point(164, 118), control2: point(120, 104))
+        path.addLine(to: point(120, 40))
+        path.closeSubpath()
+        return path
+    }
 }

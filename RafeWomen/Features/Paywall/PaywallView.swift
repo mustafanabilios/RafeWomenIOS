@@ -15,14 +15,16 @@ import SwiftUI
 
 /// The Profile row that opens the paywall and reflects premium state.
 struct PremiumStatusCard: View {
+    @ObservedObject private var gk = Gatekeeper.shared
     @State private var isPaywallPresented = false
 
     var body: some View {
         Button {
+            guard !gk.premium else { return }
             isPaywallPresented = true
         } label: {
             HStack(spacing: RafeSpacing.m) {
-                Image(systemName: SubscriptionCenter.shared.isPremium ? "checkmark.seal.fill" : "sparkles")
+                Image(systemName: gk.premium ? "checkmark.seal.fill" : "sparkles")
                     .font(.title3)
                     .foregroundStyle(RafeColor.coral)
                     .frame(width: 44, height: 44)
@@ -33,7 +35,7 @@ struct PremiumStatusCard: View {
                     Text("Rafe Premium")
                         .font(.rafeCardTitle)
                         .foregroundStyle(RafeColor.textPrimary)
-                    Text(SubscriptionCenter.shared.isPremium
+                    Text(gk.premium
                          ? "Active — thank you for supporting Rafe."
                          : "Support Rafe's gentle mission and unlock premium extras.")
                         .font(.rafeFootnote)
@@ -50,8 +52,12 @@ struct PremiumStatusCard: View {
             .rafeCard()
         }
         .buttonStyle(.plain)
+        .disabled(gk.premium)
         .task {
-            await SubscriptionCenter.shared.refresh()
+            await Gatekeeper.shared.refresh()
+        }
+        .onChange(of: gk.premium) { _, isPremium in
+            if isPremium { isPaywallPresented = false }
         }
         .sheet(isPresented: $isPaywallPresented) {
             PaywallView()
@@ -63,9 +69,11 @@ struct PremiumStatusCard: View {
 
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var gk = Gatekeeper.shared
 
     @State private var offering: SubscriptionOffering?
     @State private var isLoadingOffering = true
+    @State private var isCheckingPremium = true
     @State private var loadErrorMessage: String?
     @State private var selectedPackageID: String?
     @State private var isPurchasing = false
@@ -90,7 +98,7 @@ struct PaywallView: View {
 
             ScrollView {
                 VStack(spacing: RafeSpacing.m) {
-                    if SubscriptionCenter.shared.isPremium {
+                    if gk.premium {
                         activeCard
                     } else if isLoadingOffering {
                         VStack(spacing: RafeSpacing.s) {
@@ -152,7 +160,25 @@ struct PaywallView: View {
         }
         .background(RafeColor.background.ignoresSafeArea())
         .task {
+            await Gatekeeper.shared.refresh()
+            isCheckingPremium = false
+            guard !Gatekeeper.shared.premium else {
+                dismiss()
+                return
+            }
             await loadOffering()
+        }
+        .onChange(of: gk.premium) { _, isPremium in
+            if isPremium { dismiss() }
+        }
+        .overlay {
+            if isCheckingPremium {
+                ZStack {
+                    RafeColor.background.ignoresSafeArea()
+                    ProgressView("Checking subscription…")
+                        .tint(RafeColor.coral)
+                }
+            }
         }
     }
 
@@ -235,9 +261,11 @@ struct PaywallView: View {
 
                 Spacer(minLength: RafeSpacing.s)
 
-                Text(package.displayPrice)
-                    .font(.rafeHeadline)
-                    .foregroundStyle(RafeColor.textPrimary)
+                if !package.displayPrice.isEmpty {
+                    Text(package.displayPrice)
+                        .font(.rafeHeadline)
+                        .foregroundStyle(RafeColor.textPrimary)
+                }
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.body)
@@ -281,8 +309,10 @@ struct PaywallView: View {
             defer { isPurchasing = false }
             do {
                 let result = try await SubscriptionCenter.shared.service.purchase(package)
+                await refreshSubscriptionAndGatekeeper()
                 handle(result, successMessage: "Welcome to Rafe Premium — thank you for your support.")
             } catch {
+                await refreshSubscriptionAndGatekeeper()
                 showStatus(error.localizedDescription, isError: true)
             }
         }
@@ -295,18 +325,25 @@ struct PaywallView: View {
             do {
                 _ = try? await ThemePurchaseStore.shared.restorePurchases()
                 let result = try await SubscriptionCenter.shared.service.restorePurchases()
+                await refreshSubscriptionAndGatekeeper()
                 handle(result, successMessage: "Purchases restored — access has been refreshed.")
             } catch {
+                await refreshSubscriptionAndGatekeeper()
                 showStatus(error.localizedDescription, isError: true)
             }
         }
+    }
+
+    private func refreshSubscriptionAndGatekeeper() async {
+        await SubscriptionCenter.shared.refresh()
+        await Gatekeeper.shared.refresh()
     }
 
     private func handle(_ result: SubscriptionResult, successMessage: String) {
         switch result {
         case .success:
             Task {
-                await SubscriptionCenter.shared.refresh()
+                await Gatekeeper.shared.refresh()
                 showStatus(successMessage, isError: false)
                 try? await Task.sleep(for: .seconds(1.4))
                 dismiss()
@@ -326,7 +363,7 @@ struct PaywallView: View {
     // MARK: Copy helpers
 
     private var purchaseButtonTitle: String {
-        guard let selectedPackage else { return "Purchase" }
+        guard let selectedPackage, !selectedPackage.displayPrice.isEmpty else { return "See plans" }
         return "Continue — \(selectedPackage.displayPrice)"
     }
 

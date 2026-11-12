@@ -93,10 +93,12 @@ enum PremiumStatus {
             let result = try await center.service.restorePurchases()
             _ = try? await ThemePurchaseStore.shared.restorePurchases()
             await center.refresh()
+            await Gatekeeper.shared.refresh()
             return result == .success && center.isPremium
         } catch {
             _ = try? await ThemePurchaseStore.shared.restorePurchases()
             await center.refresh()
+            await Gatekeeper.shared.refresh()
             return center.isPremium
         }
     }

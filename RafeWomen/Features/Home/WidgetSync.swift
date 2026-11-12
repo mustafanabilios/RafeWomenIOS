@@ -8,6 +8,8 @@ enum RafeWidgetSync {
         target: DailyTarget?,
         premium: Bool,
         waterGoal: Int,
+        waterMilliliters: Double,
+        waterGoalMilliliters: Double,
         weekFlowers: [Bool],
         cycleDay: Int?,
         phase: String?,
@@ -31,8 +33,10 @@ enum RafeWidgetSync {
         snapshot.cG = target?.carbohydrateTargetGrams ?? 0
         snapshot.fL = today.reduce(0) { $0 + $1.fatGrams }
         snapshot.fG = target?.fatTargetGrams ?? 0
-        snapshot.water = RafeWidgetKit.water()
+        snapshot.water = max(0, Int((waterMilliliters / 250).rounded()))
         snapshot.waterGoal = max(waterGoal, 1)
+        snapshot.waterMilliliters = max(waterMilliliters, 0)
+        snapshot.waterGoalMilliliters = max(waterGoalMilliliters, 250)
         snapshot.weekFlowers = Array((weekFlowers + Array(repeating: false, count: 7)).prefix(7))
         snapshot.cycleDay = cycleDay
         snapshot.phaseName = phase

@@ -1,0 +1,135 @@
+import SwiftUI
+import Foundation
+
+enum WaterGate {
+    static let key = "rafe.water.enabled"
+    /// On by default; the hidden diagnostics sheet or the crash sentinel can turn it off.
+    static var enabled: Bool {
+        UserDefaults.standard.object(forKey: key) == nil ? true : UserDefaults.standard.bool(forKey: key)
+    }
+    static func set(_ v: Bool) { UserDefaults.standard.set(v, forKey: key) }
+}
+
+enum WaterDiagnostics {
+    static let matchedGeometryKey = "rafe.water.diagnostics.matchedGeometry"
+    static let timelineChipsKey = "rafe.water.diagnostics.timelineChips"
+    static let waveBubblesKey = "rafe.water.diagnostics.waveBubbles"
+    static let lastMarkerKey = "rafe.water.diagnostics.lastMarker"
+    static let renderedKey = "rafe.water.rendered"
+    private static let hotMarkerThrottleKey = "rafe.water.diagnostics.hotMarkerThrottle"
+
+    static func log(_ marker: String) {
+        #if DEBUG
+        print(marker)
+        #endif
+        let defaults = UserDefaults.standard
+        if marker == "WATER:bottle-geometry" || marker == "WATER:wave-path" {
+            let now = ProcessInfo.processInfo.systemUptime
+            let last = defaults.double(forKey: hotMarkerThrottleKey)
+            guard last == 0 || now < last || now - last >= 0.25 else { return }
+            defaults.set(now, forKey: hotMarkerThrottleKey)
+        }
+        if defaults.string(forKey: lastMarkerKey) != marker {
+            defaults.set(marker, forKey: lastMarkerKey)
+        }
+    }
+
+    static func markHomeRendered() {
+        UserDefaults.standard.set(true, forKey: renderedKey)
+    }
+
+    static func clearHomeRendered() {
+        UserDefaults.standard.set(false, forKey: renderedKey)
+    }
+
+    static func recoverIfHomeWasRendered() {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: renderedKey) else { return }
+        defaults.set(false, forKey: renderedKey)
+        WaterGate.set(false)
+        log("WATER:sentinel-tripped")
+    }
+
+    static func configureDebugDefaultIfNeeded() {
+        #if DEBUG
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: WaterGate.key) == nil else { return }
+        WaterGate.set(true)
+        log("WATER:debug-default-enabled")
+        #endif
+    }
+
+    static func clearLastMarker() {
+        UserDefaults.standard.removeObject(forKey: lastMarkerKey)
+    }
+}
+
+struct WaterDiagnosticsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var waterEnabled = WaterGate.enabled
+    @AppStorage(WaterDiagnostics.matchedGeometryKey) private var matchedGeometryEnabled = true
+    @AppStorage(WaterDiagnostics.timelineChipsKey) private var timelineChipsEnabled = true
+    @AppStorage(WaterDiagnostics.waveBubblesKey) private var waveBubblesEnabled = true
+    @AppStorage(WaterDiagnostics.lastMarkerKey) private var lastMarker = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Water isolation") {
+                    Toggle("Water card", isOn: Binding(
+                        get: { waterEnabled },
+                        set: { enabled in
+                            WaterGate.set(enabled)
+                            waterEnabled = enabled
+                        }
+                    ))
+                    .accessibilityHint("Turns the Home water feature on or off.")
+                }
+
+                Section("Water diagnostics") {
+                    Toggle("Matched geometry", isOn: $matchedGeometryEnabled)
+                    Toggle("Timeline chips", isOn: $timelineChipsEnabled)
+                    Toggle("Wave + bubbles animation", isOn: $waveBubblesEnabled)
+                }
+
+                Section("Last water stage") {
+                    Text(lastMarker.isEmpty ? "No WATER stage recorded yet." : lastMarker)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                    Button("Clear last stage") {
+                        WaterDiagnostics.clearLastMarker()
+                        lastMarker = ""
+                    }
+                }
+
+                Section {
+                    Text("Enable one diagnostic at a time and visit Home. The last WATER stage is saved here on your iPhone. If the Home water card was still rendered at the last launch, Water turns off once so you can return to Diagnostics.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Diagnostics")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .tint(Color.rafeBrand)
+        }
+    }
+}
+
+struct WaterBottleTransition: ViewModifier {
+    @AppStorage(WaterDiagnostics.matchedGeometryKey) private var matchedGeometryEnabled = true
+    let namespace: Namespace.ID
+    let isSource: Bool
+
+    func body(content: Content) -> some View {
+        if matchedGeometryEnabled {
+            content.matchedGeometryEffect(id: "rafe.bottle", in: namespace, isSource: isSource)
+        } else {
+            content.transition(.opacity.combined(with: .scale(scale: 0.96)))
+        }
+    }
+}

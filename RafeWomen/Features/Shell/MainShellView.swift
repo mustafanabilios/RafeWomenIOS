@@ -25,6 +25,7 @@ struct MainShellView: View {
 
     @State private var selection: Destination = .home
     @State private var isAddMealPresented = false
+    @State private var waterExperiencePresented = false
     @EnvironmentObject private var settingsData: RafeOnboardingData
     @EnvironmentObject private var paywallCoordinator: PaywallCoordinator
     @ObservedObject private var gk = Gatekeeper.shared
@@ -58,6 +59,7 @@ struct MainShellView: View {
                 onOpenProfile: { selection = .profile },
                 onAddMeal: { isAddMealPresented = true },
                 selectedDayOffset: $homeDayOffset,
+                waterExperiencePresented: $waterExperiencePresented,
                 onRequestStageSwitch: { stage, birthDate in
                     stageSwitchStage = stage
                     stageSwitchBirthDate = birthDate
@@ -114,6 +116,7 @@ struct MainShellView: View {
         }
         .onChange(of: gk.premium) { _, isPremium in
             if isPremium {
+                showPaywall = false
                 BloomNotifications.reschedule()
             } else {
                 BloomNotifications.cancel()
@@ -150,12 +153,14 @@ struct MainShellView: View {
                 .presentationBackground(Color.rafeLinen)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            LiquidGlassBar(
-                selection: rafeTabBinding,
-                onAdd: { isAddMealPresented = true },
-                mealsToday: mealsTodayCount
-            )
-            .padding(.bottom, 6)
+            if !waterExperiencePresented {
+                LiquidGlassBar(
+                    selection: rafeTabBinding,
+                    onAdd: { isAddMealPresented = true },
+                    mealsToday: mealsTodayCount
+                )
+                .padding(.bottom, 6)
+            }
         }
         .sheet(isPresented: $isAddMealPresented) {
             // The sheet opens preselected to the current-time meal using

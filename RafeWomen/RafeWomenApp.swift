@@ -17,6 +17,8 @@ struct RafeWomenApp: App {
     private let authService = AuthService.shared
 
     init() {
+        WaterDiagnostics.configureDebugDefaultIfNeeded()
+        WaterDiagnostics.recoverIfHomeWasRendered()
         container = ModelContainerFactory.makeShared()
         DonationService.beginSession()
         RemotePantryDBLoader.fetchAtLaunch()

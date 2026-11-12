@@ -31,14 +31,15 @@ struct PaywallV2View: View {
     @State private var plan: Plan = .yearly
     @State private var peek = false
     @State private var ctaPop = false
+    @State private var premiumChecked = false
 
     private var selectedProduct: Product? {
         store.products[plan.storeProductId]
     }
 
-    private var livePrice: String {
-        if store.isLoading { return "…" }
-        return selectedProduct?.displayPrice ?? "Unavailable"
+    private var livePrice: String? {
+        guard let price = selectedProduct?.displayPrice, !price.isEmpty else { return nil }
+        return price
     }
 
     private func periodWord(for product: Product) -> String? {
@@ -132,7 +133,7 @@ struct PaywallV2View: View {
                             if store.isSubscribed { onFinish() }
                         }
                     } label: {
-                        Text("Unlock my whole garden — \(livePrice)")
+                        Text(livePrice.map { "Unlock my whole garden — \($0)" } ?? "See plans")
                             .font(.system(size: 15.5, weight: .semibold))
                             .foregroundStyle(Color.rafeOnBrand)
                             .frame(maxWidth: .infinity)
@@ -155,11 +156,9 @@ struct PaywallV2View: View {
                     Group {
                         if let product = selectedProduct,
                            let period = periodWord(for: product) {
-                            Text(RafeLegal.renewalDisclosure(price: livePrice, period: period))
-                        } else if store.isLoading {
-                            Text(RafeLegal.renewalDisclosure(price: "…", period: "subscription period"))
+                            Text(RafeLegal.renewalDisclosure(price: product.displayPrice, period: period))
                         } else {
-                            Text("The selected plan is unavailable right now.")
+                            Text("Plan details are unavailable right now.")
                         }
                     }
                     .font(.system(size: 10.5, weight: .medium))
@@ -192,6 +191,22 @@ struct PaywallV2View: View {
             }
         }
         .animation(reduce ? nil : .rafeFade, value: plan)
+        .overlay {
+            if !premiumChecked {
+                ZStack {
+                    Color.rafeLinen.ignoresSafeArea()
+                    ProgressView().tint(Color.rafeBrand)
+                }
+            }
+        }
+        .task {
+            await Gatekeeper.shared.refresh()
+            premiumChecked = true
+            if gk.premium { onFinish() }
+        }
+        .onChange(of: gk.premium) { _, isPremium in
+            if isPremium { onFinish() }
+        }
     }
 
     private var mirrorLine: String {
@@ -217,9 +232,8 @@ struct PaywallV2View: View {
 
     private func packet(_ option: Plan) -> some View {
         let product = store.products[option.storeProductId]
-        let displayPrice = store.isLoading ? "…" : (product?.displayPrice ?? "Unavailable")
-        let displayPeriod = product.flatMap { periodWord(for: $0) }.map { "per \($0)" }
-            ?? (store.isLoading ? "…" : "")
+        let displayPrice = product?.displayPrice ?? ""
+        let displayPeriod = product.flatMap { periodWord(for: $0) }.map { "per \($0)" } ?? ""
         return Button {
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
             withAnimation(reduce ? nil : .rafeSpring) {

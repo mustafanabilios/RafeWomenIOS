@@ -677,7 +677,7 @@ private struct LevelRewardTile: View {
                     Button(action: onBuy) {
                         HStack(spacing: 5) {
                             LevelGlyphView(glyph: .sparkles, color: Theme.accentRose).frame(width: 15, height: 15)
-                            Text("Buy now · \(price)")
+                            Text(price.isEmpty ? "See plans" : "Buy now · \(price)")
                         }
                         .font(.levelsBody(size: 10.5, weight: .semibold))
                         .foregroundStyle(Theme.accentRose)
@@ -1062,7 +1062,7 @@ struct LevelsView: View {
             unlocked: unlocked,
             selected: selected,
             statusText: statusText,
-            price: themeID.map { themePurchases.price(for: $0) } ?? "—",
+            price: themeID.map { themePurchases.price(for: $0) } ?? "",
             onUse: { useTheme(themeID) },
             onBuy: { buyTheme(themeID) }
         )
@@ -1223,7 +1223,7 @@ struct CelebrationView: View {
                                let id = RafeThemeID(rawValue: rawValue) {
                                 return themePurchases.price(for: id)
                             }
-                            return "—"
+                            return ""
                         }(),
                         onUse: { applyReward(reward) },
                         onBuy: {}

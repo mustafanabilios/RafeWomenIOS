@@ -27,7 +27,6 @@ final class SubscriptionCenter {
 
     private var servicePremium = false
     private var giftObserver: NSObjectProtocol?
-    private var transactionUpdates: Task<Void, Never>?
 
     private init() {
         service = ApiKeyManager.shared.has(key: "REVENUECAT_API_KEY")
@@ -39,17 +38,6 @@ final class SubscriptionCenter {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.refreshEffectivePremium() }
-        }
-        transactionUpdates = Task { [weak self] in
-            for await update in Transaction.updates {
-                guard !Task.isCancelled,
-                      case .verified(let transaction) = update,
-                      Self.storeKitProductIDs.contains(transaction.productID),
-                      transaction.productType == .autoRenewable else { continue }
-                await transaction.finish()
-                await self?.refresh()
-                await Gatekeeper.shared.refresh()
-            }
         }
     }
 
