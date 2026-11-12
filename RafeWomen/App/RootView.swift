@@ -85,6 +85,42 @@ struct RootView: View {
         }
     }
 
+    private func handleOpenURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "rafe" else { return }
+        switch url.host?.lowercased() {
+        case "home":
+            onboardingData.focusHomeRequested = true
+        case "water":
+            onboardingData.focusHomeRequested = true
+            NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
+        case "add":
+            let rawType = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "type" })?.value
+            onboardingData.addPresetType = widgetMealType(rawType)
+            onboardingData.showAddRequested = true
+        case "window":
+            onboardingData.focusYouRequested = true
+            onboardingData.showWindowRequested = true
+        default:
+            break
+        }
+    }
+
+    private func refreshEntitlements() async {
+        await Gatekeeper.shared.refresh()
+        await PatronStore.shared.refresh()
+    }
+
+    private func evaluatePaywall(_ trigger: PaywallTrigger) async {
+        await refreshEntitlements()
+        paywall.evaluate(trigger, isPro: Gatekeeper.shared.premium)
+    }
+
+    private func handleScenePhase(_ phase: ScenePhase) {
+        guard phase == .active else { return }
+        Task { await refreshEntitlements() }
+    }
+
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -108,17 +144,12 @@ struct RootView: View {
             UserDefaults.standard.set(true, forKey: key)
             Task {
                 try? await Task.sleep(for: .seconds(1.2))
-                await Gatekeeper.shared.refresh()
-                await PatronStore.shared.refresh()
+                await refreshEntitlements()
                 paywall.evaluate(.firstBloom, isPro: Gatekeeper.shared.premium)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
-            Task {
-                await Gatekeeper.shared.refresh()
-                await PatronStore.shared.refresh()
-                paywall.evaluate(.weeklyLimit, isPro: Gatekeeper.shared.premium)
-            }
+            Task { await evaluatePaywall(.weeklyLimit) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafePremiumChanged)) { notification in
             guard notification.object as? Bool == true else { return }
@@ -191,17 +222,8 @@ struct RootView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .task {
-            await Gatekeeper.shared.refresh()
-            await PatronStore.shared.refresh()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else { return }
-            Task {
-                await Gatekeeper.shared.refresh()
-                await PatronStore.shared.refresh()
-            }
-        }
+        .task { await refreshEntitlements() }
+        .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }
         .onAppear {
             _ = KeyboardMetrics.shared
             onboardingData.restore()
@@ -211,26 +233,7 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeReset)) { _ in
             profiles.first?.isOnboardingComplete = false
         }
-        .onOpenURL { url in
-            guard url.scheme?.lowercased() == "rafe" else { return }
-            switch url.host?.lowercased() {
-            case "home":
-                onboardingData.focusHomeRequested = true
-            case "water":
-                onboardingData.focusHomeRequested = true
-                NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
-            case "add":
-                let rawType = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                    .queryItems?.first(where: { $0.name == "type" })?.value
-                onboardingData.addPresetType = widgetMealType(rawType)
-                onboardingData.showAddRequested = true
-            case "window":
-                onboardingData.focusYouRequested = true
-                onboardingData.showWindowRequested = true
-            default:
-                break
-            }
-        }
+        .onOpenURL { url in handleOpenURL(url) }
         .tint(Theme.accent)
         .preferredColorScheme(appearance.colorScheme)
         .launchCurtain()
