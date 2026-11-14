@@ -178,11 +178,10 @@ struct DaySummaryView: View {
 
     private func mealCard(_ meal: Meal) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon(for: meal.mealType))
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.meadowMint)
-                .frame(width: 38, height: 38)
-                .background(Theme.meadowMintSoft, in: Circle())
+            MealSlotGlyph(slot: meal.mealType, color: Theme.meadowMint)
+            .frame(width: 15, height: 15)
+            .frame(width: 38, height: 38)
+            .background(Theme.meadowMintSoft, in: Circle())
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(meal.title)
@@ -211,15 +210,6 @@ struct DaySummaryView: View {
     private func itemLine(for meal: Meal) -> String {
         let note = meal.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return [meal.mealType.title, note].filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    private func icon(for type: MealType) -> String {
-        switch type {
-        case .breakfast: return "sun.low"
-        case .lunch: return "sun.max"
-        case .dinner: return "moon"
-        case .snack: return "leaf"
-        }
     }
 
     private var mealAnimation: Animation {

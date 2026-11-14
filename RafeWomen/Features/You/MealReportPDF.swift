@@ -16,8 +16,7 @@ enum MealReportPDF {
                 MealReportEntry(
                     id: meal.id,
                     date: meal.createdAt,
-                    type: meal.mealType.title,
-                    iconName: meal.mealType.iconName,
+                    type: meal.mealType,
                     title: meal.title,
                     detail: meal.notes?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                         ? meal.notes!.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -91,8 +90,7 @@ enum MealReportPDF {
 private struct MealReportEntry: Identifiable {
     let id: UUID
     let date: Date
-    let type: String
-    let iconName: String
+    let type: MealType
     let title: String
     let detail: String
     let calories: Double
@@ -277,17 +275,16 @@ private struct MealReportPDFPage: View {
 
     private func mealRow(_ meal: MealReportEntry, alternateFill: Bool) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: meal.iconName)
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(moss)
+            MealSlotGlyph(slot: meal.type, color: moss)
+                .frame(width: 11, height: 11)
                 .frame(width: 13)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Text(meal.title.isEmpty ? meal.type : meal.title)
+                    Text(meal.title.isEmpty ? meal.type.title : meal.title)
                         .font(.system(size: 8.7, weight: .semibold))
                         .foregroundStyle(ink)
                         .lineLimit(1)
-                    Text("· \(meal.type.lowercased())")
+                    Text("· \(meal.type.title.lowercased())")
                         .font(.system(size: 7, weight: .medium))
                         .foregroundStyle(muted)
                         .lineLimit(1)

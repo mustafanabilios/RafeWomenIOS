@@ -9,9 +9,9 @@ enum GateID: String, CaseIterable, Codable, Identifiable {
 
 enum GateConfig {
     /// 3 = taste-then-gate (recommended). 0 = full lock from day one.
-    static let tasteScans = 3
-    static let savedMeals = 10
-    static let ceremonyGiftDay = 2          // the one free "soul taste"
+    static var tasteScans: Int { PlanConfig.tasteScans }
+    static var savedMeals: Int { PlanConfig.savedMeals }
+    static var ceremonyGiftDay: Int { PlanConfig.ceremonyGiftDay }   // the one free "soul taste"
     static let knocksPerDayBeforeChip = 3   // anti-annoyance for pulled gates
 }
 

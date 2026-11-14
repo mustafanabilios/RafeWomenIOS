@@ -619,7 +619,8 @@ struct MealTypeMenu: View {
                         selection = type
                     } label: {
                         HStack {
-                            Image(systemName: type.iconName)
+                            MealSlotGlyph(slot: type, color: Theme.accent)
+                            .frame(width: 17, height: 17)
                             Text(type.title)
                             Spacer()
                             if type == selection {
@@ -630,8 +631,8 @@ struct MealTypeMenu: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: selection.iconName)
-                        .font(.subheadline.weight(.semibold))
+                    MealSlotGlyph(slot: selection, color: Theme.onPetal)
+                    .frame(width: 15, height: 15)
                     Text(selection.title)
                     Image(systemName: "chevron.down")
                         .font(.caption2.weight(.bold))

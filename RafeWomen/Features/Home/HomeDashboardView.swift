@@ -688,7 +688,7 @@ struct HomeDashboardView: View {
     private func plotCard(for type: MealType, from meals: [Meal]) -> some View {
         PlotCard(
             title: type == .snack ? "Snacks" : type.title,
-            icon: type.iconName,
+            mealType: type,
             meals: entries(for: type, from: meals),
             expanded: expandedPeriod == type,
             onToggle: {

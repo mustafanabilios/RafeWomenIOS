@@ -8,34 +8,34 @@ struct WhatsNewHighlight: Identifiable {
 }
 
 enum WhatsNewContent {
-    static let catalogID = "2026-11-14-widget"
+    static let catalogID = "2026-11-15-icloud-sync"
 
     static var presentationID: String {
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "15"
         return "\(catalogID)-\(build)"
     }
 
-    static let title = "Your day, on the Home Screen"
-    static let subtitle = "A bigger widget, a quicker sip, and a warmer welcome."
+    static let title = "Your garden, in iCloud"
+    static let subtitle = "A more private, dependable way to keep Rafe in sync."
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
-            id: "widget-day",
-            symbol: "square.grid.2x2.fill",
-            title: "Medium and Large widgets",
-            detail: "The Rafe widget now comes in Medium and Large. See today's calories, protein, carbs, fat, and a bottle that fills as you drink — in light or dark, following your theme."
+            id: "private-sync",
+            symbol: "icloud",
+            title: "Your garden travels with you",
+            detail: "Rafe now keeps your synced data in your private iCloud Drive."
         ),
         WhatsNewHighlight(
-            id: "widget-actions",
-            symbol: "drop.fill",
-            title: "Log a sip, or a meal, from the widget",
-            detail: "Tap +250 or +500 to add water, or Log meal to open the add-meal sheet. The widget only hands Rafe a request; your data is written in the app."
+            id: "sync-control",
+            symbol: "hand.raised",
+            title: "Your copy stays yours",
+            detail: "Pause syncing whenever you like. Your iCloud copy stays until you choose to delete it."
         ),
         WhatsNewHighlight(
-            id: "welcome",
-            symbol: "leaf.fill",
-            title: "A welcome that starts with you",
-            detail: "The first screen now lets you choose Cycle, Pregnancy, Nursing, or Normal, with a calm estimate of the day ahead, before you begin."
+            id: "sharing-paused",
+            symbol: "leaf",
+            title: "A quieter kind of sharing",
+            detail: "Anonymous meal-estimate donations are turned off for now."
         )
     ]
 }

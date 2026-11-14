@@ -38,8 +38,13 @@ struct MealQuickEditSheet: View {
 
                     Picker("Meal type", selection: $meal.mealType) {
                         ForEach(MealType.allCases) { type in
-                            Label(type.title, systemImage: type.iconName)
-                                .tag(type)
+                            Label {
+                                Text(type.title)
+                            } icon: {
+                                MealSlotGlyph(slot: type, color: .primary)
+                                .frame(width: 16, height: 16)
+                            }
+                            .tag(type)
                         }
                     }
                     .pickerStyle(.segmented)

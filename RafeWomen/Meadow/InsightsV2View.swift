@@ -30,6 +30,7 @@ struct InsightsV2View: View {
     @State private var showPermCard = false
     @State private var showKind = false
     @State private var showHistory = false
+    @State private var showSixtyDays = false
     @State private var historyGateWhisper: String?
 
     private var profile: WomanProfile? {
@@ -207,6 +208,16 @@ struct InsightsV2View: View {
     }
 
     var body: some View {
+        NavigationStack {
+            meadowContent
+                .navigationDestination(isPresented: $showSixtyDays) {
+                    SixtyDaysView()
+                }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var meadowContent: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 GeometryReader { proxy in
@@ -397,17 +408,37 @@ struct InsightsV2View: View {
     }
 
     private var meadowPanel: some View {
-        VStack(spacing: 12) {
-            meadow
-            if selected != nil {
-                Rectangle()
-                    .fill(Theme.meadowTrack.opacity(0.4))
-                    .frame(height: 1)
-                    .padding(.horizontal, 12)
+        VStack(spacing: 0) {
+            GardenEntryButton(
+                isPro: PatronStore.shared.isPro,
+                lastSevenKcal: SwiftDataSixtyDaysProvider.lastSevenKcal(from: allMeals),
+                onTap: {
+                    switch GardenHistoryRoute.destination(isPro: gk.premium) {
+                    case .history:
+                        showSixtyDays = true
+                    case .paywall:
+                        paywall.evaluate(.gardenHistory, isPro: false)
+                    }
+                }
+            )
+            Rectangle()
+                .fill(Color.rafeHairline)
+                .frame(height: 1)
+                .padding(.vertical, 12)
+                .padding(.horizontal, 2)
+
+            VStack(spacing: 12) {
+                meadow
+                if selected != nil {
+                    Rectangle()
+                        .fill(Theme.meadowTrack.opacity(0.4))
+                        .frame(height: 1)
+                        .padding(.horizontal, 12)
+                }
+                dayInfoSlot
             }
-            dayInfoSlot
         }
-        .padding(12)
+        .padding(14)
         .background(Theme.meadowOat, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
@@ -552,7 +583,7 @@ struct InsightsV2View: View {
 
     @ViewBuilder
     private var whisperCard: some View {
-        if let donationCandidate {
+        if DonationService.isEnabled, let donationCandidate {
             donationWhisperCard(donationCandidate)
         } else if let whisper = currentWhisper {
             HStack(alignment: .top, spacing: 11) {
@@ -592,7 +623,7 @@ struct InsightsV2View: View {
     }
 
     private func refreshDonationWhisper() {
-        guard donationCandidate == nil else { return }
+        guard DonationService.isEnabled, donationCandidate == nil else { return }
         let survivingMealIDs = Set(allMeals.filter { !$0.isPantryTemplate }.map(\.id))
         guard let candidate = DonationService.candidateForNextSession(survivingMealIDs: survivingMealIDs) else { return }
         withAnimation(MeadowMotion.spring) { donationCandidate = candidate }
@@ -762,7 +793,8 @@ struct InsightsV2View: View {
             from: calendar.startOfDay(for: day.date),
             to: calendar.startOfDay(for: .now)
         ).day ?? 0
-        if daysOld > 30 && !isPro {
+        // Lock free users after day 10; Pro always allowed
+        if daysOld > PlanConfig.freeMeadowHistoryDays && !isPro {
             let message = "older blooms sleep behind Pro's gate."
             withAnimation(.rafeSpring) { historyGateWhisper = message }
             paywall.evaluate(.historyCap, isPro: isPro)

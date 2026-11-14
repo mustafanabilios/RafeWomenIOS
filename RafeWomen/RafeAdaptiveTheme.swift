@@ -21,6 +21,19 @@ extension Color {
     static var rafeSub: Color { Theme.textSecondary }
     static var rafeBrand: Color { Theme.accent }
     static var rafeOnBrand: Color { Theme.onPrimary }
+    static var rafeGlass: Color { Theme.surfaceInset.opacity(0.82) }
+    static var rafeRaise: Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark ? rgb(0x1E332E) : rgb(0xF2ECE3)
+        })
+    }
+    static var rafeOnPetal: Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark ? rgb(0x2A1620) : rgb(0x4A2530)
+        })
+    }
+    static var rafeSeed: Color { Theme.accentWarm }
+    static var rafeOnAccent: Color { Theme.onPrimary }
     static var rafeInk: Color { rafeStroke }
     static var rafeMint: Color { Theme.accent }
     static var rafeHairline: Color { Theme.hairline }

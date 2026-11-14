@@ -28,14 +28,6 @@ enum MealType: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var iconName: String {
-        switch self {
-        case .breakfast: return "sunrise"
-        case .lunch: return "sun.max"
-        case .dinner: return "moon.stars"
-        case .snack: return "applelogo"
-        }
-    }
 }
 
 /// How the meal entered the app. Input methods converge into one

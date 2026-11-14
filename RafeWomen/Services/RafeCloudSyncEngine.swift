@@ -1,24 +1,23 @@
-import CloudKit
 import CryptoKit
 import Foundation
 import Observation
 import SwiftData
 
-/// Pause-gated, private-database CloudKit sync for Rafe's local SwiftData store.
-/// Disabling sync only stops reads and writes; it never deletes CloudKit records.
+/// Pause-gated, private iCloud Drive sync for Rafe's local SwiftData store.
+/// Disabling sync stops reads and writes; it never deletes the iCloud copy.
 @MainActor
 @Observable
 final class RafeCloudSyncEngine {
     static let shared = RafeCloudSyncEngine()
 
-    private static let recordType = "RafeSyncItem"
     private static let digestKey = "rafe.cloudSync.localDigests.v1"
     private static let dateKey = "rafe.cloudSync.localDates.v1"
-    private let cloudContainer = CKContainer(identifier: "iCloud.com.mustafanabil.rafe")
 
     private var modelContainer: ModelContainer?
     private weak var settingsData: RafeOnboardingData?
-    private var pollingTask: Task<Void, Never>?
+    private var saveObserver: NSObjectProtocol?
+    private var saveDebounceTask: Task<Void, Never>?
+    private var isApplyingRemote = false
     private var localDigests: [String: String] = UserDefaults.standard.dictionary(forKey: digestKey) as? [String: String] ?? [:]
     private var localDates: [String: Double] = UserDefaults.standard.dictionary(forKey: dateKey) as? [String: Double] ?? [:]
 
@@ -30,30 +29,36 @@ final class RafeCloudSyncEngine {
     func start(container: ModelContainer, settingsData: RafeOnboardingData) {
         modelContainer = container
         self.settingsData = settingsData
-        guard pollingTask == nil else { return }
-        pollingTask = Task { [weak self] in
-            guard let self else { return }
-            while !Task.isCancelled {
-                await syncNow()
-                do { try await Task.sleep(for: .seconds(45)) }
-                catch { break }
+        if saveObserver == nil {
+            saveObserver = NotificationCenter.default.addObserver(
+                forName: ModelContext.didSave,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.scheduleSyncAfterLocalSave()
+                }
             }
         }
+        if SyncPref.enabled { startMonitoring() }
     }
 
     func setEnabled(_ enabled: Bool) {
         if !enabled {
+            RafeICloudDriveStore.shared.stopMonitoring()
             status = "Paused — your iCloud copy is kept."
         } else {
             status = "Sync will resume shortly."
+            if modelContainer != nil { startMonitoring() }
             Task { await syncNow() }
         }
     }
 
     func pauseForLocalDataReset() {
         SyncPref.enabled = false
-        pollingTask?.cancel()
-        pollingTask = nil
+        saveDebounceTask?.cancel()
+        saveDebounceTask = nil
+        RafeICloudDriveStore.shared.stopMonitoring()
         localDigests.removeAll()
         localDates.removeAll()
         saveSyncMetadata()
@@ -69,30 +74,21 @@ final class RafeCloudSyncEngine {
         let syncWasEnabled = SyncPref.enabled
         SyncPref.enabled = false
         isSyncing = true
+        RafeICloudDriveStore.shared.stopMonitoring()
         status = "Removing your private iCloud data…"
         defer { isSyncing = false }
 
         do {
-            let database = cloudContainer.privateCloudDatabase
-            let recordIDs = try await fetchAllRecords(from: database).map(\.recordID)
-            for start in stride(from: 0, to: recordIDs.count, by: 200) {
-                let end = min(start + 200, recordIDs.count)
-                let batch = Array(recordIDs[start..<end])
-                let result = try await database.modifyRecords(saving: [], deleting: batch)
-                guard result.deleteResults.count == batch.count else {
-                    throw NSError(domain: "RafeCloudSyncEngine", code: 2,
-                                  userInfo: [NSLocalizedDescriptionKey: "CloudKit did not confirm every deletion."])
-                }
-                for deletion in result.deleteResults.values {
-                    try deletion.get()
-                }
-            }
+            try await RafeICloudDriveStore.shared.deleteAllFiles()
             localDigests.removeAll()
             localDates.removeAll()
             saveSyncMetadata()
             status = "Your private iCloud data was deleted."
         } catch {
-            if syncWasEnabled { SyncPref.enabled = true }
+            if syncWasEnabled {
+                SyncPref.enabled = true
+                startMonitoring()
+            }
             status = "Could not delete your iCloud data."
             throw error
         }
@@ -106,157 +102,159 @@ final class RafeCloudSyncEngine {
         }
 
         isSyncing = true
-        defer { isSyncing = false }
+        defer {
+            isApplyingRemote = false
+            isSyncing = false
+        }
 
         do {
-            let account = try await cloudContainer.accountStatus()
-            guard SyncPref.enabled, AuthService.shared.isSignedIn else { return }
-            guard account == .available else {
-                status = account == .noAccount
-                    ? "Sign in to iCloud in Settings to sync."
-                    : "iCloud is not available right now."
+            guard await RafeICloudDriveStore.shared.isAvailable else {
+                status = "iCloud Drive is not available right now."
                 return
             }
-
-            let database = cloudContainer.privateCloudDatabase
-            let remoteRecords = try await fetchAllRecords(from: database)
             guard SyncPref.enabled, AuthService.shared.isSignedIn else { return }
+
+            let files = try await RafeICloudDriveStore.shared.readAllFiles()
+            guard SyncPref.enabled, AuthService.shared.isSignedIn else { return }
+
+            let deviceID = await RafeICloudDriveStore.shared.myDeviceID()
+            var latestByKey: [String: DriveSyncEntry] = [:]
+            var sourceDeviceByKey: [String: String] = [:]
+            for file in files {
+                for (key, entry) in file.entries where key == entry.key {
+                    guard let current = latestByKey[key] else {
+                        latestByKey[key] = entry
+                        sourceDeviceByKey[key] = file.deviceID
+                        continue
+                    }
+                    if entry.modifiedAt > current.modifiedAt
+                        || (entry.modifiedAt == current.modifiedAt
+                            && file.deviceID > (sourceDeviceByKey[key] ?? "")) {
+                        latestByKey[key] = entry
+                        sourceDeviceByKey[key] = file.deviceID
+                    }
+                }
+            }
 
             let context = ModelContext(modelContainer)
             let localItems = try collectLocalItems(context: context)
-            let localByKey = Dictionary(uniqueKeysWithValues: localItems.map { ($0.key, $0) })
-            var remoteByKey: [String: CKRecord] = [:]
-            for record in remoteRecords {
-                guard let kind = record["kind"] as? String else { continue }
-                let recordPrefix = "\(kind)-"
-                guard record.recordID.recordName.hasPrefix(recordPrefix) else { continue }
-                let itemID = String(record.recordID.recordName.dropFirst(recordPrefix.count))
-                remoteByKey[Self.key(kind: kind, id: itemID)] = record
-            }
-
-            var uploads: [SyncItem] = []
+            let localKeys = Set(localItems.map(\.key))
+            var mergedEntries = latestByKey
             var mealsChanged = false
             var profileChanged = false
-            let localKeys = Set(localByKey.keys)
+            isApplyingRemote = true
 
             for item in localItems {
                 let digest = Self.digest(item.payload)
                 let previousDigest = localDigests[item.key]
                 if previousDigest != digest {
+                    let modifiedAt = Date.now
                     localDigests[item.key] = digest
-                    localDates[item.key] = Date.now.timeIntervalSince1970
-                } else if localDates[item.key] == nil {
-                    localDates[item.key] = Date.now.timeIntervalSince1970
-                }
-
-                guard let remote = remoteByKey[item.key] else {
-                    uploads.append(item)
+                    localDates[item.key] = modifiedAt.timeIntervalSince1970
+                    mergedEntries[item.key] = DriveSyncEntry(
+                        kind: item.kind, id: item.id, payload: item.payload,
+                        modifiedAt: modifiedAt, deleted: false
+                    )
                     continue
                 }
-                if remote["deleted"] as? Bool == true {
-                    let cloudDate = (remote["modifiedAt"] as? Date) ?? .distantPast
-                    let localDate = Date(timeIntervalSince1970: localDates[item.key] ?? 0)
-                    if localDate > cloudDate {
-                        uploads.append(item)
+
+                let localDate = Date(timeIntervalSince1970: localDates[item.key] ?? 0)
+                guard let remote = latestByKey[item.key] else {
+                    if localDates[item.key] == nil {
+                        localDates[item.key] = Date.now.timeIntervalSince1970
+                    }
+                    mergedEntries[item.key] = DriveSyncEntry(
+                        kind: item.kind, id: item.id, payload: item.payload,
+                        modifiedAt: Date(timeIntervalSince1970: localDates[item.key] ?? Date.now.timeIntervalSince1970),
+                        deleted: false
+                    )
+                    continue
+                }
+
+                if remote.deleted {
+                    if localDate > remote.modifiedAt {
+                        mergedEntries[item.key] = DriveSyncEntry(
+                            kind: item.kind, id: item.id, payload: item.payload,
+                            modifiedAt: localDate, deleted: false
+                        )
                     } else {
                         try applyTombstone(kind: item.kind, id: item.id, context: context)
                         if item.kind == "meal" { mealsChanged = true }
-                        if ["profile", "settings", "weightHistory", "weight", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(item.kind) {
-                            profileChanged = true
-                        }
+                        if Self.isProfileKind(item.kind) { profileChanged = true }
                         localDigests.removeValue(forKey: item.key)
                         localDates.removeValue(forKey: item.key)
+                        mergedEntries[item.key] = remote
                     }
                     continue
                 }
-                guard let remotePayload = remote["payload"] as? Data else { continue }
-                let cloudDate = (remote["modifiedAt"] as? Date) ?? .distantPast
-                let localDate = Date(timeIntervalSince1970: localDates[item.key] ?? 0)
-                if localDate > cloudDate {
-                    uploads.append(item)
-                } else if Self.digest(remotePayload) != digest {
+
+                guard let remotePayload = remote.payload else { continue }
+                if Self.digest(remotePayload) == digest {
+                    localDates[item.key] = max(localDates[item.key] ?? 0, remote.modifiedAt.timeIntervalSince1970)
+                    mergedEntries[item.key] = remote
+                } else if localDate > remote.modifiedAt {
+                    mergedEntries[item.key] = DriveSyncEntry(
+                        kind: item.kind, id: item.id, payload: item.payload,
+                        modifiedAt: localDate, deleted: false
+                    )
+                } else {
                     try apply(item: SyncItem(kind: item.kind, id: item.id, payload: remotePayload), context: context)
                     if item.kind == "meal" { mealsChanged = true }
-                    if ["profile", "settings", "weightHistory", "weight", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(item.kind) {
-                        profileChanged = true
-                    }
+                    if Self.isProfileKind(item.kind) { profileChanged = true }
                     localDigests[item.key] = Self.digest(remotePayload)
-                    localDates[item.key] = cloudDate.timeIntervalSince1970
+                    localDates[item.key] = remote.modifiedAt.timeIntervalSince1970
+                    mergedEntries[item.key] = remote
                 }
             }
 
-            for (key, remote) in remoteByKey where !localKeys.contains(key) {
+            for key in Array(localDigests.keys) where !localKeys.contains(key) {
+                let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
+                guard SyncPref.enabled, parts.count == 2, parts[0] != "settings" else { continue }
+                if let remote = latestByKey[key], remote.deleted {
+                    localDigests.removeValue(forKey: key)
+                    localDates.removeValue(forKey: key)
+                    mergedEntries[key] = remote
+                } else {
+                    let tombstone = DriveSyncEntry(
+                        kind: parts[0], id: parts[1], payload: nil,
+                        modifiedAt: .now, deleted: true
+                    )
+                    mergedEntries[key] = tombstone
+                    localDigests.removeValue(forKey: key)
+                    localDates.removeValue(forKey: key)
+                }
+            }
+
+            for (key, remote) in Array(mergedEntries) where !localKeys.contains(key) {
                 let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
                 guard parts.count == 2 else { continue }
-                if remote["deleted"] as? Bool == true {
+                if remote.deleted {
                     localDigests.removeValue(forKey: key)
                     localDates.removeValue(forKey: key)
                     continue
                 }
-                guard localDigests[key] == nil,
-                      let payload = remote["payload"] as? Data else { continue }
+                guard localDigests[key] == nil, let payload = remote.payload else { continue }
                 try apply(item: SyncItem(kind: parts[0], id: parts[1], payload: payload), context: context)
                 if parts[0] == "meal" { mealsChanged = true }
-                if ["profile", "settings", "weightHistory", "weight", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(parts[0]) {
-                    profileChanged = true
-                }
+                if Self.isProfileKind(parts[0]) { profileChanged = true }
                 localDigests[key] = Self.digest(payload)
-                localDates[key] = ((remote["modifiedAt"] as? Date) ?? .now).timeIntervalSince1970
+                localDates[key] = remote.modifiedAt.timeIntervalSince1970
             }
 
-            // Local deletions become tombstones only when sync is enabled. The cloud record itself is
-            // retained, so a paused sync never removes or destroys any cloud data.
-            for key in Array(localDigests.keys) where !localKeys.contains(key) {
-                let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
-                guard SyncPref.enabled,
-                      parts.count == 2,
-                      parts[0] != "settings",
-                      let remote = remoteByKey[key], remote["deleted"] as? Bool != true else { continue }
-                let kind = parts[0]
-                let record = remote
-                let id = parts[1]
-                record["deleted"] = true as CKRecordValue
-                record["payload"] = nil
-                record["modifiedAt"] = Date.now as CKRecordValue
-                record["kind"] = kind as CKRecordValue
-                do {
-                    _ = try await database.save(record)
-                    localDigests.removeValue(forKey: key)
-                    localDates.removeValue(forKey: key)
-                } catch {
-                    status = "Some changes are waiting to sync."
-                }
-            }
-
-            for item in uploads {
-                guard SyncPref.enabled, AuthService.shared.isSignedIn else { return }
-                let recordID = CKRecord.ID(recordName: Self.recordName(kind: item.kind, id: item.id))
-                let record = remoteByKey[item.key] ?? CKRecord(recordType: Self.recordType, recordID: recordID)
-                record["kind"] = item.kind as CKRecordValue
-                record["payload"] = item.payload as CKRecordValue
-                record["modifiedAt"] = Date.now as CKRecordValue
-                record["deleted"] = false as CKRecordValue
-                do {
-                    let saved = try await database.save(record)
-                    localDigests[item.key] = Self.digest(item.payload)
-                    localDates[item.key] = ((saved["modifiedAt"] as? Date) ?? .now).timeIntervalSince1970
-                    remoteByKey[item.key] = saved
-                } catch {
-                    status = "Some changes are waiting to sync."
-                }
-            }
-
-            guard SyncPref.enabled else { return }
+            guard SyncPref.enabled, AuthService.shared.isSignedIn else { return }
             if context.hasChanges { try context.save() }
+
+            let ownFile = files.first(where: { $0.deviceID == deviceID })
+            if ownFile?.entries != mergedEntries {
+                let file = DriveSyncFile(deviceID: deviceID, updatedAt: .now, entries: mergedEntries)
+                try await RafeICloudDriveStore.shared.writeMyFile(file)
+            }
+
             if mealsChanged {
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .rafeMealsChanged, object: nil)
-                }
+                NotificationCenter.default.post(name: .rafeMealsChanged, object: nil)
             }
             if profileChanged {
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
-                }
+                NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
             }
             saveSyncMetadata()
             status = "Synced privately with iCloud."
@@ -265,24 +263,39 @@ final class RafeCloudSyncEngine {
         }
     }
 
-    private func fetchAllRecords(from database: CKDatabase) async throws -> [CKRecord] {
-        let query = CKQuery(recordType: Self.recordType, predicate: NSPredicate(value: true))
-        var page = try await database.records(
-            matching: query,
-            inZoneWith: nil,
-            desiredKeys: nil,
-            resultsLimit: 100
-        )
-        var records: [CKRecord] = []
-        while true {
-            for (_, result) in page.matchResults {
-                records.append(try result.get())
+    private func startMonitoring() {
+        RafeICloudDriveStore.shared.startMonitoring { [weak self] in
+            Task { @MainActor [weak self] in
+                await self?.syncNow()
             }
-            guard let cursor = page.queryCursor else { break }
-            page = try await database.records(continuingMatchFrom: cursor, desiredKeys: nil, resultsLimit: 100)
         }
-        return records
     }
+
+    private func scheduleSyncAfterLocalSave() {
+        guard SyncPref.enabled, !isApplyingRemote else { return }
+        saveDebounceTask?.cancel()
+        saveDebounceTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(3)) }
+            catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.saveDebounceTask = nil
+            await self.syncNow()
+        }
+    }
+
+    private func saveSyncMetadata() {
+        UserDefaults.standard.set(localDigests, forKey: Self.digestKey)
+        UserDefaults.standard.set(localDates, forKey: Self.dateKey)
+    }
+
+    private static func isProfileKind(_ kind: String) -> Bool {
+        ["profile", "settings", "weightHistory", "weight", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(kind)
+    }
+
+    private static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
 
     private func collectLocalItems(context: ModelContext) throws -> [SyncItem] {
         var items: [SyncItem] = []
@@ -447,16 +460,6 @@ final class RafeCloudSyncEngine {
         }
     }
 
-    private func saveSyncMetadata() {
-        UserDefaults.standard.set(localDigests, forKey: Self.digestKey)
-        UserDefaults.standard.set(localDates, forKey: Self.dateKey)
-    }
-
-    private static func key(kind: String, id: String) -> String { "\(kind)|\(id)" }
-    private static func recordName(kind: String, id: String) -> String { "\(kind)-\(id)" }
-    private static func digest(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
 }
 
 private struct SyncItem {

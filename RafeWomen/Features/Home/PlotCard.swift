@@ -15,7 +15,7 @@ struct MealEntry: Identifiable {
 
 struct PlotCard: View {
     let title: String
-    let icon: String
+    let mealType: MealType
     let meals: [MealEntry]
     let expanded: Bool
     var onToggle: () -> Void
@@ -50,8 +50,8 @@ struct PlotCard: View {
     private var headerButton: some View {
         Button(action: onToggle) {
             HStack(spacing: 11) {
-                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(expanded ? Color.rafeStroke : Color.rafeSub)
+                MealSlotGlyph(slot: mealType, color: expanded ? Color.rafeStroke : Color.rafeSub)
+                    .frame(width: 16, height: 16)
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(expanded ? Color.rafeAccentSoft : Color.rafeSurf))
                 VStack(alignment: .leading, spacing: 2) {

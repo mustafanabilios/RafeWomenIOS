@@ -162,6 +162,7 @@ enum RafeThemeID: String, CaseIterable, Identifiable {
     func isUnlocked(verifiedPurchase: Bool = false, levelUnlocks: Set<String>? = nil) -> Bool {
         if self == .meadowLinen { return true }
         if self == .lavenderDusk { return false }
+        guard PlanConfig.premiumThemesRequirePro else { return true }
         let unlocked = levelUnlocks ?? LevelThemePreferences.earnedThemeIDs()
         return verifiedPurchase || unlocked.contains(rawValue)
     }

@@ -70,6 +70,7 @@ final class PatronStore: ObservableObject {
     func refresh() async {
         await SubscriptionCenter.shared.refresh()
         isPro = SubscriptionCenter.shared.isPremium
+        EntitlementStore.shared.syncPro()
     }
 
     @discardableResult
@@ -107,7 +108,7 @@ final class PatronStore: ObservableObject {
 // MARK: - Trigger coordinator (when the page may appear)
 
 enum PaywallTrigger: String, Identifiable {
-    case firstBloom, weeklyLimit, historyCap, exportReport
+    case firstBloom, weeklyLimit, historyCap, gardenHistory, exportReport
     var id: String { rawValue }
 }
 
@@ -267,12 +268,11 @@ struct PatronPaywallView: View {
             ("Privacy, free forever", "no ads, no tracing, no selling")
         ]
     }
-    private let proList: [(String, String)] = [
-        ("Unlimited analyses", "every plate, every craving, every time"),
-        ("Forever memory", "every bloom since day one — yours"),
-        ("Cycle-whisper insights", "how your seasons shape your appetite"),
-        ("PDF reports for your doctor", "your year, beautifully summarized")
-    ]
+    /// The Pro column reads the catalogue, so a new ProFeature appears here with
+    /// no paywall edit.
+    private var proList: [(String, String)] {
+        Gate.proBenefits.map { ($0.title, $0.whisper) }
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {

@@ -166,12 +166,23 @@ struct RemindersView: View {
 
     // MARK: - Rows
 
+    @ViewBuilder
+    private func reminderIcon(_ reminder: MealReminder) -> some View {
+        if reminder.isBuiltIn,
+           let kind = MealSlotGlyph.Kind(rawValue: reminder.title.lowercased()) {
+            MealSlotGlyph(kind: kind, color: iconColor(for: reminder.accent))
+                .frame(width: 20, height: 20)
+        } else {
+            Image(systemName: reminder.iconName)
+                .font(.title3)
+                .foregroundStyle(iconColor(for: reminder.accent))
+        }
+    }
+
     private func reminderRow(_ reminder: MealReminder) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: RafeSpacing.m) {
-                Image(systemName: reminder.iconName)
-                    .font(.title3)
-                    .foregroundStyle(iconColor(for: reminder.accent))
+                reminderIcon(reminder)
                     .frame(width: 44, height: 44)
                     .background(chipBackground(for: reminder.accent))
                     .clipShape(Circle())

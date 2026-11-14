@@ -12,13 +12,24 @@ struct WeeklyModelAnalysisLimitReached: LocalizedError {
 
 final class WeeklyModelAnalysisLimit: @unchecked Sendable {
     static let shared = WeeklyModelAnalysisLimit()
-    static let maximumSuccessfulAnalyses = 5
+    /// The allowance itself lives in PlanConfig, the one control panel.
+    static var maximumSuccessfulAnalyses: Int { PlanConfig.freeAIAnalysesPerWeek }
 
     private let lock = NSLock()
     private let countsKey = "rafe.analysis.weekly-model-successes.v1"
     private var reservations: [UUID: String] = [:]
 
     private init() {}
+
+    /// Successful analyses already recorded this ISO week, reservations included.
+    func usedThisWeek() -> Int {
+        let week = Self.isoWeekKey(for: .now)
+        lock.lock()
+        defer { lock.unlock() }
+        let counts = UserDefaults.standard.dictionary(forKey: countsKey) as? [String: Int] ?? [:]
+        let activeReservations = reservations.values.filter { $0 == week }.count
+        return counts[week, default: 0] + activeReservations
+    }
 
     func reserve(isPro: Bool) throws -> UUID? {
         guard !isPro else { return nil }

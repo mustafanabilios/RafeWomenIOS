@@ -162,7 +162,7 @@ enum SyncPref {
 
 @MainActor
 enum SyncBridge {
-    /// Stops the manual sync loop without removing any CloudKit records.
+    /// Pauses sync without removing the private iCloud Drive copy.
     static func setEnabled(_ enabled: Bool) {
         RafeCloudSyncEngine.shared.setEnabled(enabled)
     }
@@ -173,6 +173,7 @@ struct AccountSheet: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.dismiss) private var dismiss
     @State private var syncOn = SyncPref.enabled
+    @State private var driveAvailable: Bool?
     @State private var syncEngine = RafeCloudSyncEngine.shared
 
     private let seasonIcons = ["iphone", "icloud", "lock.shield.fill"]
@@ -256,7 +257,7 @@ struct AccountSheet: View {
                             SyncBridge.setEnabled(enabled)
                             UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
                         }
-                        Text(syncEngine.status)
+                        Text(syncStatus)
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(Color.rafeSub)
                             .padding(.leading, 48)
@@ -282,6 +283,17 @@ struct AccountSheet: View {
             }
         }
         .onAppear { syncOn = SyncPref.enabled }
+        .task { driveAvailable = await RafeICloudDriveStore.shared.isAvailable }
+        .onReceive(NotificationCenter.default.publisher(for: .NSUbiquityIdentityDidChange)) { _ in
+            Task { driveAvailable = await RafeICloudDriveStore.shared.isAvailable }
+        }
+    }
+
+    private var syncStatus: String {
+        if syncOn, driveAvailable == false {
+            return "Turn on iCloud Drive in Settings → [your name] → iCloud to sync."
+        }
+        return syncEngine.status
     }
 
     private var maskedID: String {

@@ -561,25 +561,27 @@ struct YouView: View {
             }
             .tint(Color.rafeBrand)
             .padding(.vertical, 8)
-            Toggle(isOn: $donationOptOut) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Stop anonymous estimate sharing")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(Color.rafeStroke)
-                    Text(donationOptOut
-                         ? "Future sharing and prompts are turned off."
-                         : (donationConsent
-                            ? "Estimates are shared after you say yes. Turn this on to stop."
-                            : "Rafe asks before sharing. Turn this on to stop future prompts."))
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(Color.rafeSub)
+            if DonationService.isEnabled {
+                Toggle(isOn: $donationOptOut) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Stop anonymous estimate sharing")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(Color.rafeStroke)
+                        Text(donationOptOut
+                             ? "Future sharing and prompts are turned off."
+                             : (donationConsent
+                                ? "Estimates are shared after you say yes. Turn this on to stop."
+                                : "Rafe asks before sharing. Turn this on to stop future prompts."))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(Color.rafeSub)
+                    }
                 }
-            }
-            .tint(Color.rafeBrand)
-            .padding(.vertical, 8)
-            .onChange(of: donationOptOut) { _, optedOut in
-                DonationService.setOptOut(optedOut)
-                if optedOut { donationConsent = false }
+                .tint(Color.rafeBrand)
+                .padding(.vertical, 8)
+                .onChange(of: donationOptOut) { _, optedOut in
+                    DonationService.setOptOut(optedOut)
+                    if optedOut { donationConsent = false }
+                }
             }
             if proGift.isPending {
                 Text("Your 30-day Pro gift will begin when your paid subscription ends.")
@@ -758,11 +760,9 @@ struct YouView: View {
     }
 
     private func requireProForExport() -> Bool {
-        guard PatronStore.shared.isPro else {
-            paywall.evaluate(.exportReport, isPro: false)
-            return false
-        }
-        return true
+        if case .allowed = Gate.require(.diaryExport) { return true }
+        paywall.evaluate(.exportReport, isPro: false)
+        return false
     }
 
     @discardableResult

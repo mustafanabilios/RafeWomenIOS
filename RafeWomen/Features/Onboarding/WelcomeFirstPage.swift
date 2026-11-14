@@ -125,7 +125,7 @@ private struct LeafShape: Shape {
     }
 }
 
-private struct StageGlyph: View {
+struct StageGlyph: View {
     var stage: WelcomeStage; var color: Color
     var body: some View {
         Canvas { ctx, size in
@@ -368,6 +368,7 @@ struct WelcomeFirstPageView: View {
                     .padding(.bottom, 24)
                     .frame(minHeight: geo.size.height)
                 }
+                .scrollClipDisabled()                    // the stage selector bleeds to the screen edge
                 .scrollContentBackground(.hidden)        // no scroll paint at edges
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -447,34 +448,18 @@ struct WelcomeFirstPageView: View {
         .accessibilityLabel("Rafe Women")
     }
 
+    /// The selector bleeds to the screen edges (the host column pads 24, this page 4) so
+    /// its fades dissolve at the true edge; its content inset restores the 28pt margin.
     private var index: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
-                ForEach(WelcomeStage.allCases) { s in
-                    let on = stage == s
-                    Button { select(s) } label: {
-                        HStack(spacing: 6) {
-                            StageGlyph(stage: s, color: on ? accentText(s) : Color.rafeSub)
-                                .frame(width: 13, height: 13)
-                            Text(s.title).font(.rafeSans(11, .bold))
-                        }
-                        .foregroundStyle(on ? accentText(s) : Color.rafeSub)
-                        .padding(.horizontal, 13)
-                        .frame(minHeight: 44)
-                        .background(Capsule().fill(on ? s.palette.accent.opacity(0.14) : Color.rafeSurf.opacity(0.7)))
-                        .overlay(Capsule().strokeBorder(on ? s.palette.accent : Color.rafeHairline, lineWidth: 1))
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(s.title)
-                    .accessibilityHint("Shows a \(s.dailyKcal) kilocalorie estimate")
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            .padding(.vertical, 2)
-        }
-        .scrollClipDisabled()
+        StageSelectorRow(
+            stages: WelcomeStage.allCases,
+            selection: Binding(get: { stage }, set: { select($0) }),
+            pageInset: Self.pageMargin
+        )
+        .padding(.horizontal, -Self.pageMargin)
     }
+
+    private static let pageMargin: CGFloat = 28
 
     private var caption: some View {
         VStack(spacing: 4) {

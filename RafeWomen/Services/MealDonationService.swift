@@ -14,6 +14,8 @@ struct MealDonationCandidate: Codable, Equatable, Sendable {
 }
 
 enum DonationService {
+    static let isEnabled = false
+
     private static let consentKey = "rafe.donate.consent"
     private static let optOutKey = "rafe.donate.optOut"
     private static let pendingKey = "rafe.donate.pending"
@@ -23,11 +25,12 @@ enum DonationService {
     private static let minimumInterval: TimeInterval = 7 * 24 * 60 * 60
 
     static func beginSession() {
+        guard isEnabled else { return }
         UserDefaults.standard.set(UUID().uuidString, forKey: sessionKey)
     }
 
     static func recordModelMeal(meal: Meal, draft: MealDraft) {
-        guard draft.analysisIsModelGenerated,
+        guard isEnabled, draft.analysisIsModelGenerated,
               !UserDefaults.standard.bool(forKey: optOutKey) else { return }
         let gramsFromItems = draft.items.compactMap { item in
             item.portionDescription.flatMap { RootNorm.grams(in: $0) }
@@ -57,7 +60,7 @@ enum DonationService {
     }
 
     static func candidateForNextSession(survivingMealIDs: Set<UUID>, now: Date = .now) -> MealDonationCandidate? {
-        guard !UserDefaults.standard.bool(forKey: optOutKey),
+        guard isEnabled, !UserDefaults.standard.bool(forKey: optOutKey),
               let candidate = pendingCandidate() else { return nil }
         guard candidate.sessionID != UserDefaults.standard.string(forKey: sessionKey) else { return nil }
         guard survivingMealIDs.contains(candidate.mealID) else {
@@ -79,7 +82,7 @@ enum DonationService {
     }
 
     static func consent(to candidate: MealDonationCandidate) async {
-        guard !UserDefaults.standard.bool(forKey: optOutKey) else { return }
+        guard isEnabled, !UserDefaults.standard.bool(forKey: optOutKey) else { return }
         UserDefaults.standard.set(true, forKey: consentKey)
         await upload(candidate, now: .now)
     }
@@ -89,6 +92,7 @@ enum DonationService {
     }
 
     static func setOptOut(_ enabled: Bool) {
+        guard isEnabled else { return }
         let defaults = UserDefaults.standard
         defaults.set(enabled, forKey: optOutKey)
         if enabled {
@@ -124,7 +128,8 @@ enum DonationService {
 
     private static func upload(_ candidate: MealDonationCandidate, now: Date) async {
         let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: consentKey),
+        guard isEnabled,
+              defaults.bool(forKey: consentKey),
               !defaults.bool(forKey: optOutKey),
               intervalElapsed(since: defaults.object(forKey: lastUploadKey) as? Date, now: now) else { return }
 
