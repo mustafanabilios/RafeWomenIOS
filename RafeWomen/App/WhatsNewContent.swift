@@ -8,40 +8,34 @@ struct WhatsNewHighlight: Identifiable {
 }
 
 enum WhatsNewContent {
-    static let catalogID = "2026-11-12-b17"
+    static let catalogID = "2026-11-14-widget"
 
     static var presentationID: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
         return "\(catalogID)-\(build)"
     }
 
-    static let title = "Fresh water, fresh look"
-    static let subtitle = "A few new things to sip, tap, and slide in Rafe."
+    static let title = "Your day, on the Home Screen"
+    static let subtitle = "A bigger widget, a quicker sip, and a warmer welcome."
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
-            id: "water",
+            id: "widget-day",
+            symbol: "square.grid.2x2.fill",
+            title: "Medium and Large widgets",
+            detail: "The Rafe widget now comes in Medium and Large. See today's calories, protein, carbs, fat, and a bottle that fills as you drink — in light or dark, following your theme."
+        ),
+        WhatsNewHighlight(
+            id: "widget-actions",
             symbol: "drop.fill",
-            title: "A home for your water",
-            detail: "Tap the bottle on Home to open your water page: quick pours, a custom amount, your own daily goal, and today's sips at a glance."
+            title: "Log a sip, or a meal, from the widget",
+            detail: "Tap +250 or +500 to add water, or Log meal to open the add-meal sheet. The widget only hands Rafe a request; your data is written in the app."
         ),
         WhatsNewHighlight(
-            id: "water-widget",
-            symbol: "square.grid.2x2",
-            title: "Water on your Home Screen",
-            detail: "With Pro, the Rafe widget shows a little bottle that fills as you drink. Tap it to jump straight to your water page."
-        ),
-        WhatsNewHighlight(
-            id: "portion",
-            symbol: "slider.horizontal.3",
-            title: "How much did you have?",
-            detail: "A new portion slider on the meal review lets you pick from a quarter to double the serving, and the numbers follow along."
-        ),
-        WhatsNewHighlight(
-            id: "icons",
-            symbol: "app.badge",
-            title: "A new icon, and three more",
-            detail: "Rafe has a fresh icon. Choose Meadow Linen, Pearl & Peony, Velvet & Verdigris, or Onyx Night under You → App icon."
+            id: "welcome",
+            symbol: "leaf.fill",
+            title: "A welcome that starts with you",
+            detail: "The first screen now lets you choose Cycle, Pregnancy, Nursing, or Normal, with a calm estimate of the day ahead, before you begin."
         )
     ]
 }

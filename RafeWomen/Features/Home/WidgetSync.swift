@@ -20,7 +20,7 @@ enum RafeWidgetSync {
         let today = meals
             .filter { !$0.isPantryTemplate && Calendar.current.isDateInToday($0.createdAt) }
             .sorted { $0.createdAt > $1.createdAt }
-        var snapshot = RafeWidgetSnapshot()
+        var snapshot = RafeGardenSnapshot()
         snapshot.dayKey = RafeWidgetKit.dayKey()
         snapshot.stems = today.map {
             .init(id: $0.id, name: $0.title, time: formatter.string(from: $0.createdAt), kcal: $0.calories)
@@ -47,7 +47,32 @@ enum RafeWidgetSync {
         snapshot.loggedToday = !today.isEmpty
         snapshot.premium = premium
         RafeWidgetKit.save(snapshot)
+        publishSharedSnapshot(today: today, target: target,
+                              waterMl: waterMilliliters, waterGoalMl: waterGoalMilliliters)
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Mirrors the same day into the shared snapshot the Medium and Large
+    /// widgets read. The app is the only writer; the widget only reads.
+    private static func publishSharedSnapshot(today: [Meal], target: DailyTarget?,
+                                              waterMl: Double, waterGoalMl: Double) {
+        RafeWidgetSnapshot.publish(
+            consumedKcal: Int(today.reduce(0.0) { $0 + $1.calories }.rounded()),
+            kcalGoal: Int((target?.estimatedCalories ?? 0).rounded()),
+            waterMl: Int(max(waterMl, 0).rounded()),
+            waterGoal: Int(max(waterGoalMl, 0).rounded()),
+            protein: Int(today.reduce(0.0) { $0 + $1.proteinGrams }.rounded()),
+            proteinGoal: Int((target?.proteinTargetGrams ?? 0).rounded()),
+            carbs: Int(today.reduce(0.0) { $0 + $1.carbohydrateGrams }.rounded()),
+            carbsGoal: Int((target?.carbohydrateTargetGrams ?? 0).rounded()),
+            fat: Int(today.reduce(0.0) { $0 + $1.fatGrams }.rounded()),
+            fatGoal: Int((target?.fatTargetGrams ?? 0).rounded()),
+            meals: today.reversed().map {
+                WidgetMeal(name: $0.title, kcal: Int($0.calories.rounded()))
+            },
+            themeRaw: ThemeStore.shared.selectedThemeID.rawValue
+        )
+        WidgetCenter.shared.reloadTimelines(ofKind: "RafeWidget")
     }
 
     @MainActor
@@ -88,4 +113,13 @@ enum RafeWidgetSync {
         RafeWidgetKit.clearPending()
         return true
     }
+}
+
+
+extension Notification.Name {
+    /// Widget deep link arrived: add water through the existing store.
+    /// The notification object is the requested amount in millilitres.
+    static let rafeWidgetAddWater = Notification.Name("rafeWidgetAddWater")
+    /// A theme change is enough to re-publish the widget snapshot.
+    static let rafeWidgetRepublish = Notification.Name("rafeWidgetRepublish")
 }

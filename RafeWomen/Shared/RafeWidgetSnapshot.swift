@@ -2,7 +2,7 @@
 
 import Foundation
 
-struct RafeWidgetSnapshot: Codable {
+struct RafeGardenSnapshot: Codable {
     var dayKey: String = ""
     var loggedKcal: Double = 0
     var targetKcal: Double = 0
@@ -56,20 +56,20 @@ enum RafeWidgetKit {
 
     static var waterKey: String { "rafe.water.\(dayKey())" }
 
-    static func load() -> RafeWidgetSnapshot {
+    static func load() -> RafeGardenSnapshot {
         guard let data = defaults.data(forKey: "rafe.widget.snapshot"),
-              let snapshot = try? JSONDecoder().decode(RafeWidgetSnapshot.self, from: data) else {
+              let snapshot = try? JSONDecoder().decode(RafeGardenSnapshot.self, from: data) else {
             return .init()
         }
         guard snapshot.dayKey == dayKey() else {
-            var fresh = RafeWidgetSnapshot()
+            var fresh = RafeGardenSnapshot()
             fresh.premium = snapshot.premium
             return fresh
         }
         return snapshot
     }
 
-    static func save(_ snapshot: RafeWidgetSnapshot) {
+    static func save(_ snapshot: RafeGardenSnapshot) {
         defaults.set(try? JSONEncoder().encode(snapshot), forKey: "rafe.widget.snapshot")
     }
 

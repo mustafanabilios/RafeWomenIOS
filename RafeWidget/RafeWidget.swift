@@ -4,7 +4,7 @@ import AppIntents
 import Foundation
 
 // MIRROR COPY — keep byte-identical to its twin (Shared/ vs RafeWidget/).
-struct RafeWidgetSnapshot: Codable {
+struct RafeGardenSnapshot: Codable {
     var dayKey: String = ""
     var loggedKcal: Double = 0
     var targetKcal: Double = 0
@@ -58,20 +58,20 @@ enum RafeWidgetKit {
 
     static var waterKey: String { "rafe.water.\(dayKey())" }
 
-    static func load() -> RafeWidgetSnapshot {
+    static func load() -> RafeGardenSnapshot {
         guard let data = defaults.data(forKey: "rafe.widget.snapshot"),
-              let snapshot = try? JSONDecoder().decode(RafeWidgetSnapshot.self, from: data) else {
+              let snapshot = try? JSONDecoder().decode(RafeGardenSnapshot.self, from: data) else {
             return .init()
         }
         guard snapshot.dayKey == dayKey() else {
-            var fresh = RafeWidgetSnapshot()
+            var fresh = RafeGardenSnapshot()
             fresh.premium = snapshot.premium
             return fresh
         }
         return snapshot
     }
 
-    static func save(_ snapshot: RafeWidgetSnapshot) {
+    static func save(_ snapshot: RafeGardenSnapshot) {
         defaults.set(try? JSONEncoder().encode(snapshot), forKey: "rafe.widget.snapshot")
     }
 
@@ -114,7 +114,7 @@ enum RafeWidgetKit {
 }
 
 // mirror of RafeTheme — keep in sync
-private enum WP {
+private enum WPInk {
     static let linen = Color(red: 0.965, green: 0.945, blue: 0.918)
     static let night = Color(red: 0.059, green: 0.122, blue: 0.110)
     static let ink = Color(red: 0.122, green: 0.227, blue: 0.204)
@@ -131,7 +131,7 @@ private enum WP {
 
 private struct RafeEntry: TimelineEntry {
     let date: Date
-    let snap: RafeWidgetSnapshot
+    let snap: RafeGardenSnapshot
 }
 
 private struct Provider: TimelineProvider {
@@ -151,7 +151,7 @@ private struct Provider: TimelineProvider {
             matchingPolicy: .nextTime
         ) ?? Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
         let currentSnapshot = RafeWidgetKit.load()
-        var tomorrowSnapshot = RafeWidgetSnapshot()
+        var tomorrowSnapshot = RafeGardenSnapshot()
         tomorrowSnapshot.premium = currentSnapshot.premium
         let entries = [
             RafeEntry(date: now, snap: currentSnapshot),
@@ -200,7 +200,7 @@ struct RafeWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { entry in
-            RafeWidgetView(entry: entry)
+            RafeWidgetFace(entry: entry)
         }
         .configurationDisplayName("Rafe garden")
         .description("Your day, grown quietly.")
@@ -211,17 +211,34 @@ struct RafeWidget: Widget {
     }
 }
 
+/// Medium and Large render the shared RafeWidgetView with the app-published
+/// snapshot; Small and the accessory families keep their existing views.
+private struct RafeWidgetFace: View {
+    let entry: RafeEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        switch family {
+        case .systemMedium, .systemLarge:
+            RafeWidgetView(entry: RafeWidgetEntry(date: entry.date, family: family,
+                                                  snap: .load()))
+        default:
+            LegacyWidgetFace(entry: entry)
+        }
+    }
+}
+
 @main
 struct RafeWidgetBundle: WidgetBundle {
     var body: some Widget { RafeWidget() }
 }
 
-private struct RafeWidgetView: View {
+private struct LegacyWidgetFace: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var colorScheme
     let entry: RafeEntry
 
-    private var snapshot: RafeWidgetSnapshot { entry.snap }
+    private var snapshot: RafeGardenSnapshot { entry.snap }
     private var dark: Bool { colorScheme == .dark }
     private var percent: Double {
         snapshot.targetKcal > 0 ? snapshot.loggedKcal / snapshot.targetKcal : 0
@@ -252,7 +269,7 @@ private struct RafeWidgetView: View {
             }
         }
         .containerBackground(for: .widget) {
-            dark ? WP.night : WP.linen
+            dark ? WPInk.night : WPInk.linen
         }
         .widgetURL(URL(string: snapshot.premium ? "rafe://water" : "rafe://window"))
     }
@@ -297,10 +314,10 @@ private struct RafeWidgetView: View {
                 lockedRing(size: 42)
                 Text("a Premium room")
                     .font(.themeSerif(size: 13, weight: .semibold))
-                    .foregroundStyle(dark ? WP.cream : WP.ink)
+                    .foregroundStyle(dark ? WPInk.cream : WPInk.ink)
                 Text("tap to open Rafe")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                    .foregroundStyle(dark ? WPInk.cream.opacity(0.6) : WPInk.sub)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -308,12 +325,12 @@ private struct RafeWidgetView: View {
 
     private func lockedRing(size: CGFloat) -> some View {
         ZStack {
-            Circle().stroke(dark ? WP.cream.opacity(0.2) : WP.track, lineWidth: 2)
-            Circle().stroke(dark ? WP.cream.opacity(0.45) : WP.sub.opacity(0.5),
+            Circle().stroke(dark ? WPInk.cream.opacity(0.2) : WPInk.track, lineWidth: 2)
+            Circle().stroke(dark ? WPInk.cream.opacity(0.45) : WPInk.sub.opacity(0.5),
                             style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
             Image(systemName: "lock.fill")
                 .font(.system(size: size * 0.24, weight: .semibold))
-                .foregroundStyle(dark ? WP.cream : WP.sub)
+                .foregroundStyle(dark ? WPInk.cream : WPInk.sub)
         }
         .frame(width: size, height: size)
     }
@@ -322,7 +339,7 @@ private struct RafeWidgetView: View {
         VStack(spacing: 0) {
             HStack {
                 Text("Today").font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(dark ? WP.cream : WP.sub)
+                    .foregroundStyle(dark ? WPInk.cream : WPInk.sub)
                 Spacer()
                 FlowerMark(bloom: snapshot.loggedToday, dark: dark)
             }
@@ -332,12 +349,12 @@ private struct RafeWidgetView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Int(max(snapshot.targetKcal - snapshot.loggedKcal, 0)))")
                         .font(.themeSerif(size: 20, weight: .bold))
-                        .foregroundStyle(dark ? WP.cream : WP.ink)
+                        .foregroundStyle(dark ? WPInk.cream : WPInk.ink)
                     Text("kcal left").font(.system(size: 8.5, weight: .semibold))
-                        .tracking(1).foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                        .tracking(1).foregroundStyle(dark ? WPInk.cream.opacity(0.6) : WPInk.sub)
                     Text("\(Int(waterProgress * 100))% water")
                         .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                        .foregroundStyle(dark ? WPInk.cream.opacity(0.6) : WPInk.sub)
                 }
             }
             Spacer(minLength: 6)
@@ -353,10 +370,10 @@ private struct RafeWidgetView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(Int(snapshot.loggedKcal))")
                         .font(.themeSerif(size: 24, weight: .bold))
-                        .foregroundStyle(dark ? WP.cream : WP.ink)
+                        .foregroundStyle(dark ? WPInk.cream : WPInk.ink)
                     Text("of \(Int(snapshot.targetKcal)) kcal")
                         .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                        .foregroundStyle(dark ? WPInk.cream.opacity(0.6) : WPInk.sub)
                 }
                 macroDots
             }
@@ -366,16 +383,16 @@ private struct RafeWidgetView: View {
                         .font(.themeSerif(size: 11.5, weight: .medium).italic())
                     Text("plant something?")
                         .font(.themeSerif(size: 11.5, weight: .medium).italic())
-                        .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                        .foregroundStyle(dark ? WPInk.cream.opacity(0.6) : WPInk.sub)
                 } else {
                     ForEach(snapshot.stems.prefix(3)) { stem in
                         HStack(spacing: 6) {
                             StemMark(dark: dark)
                             Text(stem.name).font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(dark ? WP.cream : WP.ink).lineLimit(1)
+                                .foregroundStyle(dark ? WPInk.cream : WPInk.ink).lineLimit(1)
                             Spacer(minLength: 0)
                             Text("\(Int(stem.kcal))").font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                                .foregroundStyle(dark ? WPInk.cream.opacity(0.6) : WPInk.sub)
                         }
                     }
                 }
@@ -389,8 +406,8 @@ private struct RafeWidgetView: View {
                                 .font(.system(size: 10.5, weight: .bold)).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 7)
-                        .background(Capsule().fill(WP.petal.opacity(0.35)))
-                        .foregroundStyle(dark ? WP.night : WP.ink)
+                        .background(Capsule().fill(WPInk.petal.opacity(0.35)))
+                        .foregroundStyle(dark ? WPInk.night : WPInk.ink)
                     }
                     .disabled(snapshot.topRoot == nil)
                 }
@@ -406,10 +423,10 @@ private struct RafeWidgetView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(Int(snapshot.loggedKcal)) / \(Int(snapshot.targetKcal)) kcal")
                         .font(.themeSerif(size: 15, weight: .bold))
-                        .foregroundStyle(dark ? WP.cream : WP.ink)
+                        .foregroundStyle(dark ? WPInk.cream : WPInk.ink)
                     Text(voiceLine)
                         .font(.themeSerif(size: 10.5, weight: .medium).italic())
-                        .foregroundStyle(dark ? WP.cream.opacity(0.6) : WP.sub)
+                        .foregroundStyle(dark ? WPInk.cream.opacity(0.6) : WPInk.sub)
                 }
                 Spacer()
             }
@@ -419,7 +436,7 @@ private struct RafeWidgetView: View {
                         FlowerMark(bloom: snapshot.weekFlowers[safe: index] ?? false, dark: dark, size: 15)
                         Text(["M", "T", "W", "T", "F", "S", "S"][index])
                             .font(.system(size: 8, weight: .semibold))
-                            .foregroundStyle(dark ? WP.cream.opacity(0.5) : WP.sub)
+                            .foregroundStyle(dark ? WPInk.cream.opacity(0.5) : WPInk.sub)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -429,9 +446,9 @@ private struct RafeWidgetView: View {
                     Image(systemName: "moon.fill").font(.system(size: 9))
                     Text("day \(day) · \(phase)").font(.system(size: 10.5, weight: .semibold))
                 }
-                .foregroundStyle(dark ? WP.night : WP.ink)
+                .foregroundStyle(dark ? WPInk.night : WPInk.ink)
                 .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(Capsule().fill(WP.petal.opacity(0.25)))
+                .background(Capsule().fill(WPInk.petal.opacity(0.25)))
             }
             Spacer(minLength: 0)
             HStack(spacing: 6) {
@@ -439,9 +456,9 @@ private struct RafeWidgetView: View {
                 Button(intent: RootLogIntent()) { rootLabel }.buttonStyle(.plain)
                 Link(destination: URL(string: "rafe://add")!) {
                     Text("open plot").font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(dark ? WP.cream : WP.ink)
+                        .foregroundStyle(dark ? WPInk.cream : WPInk.ink)
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
-                        .background(Capsule().fill((dark ? WP.cream : WP.ink).opacity(0.08)))
+                        .background(Capsule().fill((dark ? WPInk.cream : WPInk.ink).opacity(0.08)))
                 }
             }
         }
@@ -474,12 +491,12 @@ private struct RafeWidgetView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.68)
             }
-            .foregroundStyle(dark ? WP.night : WP.ink)
+            .foregroundStyle(dark ? WPInk.night : WPInk.ink)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         .padding(.horizontal, 8)
-        .background(Capsule().fill(WP.aqua.opacity(0.4)))
+        .background(Capsule().fill(WPInk.aqua.opacity(0.4)))
     }
 
     private var rootLabel: some View {
@@ -487,9 +504,9 @@ private struct RafeWidgetView: View {
             Image(systemName: "leaf.fill").font(.system(size: 9))
             Text("remembered").font(.system(size: 10.5, weight: .bold))
         }
-        .foregroundStyle(dark ? WP.night : WP.ink)
+        .foregroundStyle(dark ? WPInk.night : WPInk.ink)
         .frame(maxWidth: .infinity).padding(.vertical, 8)
-        .background(Capsule().fill(WP.petal.opacity(0.35)))
+        .background(Capsule().fill(WPInk.petal.opacity(0.35)))
     }
 
     private var voiceLine: String {
@@ -500,9 +517,9 @@ private struct RafeWidgetView: View {
 
     private var macroDots: some View {
         HStack(spacing: 7) {
-            dot("P", WP.brand, snapshot.pL, snapshot.pG)
-            dot("C", WP.butter, snapshot.cL, snapshot.cG)
-            dot("F", WP.peri, snapshot.fL, snapshot.fG)
+            dot("P", WPInk.brand, snapshot.pL, snapshot.pG)
+            dot("C", WPInk.butter, snapshot.cL, snapshot.cG)
+            dot("F", WPInk.peri, snapshot.fL, snapshot.fG)
         }
     }
 
@@ -511,25 +528,25 @@ private struct RafeWidgetView: View {
             Circle().fill(color).frame(width: 7, height: 7)
             Text("\(title) \(Int(logged))/\(Int(goal))")
                 .font(.system(size: 8.5, weight: .semibold))
-                .foregroundStyle(dark ? WP.cream.opacity(0.7) : WP.sub)
+                .foregroundStyle(dark ? WPInk.cream.opacity(0.7) : WPInk.sub)
         }
     }
 
     private func ring(size: CGFloat, width: CGFloat, accessory: Bool = false) -> some View {
         ZStack {
-            Circle().stroke(dark ? WP.cream.opacity(0.15) : WP.track, lineWidth: width)
+            Circle().stroke(dark ? WPInk.cream.opacity(0.15) : WPInk.track, lineWidth: width)
             Circle().trim(from: 0, to: min(max(percent, 0), 1))
-                .stroke(percent > 1 ? WP.petal : (dark ? WP.mint : WP.brand),
+                .stroke(percent > 1 ? WPInk.petal : (dark ? WPInk.mint : WPInk.brand),
                         style: StrokeStyle(lineWidth: width, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             if !accessory || family != .accessoryCircular {
                 Text("\(Int(percent * 100))%")
                     .font(.system(size: size * 0.24, weight: .bold, design: .serif))
-                    .foregroundStyle(dark ? WP.cream : WP.ink)
+                    .foregroundStyle(dark ? WPInk.cream : WPInk.ink)
             } else {
                 Text("\(Int(percent * 100))%")
                     .font(.system(size: size * 0.24, weight: .bold, design: .serif))
-                    .foregroundStyle(dark ? WP.cream : WP.ink)
+                    .foregroundStyle(dark ? WPInk.cream : WPInk.ink)
             }
         }
         .frame(width: size, height: size)
@@ -545,16 +562,16 @@ private struct FlowerMark: View {
         ZStack {
             ForEach(0..<5, id: \.self) { index in
                 Ellipse()
-                    .fill(bloom ? WP.petal : .clear)
+                    .fill(bloom ? WPInk.petal : .clear)
                     .overlay(Ellipse().stroke(
-                        bloom ? .clear : (dark ? WP.cream.opacity(0.35) : WP.sub.opacity(0.5)),
+                        bloom ? .clear : (dark ? WPInk.cream.opacity(0.35) : WPInk.sub.opacity(0.5)),
                         style: StrokeStyle(lineWidth: 1, dash: [2, 2])
                     ))
                     .frame(width: size * 0.36, height: size * 0.6)
                     .offset(y: -size * 0.28)
                     .rotationEffect(.degrees(Double(index) * 72))
             }
-            Circle().fill(bloom ? WP.butter : .clear).frame(width: size * 0.2)
+            Circle().fill(bloom ? WPInk.butter : .clear).frame(width: size * 0.2)
         }
         .frame(width: size, height: size)
     }
@@ -571,7 +588,7 @@ private struct StemMark: View {
             path.addLine(to: CGPoint(x: center.x, y: size.height * 0.25))
             path.addQuadCurve(to: CGPoint(x: size.width * 0.85, y: size.height * 0.1),
                               control: CGPoint(x: size.width * 0.6, y: size.height * 0.25))
-            context.stroke(path, with: .color(dark ? WP.mint : WP.brand), lineWidth: 1.5)
+            context.stroke(path, with: .color(dark ? WPInk.mint : WPInk.brand), lineWidth: 1.5)
         }
         .frame(width: 11, height: 14)
     }
@@ -606,11 +623,11 @@ private struct WidgetWaterBottle: View {
                     path.addRect(CGRect(x: rect.minX, y: surface,
                                         width: rect.width, height: max(0, rect.maxY - surface)))
                 }
-                .fill(WP.aqua)
+                .fill(WPInk.aqua)
                 .clipShape(WidgetBottleOutline())
-                WidgetBottleOutline().stroke(WP.ink.opacity(0.28), lineWidth: 1)
+                WidgetBottleOutline().stroke(WPInk.ink.opacity(0.28), lineWidth: 1)
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(WP.mint)
+                    .fill(WPInk.mint)
                     .frame(width: rect.width * 0.20, height: rect.height * 0.07)
                     .position(x: rect.midX, y: rect.height * 0.045)
             }

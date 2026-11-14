@@ -446,6 +446,13 @@ struct HomeDashboardView: View {
             guard WaterGate.enabled, waterEnabled else { return }
             openWaterExperience()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeWidgetAddWater)) { notification in
+            guard let milliliters = notification.object as? Int else { return }
+            _ = addWater(milliliters)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeWidgetRepublish)) { _ in
+            refreshWidgetSnapshot()
+        }
         .fullScreenCover(isPresented: $showHarvest) {
             HarvestMomentView(
                 days: min(gk.seedDay, 21),

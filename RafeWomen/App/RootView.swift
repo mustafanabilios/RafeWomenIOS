@@ -92,8 +92,16 @@ struct RootView: View {
             onboardingData.focusHomeRequested = true
         case "water":
             onboardingData.focusHomeRequested = true
-            NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
-        case "add":
+            if url.path.lowercased() == "/add" {
+                let milliliters = widgetWaterMilliliters(from: url)
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .rafeWidgetAddWater,
+                                                    object: milliliters)
+                }
+            } else {
+                NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
+            }
+        case "add", "meal":
             let rawType = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "type" })?.value
             onboardingData.addPresetType = widgetMealType(rawType)
@@ -104,6 +112,15 @@ struct RootView: View {
         default:
             break
         }
+    }
+
+    private func widgetWaterMilliliters(from url: URL) -> Int {
+        let raw = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?
+            .first(where: { $0.name == "ml" })?
+            .value
+        let requested = raw.flatMap { Int($0) } ?? 250
+        return min(max(requested, 1), 2000)
     }
 
     private func refreshEntitlements() async {
@@ -224,6 +241,9 @@ struct RootView: View {
         }
         .task { await refreshEntitlements() }
         .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }
+        .onChange(of: themeStore.selectedThemeID) { _, _ in
+            NotificationCenter.default.post(name: .rafeWidgetRepublish, object: nil)
+        }
         .onAppear {
             _ = KeyboardMetrics.shared
             onboardingData.restore()
