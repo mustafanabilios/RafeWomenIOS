@@ -75,15 +75,15 @@ final class ThemePurchaseStore: ObservableObject {
     private init() {
         updates = Task { [weak self] in
             for await update in Transaction.updates {
-                if case .verified(let transaction) = update,
-                   ThemeProductCatalog.theme(for: transaction.productID) != nil,
-                   transaction.productType == .nonConsumable {
-                    await transaction.finish()
-                }
-                if case .verified(let transaction) = update,
-                   SubscriptionCenter.storeKitProductIDs.contains(transaction.productID) {
-                    await SubscriptionCenter.shared.refresh()
-                    await Gatekeeper.shared.refresh()
+                if case .verified(let transaction) = update {
+                    if ThemeProductCatalog.theme(for: transaction.productID) != nil,
+                       transaction.productType == .nonConsumable {
+                        await transaction.finish()
+                    }
+                    if SubscriptionCenter.storeKitProductIDs.contains(transaction.productID),
+                       transaction.productType == .autoRenewable {
+                        await Gatekeeper.shared.refresh()
+                    }
                 }
                 await self?.refreshEntitlements()
             }

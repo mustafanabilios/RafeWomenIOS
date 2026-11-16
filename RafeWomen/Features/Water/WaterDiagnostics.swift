@@ -3,10 +3,7 @@ import Foundation
 
 enum WaterGate {
     static let key = "rafe.water.enabled"
-    /// On by default; the hidden diagnostics sheet or the crash sentinel can turn it off.
-    static var enabled: Bool {
-        UserDefaults.standard.object(forKey: key) == nil ? true : UserDefaults.standard.bool(forKey: key)
-    }
+    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
     static func set(_ v: Bool) { UserDefaults.standard.set(v, forKey: key) }
 }
 
@@ -124,10 +121,15 @@ struct WaterBottleTransition: ViewModifier {
     @AppStorage(WaterDiagnostics.matchedGeometryKey) private var matchedGeometryEnabled = true
     let namespace: Namespace.ID
     let isSource: Bool
+    var isLinked: Bool = true
 
     func body(content: Content) -> some View {
         if matchedGeometryEnabled {
-            content.matchedGeometryEffect(id: "rafe.bottle", in: namespace, isSource: isSource)
+            content.matchedGeometryEffect(
+                id: isLinked ? "rafe.bottle" : "rafe.bottle.card.idle",
+                in: namespace,
+                isSource: isLinked ? isSource : true
+            )
         } else {
             content.transition(.opacity.combined(with: .scale(scale: 0.96)))
         }

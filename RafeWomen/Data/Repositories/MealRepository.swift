@@ -135,7 +135,7 @@ struct MealRepository {
     @MainActor
     @discardableResult
     func add(_ meal: Meal) throws -> Meal {
-        if !meal.isPantryTemplate, let existingMeals = try? allMeals() {
+        if !meal.isPantryTemplate, LevelStore.shared.needsBackfill, let existingMeals = try? allMeals() {
             LevelStore.shared.backfillIfNeeded(meals: existingMeals)
         }
         modelContext.insert(meal)

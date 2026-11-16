@@ -53,7 +53,9 @@ struct CycleCardBody: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
             model?.updateNow(.now)
         }
-        .sensoryFeedback(.success, trigger: model?.saveFeedbackCounter ?? 0)
+        .sensoryFeedback(trigger: model?.saveFeedbackCounter ?? 0) { _, _ in
+            RafeFeedback.isEnabled ? .success : nil
+        }
     }
 
     private func content(_ model: CycleCardViewModel) -> some View {
@@ -517,7 +519,9 @@ struct PregnancyCardBody: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
             model?.updateNow(.now)
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: model?.vitaminFeedbackCounter ?? 0)
+        .sensoryFeedback(trigger: model?.vitaminFeedbackCounter ?? 0) { _, _ in
+            RafeFeedback.isEnabled ? .impact(weight: .light) : nil
+        }
     }
 
     private func content(_ model: PregnancyCardViewModel) -> some View {
@@ -738,7 +742,9 @@ private struct WeekSlider: View {
         }
         .frame(height: 48)
         .frame(minHeight: 44)
-        .sensoryFeedback(.selection, trigger: week)
+        .sensoryFeedback(trigger: week) { _, _ in
+            RafeFeedback.isEnabled ? .selection : nil
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Pregnancy week"))
         .accessibilityValue(Text("Week \(week)"))
@@ -858,7 +864,9 @@ struct NursingCardBody: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
             model?.updateNow(.now)
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: model?.waterFeedbackCounter ?? 0)
+        .sensoryFeedback(trigger: model?.waterFeedbackCounter ?? 0) { _, _ in
+            RafeFeedback.isEnabled ? .impact(weight: .light) : nil
+        }
     }
 }
 

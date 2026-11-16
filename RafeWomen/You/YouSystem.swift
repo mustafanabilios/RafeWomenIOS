@@ -83,7 +83,7 @@ struct ActivityView: UIViewControllerRepresentable {
 @MainActor
 enum PremiumStatus {
     static func isSubscribed() async -> Bool {
-        await SubscriptionCenter.shared.configure()
+        await SubscriptionCenter.shared.configureOnce()
         return SubscriptionCenter.shared.isPremium
     }
 
@@ -255,7 +255,7 @@ struct AccountSheet: View {
                         .onChange(of: syncOn) { _, enabled in
                             SyncPref.enabled = enabled
                             SyncBridge.setEnabled(enabled)
-                            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+                            RafeFeedback.haptic(.rigid(0.3))
                         }
                         Text(syncStatus)
                             .font(.system(size: 10.5, weight: .medium))

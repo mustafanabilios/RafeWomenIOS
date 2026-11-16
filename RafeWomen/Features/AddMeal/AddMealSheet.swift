@@ -13,6 +13,7 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 
 struct AddMealSheet: View {
 
@@ -155,20 +156,7 @@ struct AddMealSheet: View {
     }
 
     private func rebuildRootIndex() {
-        let sources = allMeals.filter { !$0.isPantryTemplate }.map { meal in
-            let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
-            return RootSource(
-                name: meal.title,
-                portionLabel: grams.map { "\(Int($0)) g" } ?? "",
-                grams: grams,
-                kcal: meal.calories,
-                p: meal.proteinGrams,
-                c: meal.carbohydrateGrams,
-                f: meal.fatGrams,
-                date: meal.createdAt
-            )
-        }
-        rootIndex.rebuild(from: sources)
+        rootIndex.rebuild(from: allMeals)
     }
 
     // MARK: - Body
@@ -226,12 +214,17 @@ struct AddMealSheet: View {
                                 source: .barcode,
                                 notes: "\(Int(grams)) g"
                             )
-                            try? MealReviewView.log(meal, in: modelContext)
+                            do { try MealReviewView.log(meal, in: modelContext); RafeFeedback.moment(.light(0.8), .save) } catch { }
                             path.removeAll()
                         },
                         onDescribe: { code in
                             pendingBarcodeCode = code
                             query = "barcode \(code) "
+                        },
+                        onReview: { draft in
+                            var reviewed = draft
+                            reviewed.mealType = selectedMealType
+                            pushReview(reviewed)
                         }
                     )
                 case .review(let draft):
@@ -276,6 +269,10 @@ struct AddMealSheet: View {
                         UserDefaults.standard.set(true, forKey: "rafe.taste.hintShown")
                     }
                 }
+                openCameraIfRequested()
+            }
+            .onChange(of: data.addOpenCameraRequested) { _, requested in
+                if requested { openCameraIfRequested() }
             }
             .onChange(of: query) { _, value in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
@@ -302,7 +299,7 @@ struct AddMealSheet: View {
                     source: .saved,
                     notes: payload.grams.map { "\(Int($0)) g" }
                 )
-                try? MealReviewView.log(meal, in: modelContext)
+                do { try MealReviewView.log(meal, in: modelContext); RafeFeedback.moment(.light(0.8), .save) } catch { }
             }, onDismiss: { offline = nil })
             .presentationDetents([.medium])
             .presentationBackground(Color.rafeSurf)
@@ -359,7 +356,7 @@ struct AddMealSheet: View {
                     roots: rootIndex.search(debounced),
                     pantry: pantryMatches,
                     onRoot: { memory in
-                        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+                        RafeFeedback.haptic(.rigid(0.3))
                         withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .rafeFade) {
                             showRoots = false
                         }
@@ -452,7 +449,9 @@ struct AddMealSheet: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: chipPulse)
+        .sensoryFeedback(trigger: chipPulse) { _, _ in
+            RafeFeedback.isEnabled ? .selection : nil
+        }
     }
 
     private var analyzeRowSlot: some View {
@@ -478,6 +477,7 @@ struct AddMealSheet: View {
             return
         }
         isAnalyzing = true
+        RafeFeedback.haptic(.soft(0.7))
         analysisMessageIndex = 0
         sproutPulse = false
         errorText = nil
@@ -502,9 +502,11 @@ struct AddMealSheet: View {
                 }
                 isAnalyzing = false
                 analysisStartedAt = nil
+                RafeFeedback.haptic(.success)
                 pushReview(draft)
             } catch {
                 if !(error is WeeklyModelAnalysisLimitReached) {
+                    RafeFeedback.haptic(.warning)
                     withAnimation(.easeInOut(duration: 0.25)) {
                         errorText = error.localizedDescription
                     }
@@ -524,6 +526,17 @@ struct AddMealSheet: View {
             tasteHint = false
         } else {
             withAnimation(.rafeFade) { tasteHint = false }
+        }
+    }
+
+    /// Control Center "Add meal by camera": same gate, consent and permission
+    /// path as tapping Camera.
+    private func openCameraIfRequested() {
+        guard data.addOpenCameraRequested else { return }
+        data.addOpenCameraRequested = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { // let the sheet finish presenting
+            guard path.isEmpty else { return } // never throw away a draft in progress
+            gk.gated(.camera) { openCamera() }
         }
     }
 

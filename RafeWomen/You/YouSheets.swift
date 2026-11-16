@@ -3,86 +3,56 @@ import PhotosUI
 import UserNotifications
 import UIKit
 
-// MARK: Card — live mini-mirror
+// MARK: Card — the avatar carousel
+
+/// Six faces to choose from — five Rafe presets and her own photo — over the
+/// name field, in one card. The chosen face is what Home and You both draw,
+/// and the save button says what it will do before it does it.
 struct CardEditor: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var name = ""
-    @State private var avatar: Data?
+    @State private var selection: ProfileAvatarChoice? = nil
+    @State private var original: ProfileAvatarChoice = .fallbackPreset
+    @State private var customData: Data?
+    @State private var customImage: UIImage?
     @State private var item: PhotosPickerItem?
-    @State private var ringDrawn = false
+    @State private var showPicker = false
+    @State private var contentHeight: CGFloat = 520
+    @State private var bottomInset: CGFloat = 0
+
+    private let choices = ProfileAvatarChoice.allCases
+
+    private var current: ProfileAvatarChoice { selection ?? original }
+    private var index: Int { choices.firstIndex(of: current) ?? 0 }
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var hasChanges: Bool {
+        current != original || trimmedName != data.name || customData != data.avatarData
+    }
+    private var needsPhoto: Bool { current == .custom && customData == nil }
 
     var body: some View {
         SheetGrammar(question: "What shall Rafe call you?",
                      mark: .static(system: "person.crop.circle", tint: Color.rafeAccent)) { confirm in
             VStack(spacing: 14) {
-                ZStack {
-                    Circle()
-                        .trim(from: 0, to: ringDrawn ? 1 : 0)
-                        .stroke(Color.rafeAccent, style: StrokeStyle(lineWidth: 2, dash: [6, 8]))
-                        .frame(width: 108, height: 108)
-                    Group {
-                        if let avatar, let image = UIImage(data: avatar) {
-                            Image(uiImage: image).resizable().scaledToFill()
-                        } else {
-                            Text(String((name.isEmpty ? YouLogic.displayName(data) : name).prefix(1)).uppercased())
-                                .font(.system(size: 40, weight: .heavy, design: .serif))
-                                .foregroundStyle(Color.rafeStroke)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(Color.rafeAccentSoft)
-                        }
-                    }
-                    .frame(width: 92, height: 92)
-                    .clipShape(Circle())
-                }
-                .onAppear {
-                    withAnimation(.easeOut(duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.8)) {
-                        ringDrawn = true
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    PhotosPicker("Choose photo", selection: $item, matching: .images)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.rafeOnBrand)
-                        .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(Capsule().fill(Color.rafeBrand))
-                    if avatar != nil {
-                        Button("Remove") { avatar = nil }
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.rafeSub)
-                            .padding(.horizontal, 14).padding(.vertical, 10)
-                            .background(Capsule().fill(Color.rafeOat))
-                    }
-                }
-
-                TextField("What shall Rafe call you?", text: $name)
-                    .font(.themeSerif(size: 19, weight: .semibold).italic())
-                    .foregroundStyle(Color.rafeStroke)
-                    .multilineTextAlignment(.center)
-                    .padding(14)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(Color.rafeOat))
-
-                Button {
-                    data.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    data.avatarData = avatar
-                    data.persist()
-                    NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
-                    confirm("Hello, \(YouLogic.displayName(data)) 🌿")
-                } label: {
-                    Text("Save my card")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.rafeOnBrand)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(Capsule().fill(Color.rafeBrand))
-                }
+                topRow
+                carousel
+                titleAndPhotoActions
+                nameField
+                primaryButton(confirm)
             }
         }
+        .photosPicker(isPresented: $showPicker, selection: $item, matching: .images)
         .onAppear {
             name = data.name
-            avatar = data.avatarData
-            if UIAccessibility.isReduceMotionEnabled { ringDrawn = true }
+            original = data.resolvedAvatar
+            selection = original
+            customData = data.avatarData
+            customImage = ProfileAvatarImageCache.shared.image ?? data.avatarData.flatMap { UIImage(data: $0) }
+            // The scroll view can lay out after the first assignment, so the
+            // opening tile is asserted once more on the next runloop turn.
+            DispatchQueue.main.async { selection = original }
         }
         .onChange(of: item) { _, newItem in
             guard let newItem else { return }
@@ -90,21 +60,283 @@ struct CardEditor: View {
                 guard case .success(let originalData) = result,
                       let originalData,
                       let scaledData = Self.scaled(originalData) else { return }
-                DispatchQueue.main.async { avatar = scaledData }
+                DispatchQueue.main.async {
+                    customData = scaledData
+                    customImage = UIImage(data: scaledData)?.preparingForDisplay()
+                    withAnimation(.snappy) { selection = .custom }
+                }
             }
+        }
+        .sensoryFeedback(trigger: selection) { _, _ in
+            RafeFeedback.isEnabled ? .selection : nil
+        }
+        // The sheet is only as tall as the card. SheetGrammar is a scroll view,
+        // so it is given its ideal height first, then the whole sheet content —
+        // chrome, carousel, name field and button — becomes the detent.
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            guard height > 200 else { return }
+            contentHeight = height
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
+        .presentationDetents(sheetDetents)
+    }
+
+    private var sheetDetents: Set<PresentationDetent> {
+        let needed = contentHeight + bottomInset
+        return needed > windowHeight * 0.9 ? [.large] : [.height(needed)]
+    }
+
+    private var windowHeight: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first?.screen.bounds.height ?? .greatestFiniteMagnitude
+    }
+
+    // MARK: Top row
+
+    private var topRow: some View {
+        ZStack {
+            HStack(spacing: 0) {
+                Text(String(format: "%02d", index + 1))
+                    .font(.subheadline.monospacedDigit().weight(.bold))
+                    .foregroundStyle(Color.rafeBrand)
+                Text(String(format: " / %02d", choices.count))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(Color.rafeSub)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Picture \(index + 1) of \(choices.count)"))
+            .contentTransition(.numericText())
+            .animation(.snappy, value: index)
+
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.rafeSub)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(Color.rafeOat))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+                Spacer()
+            }
+        }
+        .frame(minHeight: 32)
+    }
+
+    // MARK: Carousel
+
+    private var carousel: some View {
+        GeometryReader { geo in
+            // Read once: the transition closure below is not main-actor bound.
+            let reduce = reduceMotion
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(choices) { choice in
+                        tile(choice)
+                            .frame(width: geo.size.width * 0.5)
+                            .scrollTransition(.interactive, axis: .horizontal) { view, phase in
+                                view
+                                    .scaleEffect(phase.isIdentity ? 1 : 0.7)
+                                    .blur(radius: phase.isIdentity || reduce ? 0 : 6)
+                                    .rotationEffect(.degrees(reduce ? 0 : phase.value * 15))
+                                    .opacity(phase.isIdentity ? 1 : 0.6)
+                            }
+                            .id(choice)
+                            .onTapGesture {
+                                if choice == current, choice == .custom {
+                                    showPicker = true
+                                } else {
+                                    withAnimation(.snappy) { selection = choice }
+                                }
+                            }
+                    }
+                }
+                .padding(.vertical, 16)
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $selection)
+            .scrollIndicators(.hidden)
+            .contentMargins(.horizontal, geo.size.width * 0.25, for: .scrollContent)
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: .black, location: 0.22),
+                        .init(color: .black, location: 0.78),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+        }
+        .frame(height: 190)
+        // Edge to edge: SheetGrammar pads its options by 22, so the carousel
+        // reaches past it and the gradient, not a padding edge, ends the row.
+        .padding(.horizontal, -22)
+    }
+
+    @ViewBuilder
+    private func tile(_ choice: ProfileAvatarChoice) -> some View {
+        Group {
+            if choice == .custom, let customImage {
+                Image(uiImage: customImage).resizable().scaledToFill()
+            } else if choice == .custom {
+                ProfileAvatarPresetArt(choice: .custom)
+                    .overlay(alignment: .bottom) {
+                        Text("Choose photo")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(Theme.onScrim.opacity(0.86))
+                            .padding(.bottom, 26)
+                    }
+            } else {
+                ProfileAvatarPresetArt(choice: choice)
+            }
+        }
+        .frame(width: 150, height: 150)
+        .clipShape(Circle())
+        .overlay {
+            if choice == current {
+                Circle()
+                    .strokeBorder(Color.rafeAccent, style: .init(lineWidth: 2, dash: [6, 8]))
+                    .padding(-6)
+            }
+        }
+        .shadow(color: Theme.shadow, radius: 10, y: 5)
+        .accessibilityElement()
+        .accessibilityLabel(Text(choice.title))
+        .accessibilityAddTraits(choice == current ? .isSelected : [])
+    }
+
+    // MARK: Title and photo actions
+
+    private var titleAndPhotoActions: some View {
+        VStack(spacing: 10) {
+            Text(current.title)
+                .font(.themeSerif(size: 19, weight: .semibold))
+                .foregroundStyle(Color.rafeStroke)
+                .contentTransition(.opacity)
+            if current == .custom, customImage != nil {
+                HStack(spacing: 8) {
+                    Button { showPicker = true } label: {
+                        pill("Change photo", fill: Color.rafeBrand, ink: Color.rafeOnBrand)
+                    }
+                    .buttonStyle(.plain)
+                    Button { removePhoto() } label: {
+                        pill("Remove", fill: Color.rafeOat, ink: Color.rafeSub)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(minHeight: 70, alignment: .top)
+        .animation(.snappy, value: current)
+    }
+
+    private func pill(_ title: String, fill: Color, ink: Color) -> some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Capsule().fill(fill))
+    }
+
+    // MARK: Name
+
+    private var nameField: some View {
+        TextField("What shall Rafe call you?", text: $name)
+            .font(.themeSerif(size: 19, weight: .semibold).italic())
+            .foregroundStyle(Color.rafeStroke)
+            .multilineTextAlignment(.center)
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Color.rafeOat))
+    }
+
+    // MARK: Primary button
+
+    private enum PrimaryAction: Equatable {
+        case save, unchanged, choosePhoto
+    }
+
+    private var primaryAction: PrimaryAction {
+        if needsPhoto { return .choosePhoto }
+        return hasChanges ? .save : .unchanged
+    }
+
+    private func primaryButton(_ confirm: @escaping (String) -> Void) -> some View {
+        Button { performPrimary(confirm) } label: {
+            Text(primaryTitle)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(primaryAction == .unchanged ? Color.rafeSub : Color.rafeOnBrand)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(Capsule().fill(primaryAction == .unchanged ? Color.rafeOat : Color.rafeBrand))
+        }
+        .buttonStyle(.plain)
+        .disabled(primaryAction == .unchanged)
+        .animation(.snappy, value: primaryAction)
+    }
+
+    private var primaryTitle: String {
+        switch primaryAction {
+        case .save: "Save my card"
+        case .unchanged: "Your card"
+        case .choosePhoto: "Choose photo"
         }
     }
 
+    private func performPrimary(_ confirm: @escaping (String) -> Void) {
+        switch primaryAction {
+        case .save: save(confirm)
+        case .unchanged: break
+        case .choosePhoto: showPicker = true
+        }
+    }
+
+    private func save(_ confirm: @escaping (String) -> Void) {
+        data.name = trimmedName
+        if current == .custom {
+            data.avatarData = customData
+        } else if customData == nil {
+            data.avatarData = nil
+        }
+        // Otherwise the stored photo stays, so Custom can be chosen again.
+        data.avatarStyle = current.rawValue
+        data.persist()
+        NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
+        confirm("Hello, \(YouLogic.displayName(data)) 🌿")
+    }
+
+    private func removePhoto() {
+        customData = nil
+        customImage = nil
+        withAnimation(.snappy) {
+            selection = original == .custom ? .fallbackPreset : original
+        }
+    }
+
+    // MARK: Photo scaling
+
+    /// Square centre crop at 512px, JPEG 0.8, so the snapshot stays light
+    /// enough for UserDefaults and the iCloud Drive file.
     private static func scaled(_ data: Data) -> Data? {
         guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
+        let side: CGFloat = 512
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: format)
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
         let output = renderer.image { _ in
-            let scale = max(256 / image.size.width, 256 / image.size.height)
+            let scale = max(side / image.size.width, side / image.size.height)
             let width = image.size.width * scale
             let height = image.size.height * scale
-            image.draw(in: CGRect(x: (256 - width) / 2, y: (256 - height) / 2, width: width, height: height))
+            image.draw(in: CGRect(x: (side - width) / 2, y: (side - height) / 2, width: width, height: height))
         }
         return output.jpegData(compressionQuality: 0.8)
     }

@@ -9,9 +9,13 @@
 /* Begin PBXBuildFile section */
 		5E8EC4B703EE8532F11E7CC7 /* RafeWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 242D9E0F138D1017F17BE60C /* RafeWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F115034A83CE8EF0C3FFDA9C /* RafeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0B1205EAE27CC280EA085E /* RafeWidget.swift */; };
+		A178C30F44D957E621BFA812 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B269D41A55EA68F732C0B923 /* PrivacyInfo.xcprivacy */; };
 		A1B2C3D4E5F60718293A4B03 /* RafeWidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B01 /* RafeWidgetShared.swift */; };
 		A1B2C3D4E5F60718293A4B04 /* RafeWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B02 /* RafeWidgetViews.swift */; };
-		7A1C0E5B2F0A4D6E9B3C1D02 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C0E5B2F0A4D6E9B3C1D01 /* PrivacyInfo.xcprivacy */; };
+		7C4DE1A9B2F35D6E8A910001 /* RafeControlIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C4DE1A9B2F35D6E8A910000 /* RafeControlIntents.swift */; };
+		7C4DE1A9B2F35D6E8A910002 /* RafeControlIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C4DE1A9B2F35D6E8A910000 /* RafeControlIntents.swift */; };
+		7C4DE1A9B2F35D6E8A910004 /* RafeControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C4DE1A9B2F35D6E8A910003 /* RafeControls.swift */; };
+		B81C4F7A2D9E6301ACF50712 /* RafeLockScreenViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B81C4F7A2D9E6301ACF50711 /* RafeLockScreenViews.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -60,10 +64,13 @@
 		33D397CFC3935F865116E07E /* Info.plist */ = {isa = PBXFileReference; explicitFileType = text.plist; lastKnownFileType = text.plist.xml; name = Info.plist; path = Info.plist; sourceTree = "<group>"; };
 		511351BF5E82F896628D436E /* RafeWomen.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = RafeWomen.entitlements; path = RafeWomen/RafeWomen.entitlements; sourceTree = "<group>"; };
 		5D0B1205EAE27CC280EA085E /* RafeWidget.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; lastKnownFileType = sourcecode.swift; name = RafeWidget.swift; path = RafeWidget.swift; sourceTree = "<group>"; };
+		93D803D23019E6A71764CAC4 /* RafeWidget.entitlements */ = {isa = PBXFileReference; explicitFileType = text.plist.entitlements; lastKnownFileType = text.plist.entitlements; name = RafeWidget.entitlements; path = RafeWidget.entitlements; sourceTree = "<group>"; };
+		B269D41A55EA68F732C0B923 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B01 /* RafeWidgetShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RafeWidgetShared.swift; path = RafeWidgetShared.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B02 /* RafeWidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RafeWidgetViews.swift; path = RafeWidgetViews.swift; sourceTree = "<group>"; };
-		93D803D23019E6A71764CAC4 /* RafeWidget.entitlements */ = {isa = PBXFileReference; explicitFileType = text.plist.entitlements; lastKnownFileType = text.plist.entitlements; name = RafeWidget.entitlements; path = RafeWidget.entitlements; sourceTree = "<group>"; };
-		7A1C0E5B2F0A4D6E9B3C1D01 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		7C4DE1A9B2F35D6E8A910000 /* RafeControlIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RafeControlIntents.swift; path = RafeControlIntents.swift; sourceTree = "<group>"; };
+		7C4DE1A9B2F35D6E8A910003 /* RafeControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RafeControls.swift; path = RafeControls.swift; sourceTree = "<group>"; };
+		B81C4F7A2D9E6301ACF50711 /* RafeLockScreenViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RafeLockScreenViews.swift; path = RafeLockScreenViews.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -158,9 +165,12 @@
 				5D0B1205EAE27CC280EA085E /* RafeWidget.swift */,
 				A1B2C3D4E5F60718293A4B01 /* RafeWidgetShared.swift */,
 				A1B2C3D4E5F60718293A4B02 /* RafeWidgetViews.swift */,
+				7C4DE1A9B2F35D6E8A910000 /* RafeControlIntents.swift */,
+				7C4DE1A9B2F35D6E8A910003 /* RafeControls.swift */,
+				B81C4F7A2D9E6301ACF50711 /* RafeLockScreenViews.swift */,
+				B269D41A55EA68F732C0B923 /* PrivacyInfo.xcprivacy */,
 				33D397CFC3935F865116E07E /* Info.plist */,
 				93D803D23019E6A71764CAC4 /* RafeWidget.entitlements */,
-				7A1C0E5B2F0A4D6E9B3C1D01 /* PrivacyInfo.xcprivacy */,
 			);
 			name = RafeWidget;
 			path = RafeWidget;
@@ -333,7 +343,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				7A1C0E5B2F0A4D6E9B3C1D02 /* PrivacyInfo.xcprivacy in Resources */,
+				A178C30F44D957E621BFA812 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -344,6 +354,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7C4DE1A9B2F35D6E8A910002 /* RafeControlIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -368,6 +379,9 @@
 				F115034A83CE8EF0C3FFDA9C /* RafeWidget.swift in Sources */,
 				A1B2C3D4E5F60718293A4B03 /* RafeWidgetShared.swift in Sources */,
 				A1B2C3D4E5F60718293A4B04 /* RafeWidgetViews.swift in Sources */,
+				7C4DE1A9B2F35D6E8A910001 /* RafeControlIntents.swift in Sources */,
+				7C4DE1A9B2F35D6E8A910004 /* RafeControls.swift in Sources */,
+				B81C4F7A2D9E6301ACF50712 /* RafeLockScreenViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

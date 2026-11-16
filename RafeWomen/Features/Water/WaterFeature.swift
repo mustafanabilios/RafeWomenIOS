@@ -144,12 +144,14 @@ struct WaterBottleView: View {
         Group {
             if waveBubblesEnabled {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: paused)) { timeline in
-                    bottleGeometry(phase: shouldReduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate * 1.1,
+                    let time = timeline.date.timeIntervalSinceReferenceDate
+                    bottleGeometry(phase: shouldReduceMotion ? 0 : time * 1.1,
+                                   time: time,
                                    includesBubbles: !shouldReduceMotion,
                                    isPaused: paused)
                 }
             } else {
-                bottleGeometry(phase: 0, includesBubbles: false, isPaused: true)
+                bottleGeometry(phase: 0, time: 0, includesBubbles: false, isPaused: true)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -157,7 +159,7 @@ struct WaterBottleView: View {
         .accessibilityValue("\(Int(safeLevel * 100)) percent of today's goal")
     }
 
-    private func bottleGeometry(phase: Double, includesBubbles: Bool, isPaused: Bool) -> some View {
+    private func bottleGeometry(phase: Double, time: Double, includesBubbles: Bool, isPaused: Bool) -> some View {
         GeometryReader { geo in
             if geo.size.width < 2 || geo.size.height < 2 {
                 Color.clear
@@ -178,18 +180,18 @@ struct WaterBottleView: View {
                         .clipShape(inner)
                         .animation(isPaused ? nil : .spring(response: 0.9, dampingFraction: 0.86), value: safeLevel)
                         .onAppear { WaterDiagnostics.log("WATER:wave-path") }
-                    inner.path(in: r)
-                        .stroke(Color.rafeAquaDeep.opacity(0.22), lineWidth: 3)
-                        .clipShape(inner)
-                        .clipShape(liquidShape)
                     WaveSurfaceShape(phase: phase, surfaceY: surface, amplitude: 6)
                         .stroke(.white.opacity(0.35), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                         .clipShape(inner)
-                    if includesBubbles {
-                        BubblesView(surface: surface, isPaused: isPaused)
-                            .clipShape(inner)
-                            .clipShape(liquidShape)
+                    ZStack {
+                        inner.path(in: r)
+                            .stroke(Color.rafeAquaDeep.opacity(0.22), lineWidth: 3)
+                        if includesBubbles {
+                            BubblesView(surface: surface, time: time)
+                        }
                     }
+                    .clipShape(inner)
+                    .clipShape(liquidShape)
                     Capsule().fill(.white.opacity(0.16))
                         .frame(width: 7 / B.W * r.width, height: 0.52 * r.height)
                         .position(x: 0.27 * r.width, y: 0.60 * r.height)
@@ -241,25 +243,23 @@ struct WaterBottleView: View {
 
 private struct BubblesView: View {
     var surface: CGFloat
-    var isPaused: Bool
+    var time: Double
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: isPaused)) { timeline in
-            Canvas { context, size in
-                let time = timeline.date.timeIntervalSinceReferenceDate
-                let topY = size.height * min(max(surface / B.H, 0), 1)
-                let bottomY = size.height * 0.96
-                for index in 0..<4 {
-                    let seed = Double(index) * 1.37
-                    let period = 5.0 + seed
-                    let progress = (time / period + seed).truncatingRemainder(dividingBy: 1)
-                    let y = bottomY - (bottomY - topY) * progress
-                    let x = size.width * (0.32 + 0.12 * Double(index)) + sin(time + seed) * 6
-                    let radius = 2.0 + seed
-                    context.opacity = 0.45 * (1 - progress)
-                    context.fill(Ellipse().path(in: CGRect(x: x, y: y, width: radius, height: radius)),
-                                 with: .color(.white))
-                }
+        Canvas { context, size in
+            let bubbleTime = (time * 20).rounded(.down) / 20
+            let topY = size.height * min(max(surface / B.H, 0), 1)
+            let bottomY = size.height * 0.96
+            for index in 0..<4 {
+                let seed = Double(index) * 1.37
+                let period = 5.0 + seed
+                let progress = (bubbleTime / period + seed).truncatingRemainder(dividingBy: 1)
+                let y = bottomY - (bottomY - topY) * progress
+                let x = size.width * (0.32 + 0.12 * Double(index)) + sin(bubbleTime + seed) * 6
+                let radius = 2.0 + seed
+                context.opacity = 0.45 * (1 - progress)
+                context.fill(Ellipse().path(in: CGRect(x: x, y: y, width: radius, height: radius)),
+                             with: .color(.white))
             }
         }
     }
@@ -307,6 +307,11 @@ final class WaterStore {
     @ObservationIgnored private var defaults: UserDefaults
     @ObservationIgnored private var lastAddAt: Date?
     @ObservationIgnored private var lastAddedEntryID: UUID?
+    @ObservationIgnored private var dataRevision = 0
+    @ObservationIgnored private var cachedDataRevision = -1
+    @ObservationIgnored private var cachedDay: Date?
+    @ObservationIgnored private var cachedEntries: [WaterLog] = []
+    @ObservationIgnored private var cachedTotalMilliliters = 0.0
 
     init(modelContext: ModelContext? = nil, defaultGoal: Int = 2000,
          defaults: UserDefaults = .standard) {
@@ -328,17 +333,43 @@ final class WaterStore {
 
     var entries: [WaterLog] {
         _ = revision
-        guard let repository else { return [] }
-        return (try? repository.logs(on: .now)) ?? []
+        loadTodaySnapshotIfNeeded()
+        return cachedEntries
     }
 
     var consumedToday: Int {
         _ = revision
-        let total = repository?.totalMilliliters(on: .now) ?? 0
+        loadTodaySnapshotIfNeeded()
+        return roundedMilliliters(cachedTotalMilliliters)
+    }
+
+    private func loadTodaySnapshotIfNeeded(for date: Date = .now) {
+        let day = Calendar.current.startOfDay(for: date)
+        guard cachedDay != day || cachedDataRevision != dataRevision else { return }
+        cachedEntries = (try? repository?.logs(on: date)) ?? []
+        cachedTotalMilliliters = cachedEntries.reduce(0) { total, entry in
+            let amount = entry.amountMilliliters
+            guard amount.isFinite, amount > 0 else { return total }
+            let next = total + amount
+            return next.isFinite ? next : total
+        }
+        cachedDay = day
+        cachedDataRevision = dataRevision
+    }
+
+    private func roundedMilliliters(_ total: Double) -> Int {
         guard total.isFinite, total > 0 else { return 0 }
         let rounded = total.rounded()
         guard rounded < Double(Int.max) else { return Int.max }
         return Int(rounded)
+    }
+
+    private func markDataChanged() {
+        dataRevision &+= 1
+        revision &+= 1
+        if cachedDay == Calendar.current.startOfDay(for: .now) {
+            cachedDataRevision = dataRevision
+        }
     }
 
     var progress: Double {
@@ -373,13 +404,19 @@ final class WaterStore {
             crossedGoal = false
             return .ignored
         }
+        if cachedDay == Calendar.current.startOfDay(for: date) {
+            cachedEntries.append(entry)
+            cachedEntries.sort { $0.loggedAt > $1.loggedAt }
+            let updatedTotal = cachedTotalMilliliters + Double(milliliters)
+            if updatedTotal.isFinite { cachedTotalMilliliters = updatedTotal }
+        }
+        markDataChanged()
         let after = Double(consumedToday) / Double(max(goal, 1))
         crossedHalf = before < 0.5 && after >= 0.5
         crossedGoal = before < 1 && after >= 1
         lastAddAt = date
         lastAddedAmount = milliliters
         lastAddedEntryID = entry.id
-        revision &+= 1
         return WaterAddOutcome(accepted: true, crossedHalf: crossedHalf,
                                crossedGoal: crossedGoal, amountMilliliters: milliliters)
     }
@@ -390,11 +427,17 @@ final class WaterStore {
         guard let repository, let lastAddedEntryID else { return false }
         do {
             guard try repository.delete(id: lastAddedEntryID, on: date) else { return false }
+            if cachedDay == Calendar.current.startOfDay(for: date),
+               let removedEntry = cachedEntries.first(where: { $0.id == lastAddedEntryID }) {
+                cachedEntries.removeAll { $0.id == lastAddedEntryID }
+                let updatedTotal = cachedTotalMilliliters - removedEntry.amountMilliliters
+                cachedTotalMilliliters = max(updatedTotal.isFinite ? updatedTotal : 0, 0)
+            }
             self.lastAddedEntryID = nil
             lastAddedAmount = 0
             crossedHalf = false
             crossedGoal = false
-            revision &+= 1
+            markDataChanged()
             return true
         } catch {
             return false
@@ -431,7 +474,10 @@ final class WaterStore {
         sharedDefaults.set(true, forKey: migrationKey)
     }
 
-    func refresh() { revision &+= 1 }
+    func refresh() {
+        dataRevision &+= 1
+        revision &+= 1
+    }
 }
 
 // MARK: - Home card
@@ -444,6 +490,7 @@ struct WaterHomeCard: View {
     let glowToken: Int
     let namespace: Namespace.ID
     let isSource: Bool
+    var heroLinked: Bool = true
     var reduceMotionOverride: Bool? = nil
     var onOpen: () -> Void
     var onAdd: (Int) -> Void
@@ -464,7 +511,7 @@ struct WaterHomeCard: View {
                     WaterBottleView(level: visualLevel, celebrateToken: celebrateToken,
                                     showsBrand: false, cardVisible: cardVisible && isSource,
                                     reduceMotionOverride: reduceMotionOverride)
-                        .modifier(WaterBottleTransition(namespace: namespace, isSource: isSource))
+                        .modifier(WaterBottleTransition(namespace: namespace, isSource: isSource, isLinked: heroLinked))
                         .frame(width: 72, height: 151)
                         .scaleEffect(isSqueezed ? 0.96 : 1)
                 }
@@ -751,17 +798,18 @@ struct WaterExperienceView: View {
     }
 
     private var timelineSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let entries = store.entries
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Today's sips")
                     .font(.themeSerif(.title3, weight: .semibold))
                     .foregroundStyle(Color.rafeInk)
                 Spacer()
-                Text("\(store.entries.count) entries")
+                Text("\(entries.count) entries")
                     .font(.themeSans(.caption, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
             }
-            if store.entries.isEmpty {
+            if entries.isEmpty {
                 Text("Your sips will gather here.")
                     .font(.themeSans(.footnote))
                     .foregroundStyle(Color.rafeSub)
@@ -769,7 +817,7 @@ struct WaterExperienceView: View {
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
-                        ForEach(Array(store.entries.sorted { $0.loggedAt < $1.loggedAt }.suffix(5))) { entry in
+                        ForEach(Array(entries.sorted { $0.loggedAt < $1.loggedAt }.suffix(5))) { entry in
                             WaterTimelineChip(entry: entry)
                         }
                     }
@@ -824,11 +872,15 @@ private struct WaterActionButton: View {
 private struct WaterTimelineChip: View {
     let entry: WaterLog
 
-    private var time: String {
+    private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = .current
         formatter.dateFormat = "HH:mm"
-        return formatter.string(from: entry.loggedAt)
+        return formatter
+    }()
+
+    private var time: String {
+        Self.timeFormatter.string(from: entry.loggedAt)
     }
 
     var body: some View {
@@ -1010,33 +1062,58 @@ private struct WaterGlowPulse: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var scale: CGFloat = 0.35
     @State private var opacity = 0.0
+    @State private var isPulsing = false
+    @State private var pulseTask: Task<Void, Never>?
 
     private var paused: Bool { reduceMotion || scenePhase != .active || !isVisible }
 
     var body: some View {
-        Circle()
-            .fill(Color.rafeAqua.opacity(opacity))
-            .scaleEffect(scale)
-            .blur(radius: 18)
-            .allowsHitTesting(false)
-            .onChange(of: token) { _, newToken in
-                guard newToken > 0, !paused else { return }
+        Group {
+            if isPulsing {
+                Circle()
+                    .fill(Color.rafeAqua.opacity(opacity))
+                    .scaleEffect(scale)
+                    .blur(radius: 18)
+            }
+        }
+        .allowsHitTesting(false)
+        .onChange(of: token) { _, newToken in
+            guard newToken > 0, !paused else { return }
+            pulseTask?.cancel()
+            scale = 0.35
+            opacity = 0.34
+            isPulsing = true
+            withAnimation(.easeOut(duration: 1.15)) {
+                scale = 1.45
+                opacity = 0
+            }
+            pulseTask = Task { @MainActor in
+                do {
+                    try await Task.sleep(for: .seconds(1.2))
+                } catch {
+                    return
+                }
+                isPulsing = false
+                pulseTask = nil
+            }
+        }
+        .onChange(of: paused) { _, isPaused in
+            guard isPaused else { return }
+            pulseTask?.cancel()
+            pulseTask = nil
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                isPulsing = false
                 scale = 0.35
-                opacity = 0.34
-                withAnimation(.easeOut(duration: 1.15)) {
-                    scale = 1.45
-                    opacity = 0
-                }
+                opacity = 0
             }
-            .onChange(of: paused) { _, isPaused in
-                guard isPaused else { return }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) {
-                    scale = 0.35
-                    opacity = 0
-                }
-            }
+        }
+        .onDisappear {
+            pulseTask?.cancel()
+            pulseTask = nil
+            isPulsing = false
+        }
     }
 }
 

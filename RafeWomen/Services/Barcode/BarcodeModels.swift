@@ -15,12 +15,15 @@ import Foundation
 enum BarcodeSourceID: String, Codable, Sendable {
     case openFoodFacts = "open_food_facts"
     case usdaBranded = "usda_branded"
+    /// A product the user taught Rafe herself, kept in BarcodeMemory.
+    case userSaved = "user_saved"
 
     /// Badge copy shown on the result card.
     var badgeTitle: String {
         switch self {
         case .openFoodFacts: return "Open Food Facts · community data"
         case .usdaBranded: return "USDA Branded · verified"
+        case .userSaved: return "Saved by you"
         }
     }
 }
@@ -154,26 +157,156 @@ enum BarcodeQuality {
 
         return false
     }
+
+    /// Drops impossible values to nil before a record is built — 100 g can
+    /// never hold more than 100 g of a macro, and no food carries more than
+    /// 950 kcal per 100 g. A block that ends up incomplete flows as
+    /// `.partial` instead of showing a wrong number.
+    static func sanitized(_ nutrition: BarcodeNutrition) -> BarcodeNutrition {
+        var cleaned = nutrition
+        if let kcal = cleaned.kcal, !(0...950).contains(kcal) { cleaned.kcal = nil }
+        cleaned.proteinGrams = clampedMacro(cleaned.proteinGrams)
+        cleaned.carbohydrateGrams = clampedMacro(cleaned.carbohydrateGrams)
+        cleaned.fatGrams = clampedMacro(cleaned.fatGrams)
+        cleaned.fiberGrams = clampedMacro(cleaned.fiberGrams)
+        cleaned.saltGrams = clampedMacro(cleaned.saltGrams)
+        let macroSum = (cleaned.proteinGrams ?? 0)
+            + (cleaned.carbohydrateGrams ?? 0)
+            + (cleaned.fatGrams ?? 0)
+        if macroSum > 105 {
+            // Impossible together, so none of them can be trusted.
+            cleaned.proteinGrams = nil
+            cleaned.carbohydrateGrams = nil
+            cleaned.fatGrams = nil
+        }
+        return cleaned
+    }
+
+    /// Per-serving blocks obey the same rules once scaled to 100 g, and are
+    /// left untouched when the serving weight is unknown.
+    static func sanitized(_ nutrition: BarcodeNutrition, servingGrams: Double?) -> BarcodeNutrition {
+        guard let servingGrams, servingGrams > 0 else { return nutrition }
+        let per100 = sanitized(nutrition.scaled(by: 100 / servingGrams))
+        var cleaned = nutrition
+        if per100.kcal == nil { cleaned.kcal = nil }
+        if per100.proteinGrams == nil { cleaned.proteinGrams = nil }
+        if per100.carbohydrateGrams == nil { cleaned.carbohydrateGrams = nil }
+        if per100.fatGrams == nil { cleaned.fatGrams = nil }
+        if per100.fiberGrams == nil { cleaned.fiberGrams = nil }
+        if per100.saltGrams == nil { cleaned.saltGrams = nil }
+        return cleaned
+    }
+
+    private static func clampedMacro(_ value: Double?) -> Double? {
+        guard let value, (0...100).contains(value) else { return nil }
+        return value
+    }
 }
 
 // MARK: - Mapping into the app's existing model
 
 enum BarcodeProductMapper {
 
-    /// Best display name: app-language name first, then the generic
-    /// product name, then brand + quantity. Arabic-first per app locale.
-    static func displayName(name: String?, nameArabic: String?, brand: String?, quantity: String?) -> String {
-        let preferred: String?
-        if Locale.current.language.languageCode?.identifier == "ar" {
-            preferred = nameArabic?.nonEmpty ?? name?.nonEmpty
-        } else {
-            preferred = name?.nonEmpty
+    /// Best display name across OFF's name fields: the app language first,
+    /// then the plain name, then the other language, then a generic name,
+    /// then brand + quantity. Arabic-first per app locale.
+    static func displayName(
+        name: String?,
+        nameArabic: String?,
+        nameEnglish: String?,
+        genericName: String?,
+        brand: String?,
+        quantity: String?,
+        languageCode: String? = Locale.current.language.languageCode?.identifier
+    ) -> String {
+        let arabicFirst = languageCode == "ar"
+        let candidates = arabicFirst
+            ? [nameArabic, name, nameEnglish, genericName]
+            : [nameEnglish, name, nameArabic, genericName]
+        if let preferred = candidates.compactMap({ $0?.nonEmpty }).first {
+            return preferred
         }
-        if let preferred { return preferred }
-        if let brand, let quantity {
+        switch (primaryBrand(brand), quantity?.nonEmpty) {
+        case let (brand?, quantity?):
             return "\(brand) \(quantity)".trimmingCharacters(in: .whitespaces)
+        case let (brand?, nil):
+            return brand
+        case let (nil, quantity?):
+            return quantity
+        default:
+            return "Unknown product"
         }
-        return brand ?? quantity ?? "Unknown product"
+    }
+
+    /// The two-name form kept for existing callers.
+    static func displayName(name: String?, nameArabic: String?, brand: String?, quantity: String?) -> String {
+        displayName(
+            name: name,
+            nameArabic: nameArabic,
+            nameEnglish: nil,
+            genericName: nil,
+            brand: brand,
+            quantity: quantity
+        )
+    }
+
+    /// OFF stores brands comma separated ("Ferrero, Nutella").
+    static func primaryBrand(_ brands: String?) -> String? {
+        guard let brands else { return nil }
+        return brands
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+    }
+
+    /// "<brand> · <quantity>", or whichever of the two exists.
+    static func subtitle(for product: BarcodeProduct) -> String? {
+        switch (primaryBrand(product.brand), product.quantity?.nonEmpty) {
+        case let (brand?, quantity?): return "\(brand) · \(quantity)"
+        case let (brand?, nil): return brand
+        case let (nil, quantity?): return quantity
+        default: return nil
+        }
+    }
+
+    /// The portion a product eats by default: its own serving when known,
+    /// otherwise a plain 100 g.
+    static func defaultPortionGrams(for product: BarcodeProduct) -> Double {
+        let grams = product.servingQuantityGrams
+            ?? product.servingSizeDescription.flatMap(BarcodeServingParser.grams)
+            ?? 100
+        return min(max(grams, 5), 1000)
+    }
+
+    /// Per-100 g values, derived from the serving block when the per-100
+    /// block is incomplete and the serving weight is known.
+    static func per100Values(for product: BarcodeProduct) -> BarcodeNutrition {
+        if product.per100g.isComplete { return product.per100g }
+        if let perServing = product.perServing,
+           let servingGrams = product.servingQuantityGrams
+            ?? product.servingSizeDescription.flatMap(BarcodeServingParser.grams),
+           servingGrams > 0 {
+            return perServing.scaled(by: 100 / servingGrams)
+        }
+        return product.per100g
+    }
+
+    /// The entry kept in BarcodeMemory for this product.
+    static func memoryMeal(from product: BarcodeProduct) -> BarcodeMemory.Meal {
+        let per100 = per100Values(for: product)
+        var name = product.name
+        if let brand = primaryBrand(product.brand),
+           !name.localizedCaseInsensitiveContains(brand) {
+            name += " · \(brand)"
+        }
+        return BarcodeMemory.Meal(
+            name: name,
+            kcalPer100: per100.kcal ?? 0,
+            p: per100.proteinGrams ?? 0,
+            c: per100.carbohydrateGrams ?? 0,
+            f: per100.fatGrams ?? 0,
+            grams: defaultPortionGrams(for: product)
+        )
     }
 
     /// Nutrition for a portion in grams, preferring per-serving values
@@ -242,8 +375,8 @@ extension BarcodeProduct {
     /// Builds the review draft through the existing
     /// `MealDraft(analysis:source:)` initializer, so barcode entries ride
     /// the exact same confirm-before-save review as every other input.
-    /// The source stays `.manual` because MealSource is part of the
-    /// stored meal model and must not gain a case.
+    /// The code and portion travel with the draft, so confirming the review
+    /// teaches BarcodeMemory this product.
     func makeDraft(portionGrams: Double, mealType: MealType) -> MealDraft {
         let item = BarcodeProductMapper.foodItem(from: self, portionGrams: portionGrams)
         let analysis = MealAnalysisResult(
@@ -257,8 +390,10 @@ extension BarcodeProduct {
             status: .notAnalyzed,
             items: [item]
         )
-        var draft = MealDraft(analysis: analysis, source: .manual)
+        var draft = MealDraft(analysis: analysis, source: .barcode)
         draft.mealType = mealType
+        draft.barcodeCode = gtin
+        draft.barcodeGrams = portionGrams
         return draft
     }
 }

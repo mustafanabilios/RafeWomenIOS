@@ -112,17 +112,21 @@ struct ScanPhotoView: View {
             return
         }
         isAnalyzing = true
+        RafeFeedback.haptic(.soft(0.7))
         errorText = nil
         Task {
             do {
                 guard let data = try await item.loadTransferable(type: Data.self) else {
                     errorText = "That photo couldn't be read. Try another one."
+                    RafeFeedback.haptic(.warning)
                     isAnalyzing = false
                     return
                 }
                 let result = try await service.analyzeMealImage(data)
+                RafeFeedback.haptic(.success)
                 onAnalyzed(MealDraft(analysis: result, source: .barcode))
             } catch {
+                RafeFeedback.haptic(.warning)
                 withAnimation(.easeInOut(duration: 0.25)) {
                     errorText = error.localizedDescription
                 }

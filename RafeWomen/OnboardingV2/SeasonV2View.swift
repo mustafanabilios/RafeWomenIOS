@@ -172,9 +172,9 @@ struct SeasonV2View: View {
         let sel = data.stage == stage
         let dim = data.stage != nil && !sel
         return Button {
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            RafeFeedback.haptic(.soft())
             withAnimation(.rafeSpring) { data.stage = stage }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            RafeFeedback.haptic(.light())
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 LivingIcon(stage: stage)

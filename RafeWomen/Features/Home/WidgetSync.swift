@@ -15,6 +15,12 @@ enum RafeWidgetSync {
         phase: String?,
         topRoot: MealMemory?
     ) {
+        let signpost = RafePerf.begin("Widget.publish")
+        defer { RafePerf.end("Widget.publish", signpost) }
+        // Water the controls queued is already "drunk" for the user: show it
+        // so the widget and control never dip before the drain runs.
+        let queuedWater = Double(RafeControlStore.pendingWaterToday())
+        let shownWater = max(waterMilliliters, 0) + queuedWater
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
         let today = meals
@@ -33,9 +39,9 @@ enum RafeWidgetSync {
         snapshot.cG = target?.carbohydrateTargetGrams ?? 0
         snapshot.fL = today.reduce(0) { $0 + $1.fatGrams }
         snapshot.fG = target?.fatTargetGrams ?? 0
-        snapshot.water = max(0, Int((waterMilliliters / 250).rounded()))
+        snapshot.water = max(0, Int((shownWater / 250).rounded()))
         snapshot.waterGoal = max(waterGoal, 1)
-        snapshot.waterMilliliters = max(waterMilliliters, 0)
+        snapshot.waterMilliliters = max(shownWater, 0)
         snapshot.waterGoalMilliliters = max(waterGoalMilliliters, 250)
         snapshot.weekFlowers = Array((weekFlowers + Array(repeating: false, count: 7)).prefix(7))
         snapshot.cycleDay = cycleDay
@@ -46,17 +52,32 @@ enum RafeWidgetSync {
         }
         snapshot.loggedToday = !today.isEmpty
         snapshot.premium = premium
-        RafeWidgetKit.save(snapshot)
-        publishSharedSnapshot(today: today, target: target,
-                              waterMl: waterMilliliters, waterGoalMl: waterGoalMilliliters)
-        WidgetCenter.shared.reloadAllTimelines()
+        let previousSnapshot = RafeWidgetKit.load()
+        let gardenChanged = RafeWidgetKit.save(snapshot)
+        let controlsChanged = previousSnapshot.water != snapshot.water
+            || previousSnapshot.waterGoal != snapshot.waterGoal
+            || previousSnapshot.waterMilliliters != snapshot.waterMilliliters
+            || previousSnapshot.waterGoalMilliliters != snapshot.waterGoalMilliliters
+        let sharedChanged = publishSharedSnapshot(today: today, target: target,
+                                                  waterMl: shownWater, waterGoalMl: waterGoalMilliliters)
+        if gardenChanged || sharedChanged || controlsChanged {
+            RafePerf.event("Widget.reload")
+            if gardenChanged || sharedChanged {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            if controlsChanged {
+                ControlCenter.shared.reloadControls(ofKind: RafeControlKind.water250)
+                ControlCenter.shared.reloadControls(ofKind: RafeControlKind.water500)
+            }
+        }
     }
 
     /// Mirrors the same day into the shared snapshot the Medium and Large
     /// widgets read. The app is the only writer; the widget only reads.
     private static func publishSharedSnapshot(today: [Meal], target: DailyTarget?,
-                                              waterMl: Double, waterGoalMl: Double) {
-        RafeWidgetSnapshot.publish(
+                                              waterMl: Double, waterGoalMl: Double) -> Bool {
+        let previous = RafeWidgetSnapshot.load()
+        let published = RafeWidgetSnapshot.publish(
             consumedKcal: Int(today.reduce(0.0) { $0 + $1.calories }.rounded()),
             kcalGoal: Int((target?.estimatedCalories ?? 0).rounded()),
             waterMl: Int(max(waterMl, 0).rounded()),
@@ -72,7 +93,7 @@ enum RafeWidgetSync {
             },
             themeRaw: ThemeStore.shared.selectedThemeID.rawValue
         )
-        WidgetCenter.shared.reloadTimelines(ofKind: "RafeWidget")
+        return !previous.hasSamePublishedValues(as: published)
     }
 
     @MainActor
@@ -113,6 +134,32 @@ enum RafeWidgetSync {
         RafeWidgetKit.clearPending()
         return true
     }
+
+    /// Control Center / Siri water adds queued in the App Group → real WaterLog rows.
+    /// Uses the queued UUID as the row id, so a repeated drain can never double-count.
+    @MainActor
+    @discardableResult
+    static func consumePendingWater(into context: ModelContext) -> Bool {
+        let items = RafeControlStore.pendingWater()
+        guard !items.isEmpty else { return false }
+        let existing = Set((try? context.fetch(FetchDescriptor<WaterLog>()))?.map(\.id) ?? [])
+        var handled = Set<UUID>()
+        for item in items {
+            handled.insert(item.id)
+            guard !existing.contains(item.id), item.milliliters > 0 else { continue }
+            let log = WaterLog(amountMilliliters: Double(item.milliliters), loggedAt: item.date)
+            log.id = item.id
+            context.insert(log)
+        }
+        do {
+            if context.hasChanges { try context.save() } // ModelContext.didSave → iCloud Drive sync runs as usual
+        } catch {
+            context.rollback()
+            return false // keep the queue; retry on next activation
+        }
+        RafeControlStore.removePendingWater(ids: handled)
+        return true
+    }
 }
 
 
@@ -122,4 +169,6 @@ extension Notification.Name {
     static let rafeWidgetAddWater = Notification.Name("rafeWidgetAddWater")
     /// A theme change is enough to re-publish the widget snapshot.
     static let rafeWidgetRepublish = Notification.Name("rafeWidgetRepublish")
+    /// Queued Control Center / Siri water has landed in SwiftData.
+    static let rafeWaterChanged = Notification.Name("rafeWaterChanged")
 }

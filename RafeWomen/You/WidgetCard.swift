@@ -52,7 +52,7 @@ struct WidgetCard: View {
                         .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.rafeSub)
                         .multilineTextAlignment(.center).padding(.top, 12)
                     Button {
-                        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+                        RafeFeedback.haptic(.rigid(0.3))
                         onGate()
                     } label: {
                         Text("Open the gate").font(.system(size: 14.5, weight: .semibold))
@@ -68,7 +68,7 @@ struct WidgetCard: View {
             .padding(.horizontal, 22)
         }
         .onAppear {
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            RafeFeedback.haptic(.soft())
             refresh()
         }
         .onChange(of: scenePhase) { _, phase in
@@ -120,12 +120,12 @@ struct WidgetCard: View {
         .onLongPressGesture(minimumDuration: 0.15, maximumDistance: 80, perform: {},
                             onPressingChanged: { pressing in
             guard !reduce else { return }
-            if pressing && !peek { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+            if pressing && !peek { RafeFeedback.haptic(.soft()) }
             withAnimation(.rafeSpring) { peek = pressing }
         })
         .onTapGesture {
             guard reduce else { return }
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            RafeFeedback.haptic(.soft())
             withAnimation(.rafeFade) { peek = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 withAnimation(.rafeFade) { peek = false }

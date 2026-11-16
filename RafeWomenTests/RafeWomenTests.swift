@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftData
 import Testing
 @testable import RafeWomen
 
@@ -66,6 +67,73 @@ struct RafeWomenTests {
         #expect(items.reduce(0) { $0 + $1.proteinGrams } == 37)
         #expect(items.reduce(0) { $0 + $1.carbohydrateGrams } == 82)
         #expect(items.reduce(0) { $0 + $1.fatGrams } == 16)
+    }
+
+    @Test func rootNormalizationUsesCachedPatternsWithoutChangingResults() {
+        #expect(RootNorm.key("  Crème   brûlée  250 GRAMS ") == "creme brulee 250 g")
+        #expect(RootNorm.grams(in: "1,5 kilograms") == 1500)
+        #expect(RootNorm.grams(in: "250 ml") == 250)
+        #expect(RootNorm.grams(in: "one serving") == nil)
+    }
+
+    @Test @MainActor func rootIndexGroupsNormalizedNamesAndScalesFromTheLatestPortion() {
+        let defaults = UserDefaults.standard
+        let oldCache = defaults.data(forKey: "rafe.roots.cache")
+        let oldForgotten = defaults.stringArray(forKey: "rafe.roots.forgotten")
+        defaults.removeObject(forKey: "rafe.roots.cache")
+        defaults.removeObject(forKey: "rafe.roots.forgotten")
+        defer {
+            if let oldCache { defaults.set(oldCache, forKey: "rafe.roots.cache") }
+            else { defaults.removeObject(forKey: "rafe.roots.cache") }
+            if let oldForgotten { defaults.set(oldForgotten, forKey: "rafe.roots.forgotten") }
+            else { defaults.removeObject(forKey: "rafe.roots.forgotten") }
+        }
+
+        let index = RootIndex()
+        let meals = [
+            Meal(createdAt: Date(timeIntervalSince1970: 100), title: "Crème bowl", calories: 200,
+                 proteinGrams: 10, carbohydrateGrams: 30, fatGrams: 5, notes: "100 g"),
+            Meal(createdAt: Date(timeIntervalSince1970: 200), title: "Creme bowl", calories: 360,
+                 proteinGrams: 18, carbohydrateGrams: 54, fatGrams: 9, notes: "200 g")
+        ]
+        index.rebuild(from: meals)
+        let cached = defaults.data(forKey: "rafe.roots.cache")
+        index.rebuild(from: meals)
+
+        #expect(index.roots.count == 1)
+        #expect(index.roots.first?.count == 2)
+        #expect(index.roots.first?.name == "Creme bowl")
+        #expect(index.roots.first?.kcalPerG == 1.8)
+        #expect(index.search("crème").first?.key == "creme bowl")
+        #expect(defaults.data(forKey: "rafe.roots.cache") == cached)
+    }
+
+    @Test @MainActor func dailyTargetRepositorySkipsSameDayNoOpSaves() throws {
+        let container = try ModelContainerFactory.makeInMemory()
+        let context = ModelContext(container)
+        let repository = DailyTargetRepository(modelContext: context)
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: .now)
+        var target = DailyTarget(
+            date: day.addingTimeInterval(120), estimatedCalories: 1800, minimumCalories: nil,
+            proteinTargetGrams: 100, carbohydrateTargetGrams: 200, fatTargetGrams: 60,
+            activeLifeStage: .normal, explanation: "A steady daily estimate.",
+            isEducationalEstimate: true, calculationVersion: "1"
+        )
+
+        try repository.save(target)
+        let savedDate = try repository.target(on: day, calendar: calendar)?.date
+        target.date = day.addingTimeInterval(300)
+        try repository.save(target)
+
+        #expect(try repository.target(on: day, calendar: calendar)?.date == savedDate)
+
+        target.estimatedCalories = 1850
+        target.date = day.addingTimeInterval(600)
+        try repository.save(target)
+        let updated = try repository.target(on: day, calendar: calendar)
+        #expect(updated?.estimatedCalories == 1850)
+        #expect(updated?.date == target.date)
     }
 
     @Test func cacheReturnsTheCompleteAnalysisWithoutCallingTheModel() async throws {

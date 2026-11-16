@@ -42,7 +42,7 @@ struct RafeWidgetSnapshot: Codable, Equatable {
     }
 
     /// App-side write. Call after any meal / water / theme mutation and on
-    /// scenePhase == .active, then WidgetCenter.shared.reloadTimelines(ofKind:).
+    /// scenePhase == .active; the app reloads timelines only when values change.
     @discardableResult
     static func publish(consumedKcal: Int, kcalGoal: Int,
                         waterMl: Int, waterGoal: Int,
@@ -56,16 +56,29 @@ struct RafeWidgetSnapshot: Codable, Equatable {
         s.protein = max(0, protein);         s.proteinGoal = max(1, proteinGoal)
         s.carbs = max(0, carbs);             s.carbsGoal = max(1, carbsGoal)
         s.fat = max(0, fat);                 s.fatGoal = max(1, fatGoal)
-        s.meals = meals; s.themeRaw = themeRaw; s.updated = .now
-        if let data = try? JSONEncoder().encode(s) {
-            RafeWidgetShared.defaults.set(data, forKey: RafeWidgetShared.snapshotKey)
-        }
+        s.meals = meals; s.themeRaw = themeRaw
+        let current = load()
+        guard !current.hasSamePublishedValues(as: s) else { return current }
+        s.updated = .now
+        guard let data = try? JSONEncoder().encode(s) else { return current }
+        RafeWidgetShared.defaults.set(data, forKey: RafeWidgetShared.snapshotKey)
         return s
     }
 
     var consumedFraction: Double { min(1, max(0, Double(consumedKcal) / Double(kcalGoal))) }
     var consumedPercent: Int { Int((consumedFraction * 100).rounded()) }
     var waterFraction: Double { min(1, max(0, Double(waterMl) / Double(waterGoal))) }
+
+    func hasSamePublishedValues(as other: RafeWidgetSnapshot) -> Bool {
+        consumedKcal == other.consumedKcal && kcalGoal == other.kcalGoal &&
+        waterMl == other.waterMl && waterGoal == other.waterGoal &&
+        protein == other.protein && proteinGoal == other.proteinGoal &&
+        carbs == other.carbs && carbsGoal == other.carbsGoal &&
+        fat == other.fat && fatGoal == other.fatGoal &&
+        meals.count == other.meals.count &&
+        meals.elementsEqual(other.meals, by: { $0.name == $1.name && $0.kcal == $1.kcal }) &&
+        themeRaw == other.themeRaw
+    }
 }
 
 /// Deep-link routes (widget never writes data → zero crash surface).

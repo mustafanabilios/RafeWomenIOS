@@ -7,4 +7,19 @@ enum FeatureFlags {
     static let healthSyncPregnancyNursingEnabled = false
     /// New living onboarding. Flip to false to instantly restore the old flow.
     static let onboardingV2 = true
+
+    // MARK: - Barcode lookups
+
+    /// New barcode pipeline (user memory → cache → Open Food Facts → USDA).
+    /// false = the legacy ProductLookup path exactly as before.
+    static let barcodePipelineV2 = true
+    /// Open Food Facts as a source inside the V2 pipeline. false = USDA only.
+    static let openFoodFactsSource = true
+    /// On-device nutrition-label photo OCR for products nobody knows (Part 2).
+    static let nutritionLabelOCR = true
+    /// Opt-in contribution to Open Food Facts. Phase 2, keep false.
+    static let openFoodFactsContribution = false
+    /// DEBUG only: read OFF from staging instead of production. Default false,
+    /// because the staging database lacks most real products.
+    static let openFoodFactsStagingInDebug = false
 }

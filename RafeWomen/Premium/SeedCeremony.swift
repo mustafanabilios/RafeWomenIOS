@@ -211,12 +211,12 @@ struct SeedCeremonyView: View {
     }
     private func plant() {
         guard !planted else { return }
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.35)
+        RafeFeedback.haptic(.rigid(0.35))
         withAnimation(reduce ? nil : .rafeSpring) { planted = true }
         UserDefaults.standard.set(true, forKey: "rafe.seed.ceremonyPlanted")
         guard !reduce else { ctaMorph = true; return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            RafeFeedback.haptic(.soft())
             withAnimation(.rafeSpring) { ctaMorph = true }
         }
     }

@@ -1,12 +1,12 @@
 import SwiftUI
 import Foundation
 
-struct RootSource {
+struct RootSource: Equatable {
     let name: String; let portionLabel: String; let grams: Double?
     let kcal: Double; let p: Double; let c: Double; let f: Double; let date: Date
 }
 
-struct MealMemory: Codable, Identifiable {
+struct MealMemory: Codable, Identifiable, Equatable {
     let key: String
     var name: String; var portionLabel: String; var grams: Double?
     var kcalPerG: Double?; var pPerG: Double?; var cPerG: Double?; var fPerG: Double?
@@ -22,24 +22,36 @@ struct MealMemory: Codable, Identifiable {
 }
 
 enum RootNorm {
+    private static let whitespacePattern = try! NSRegularExpression(pattern: "\\s+")
+    private static let kilogramPattern = try! NSRegularExpression(pattern: "\\b(kg|kilograms?)\\b")
+    private static let gramPattern = try! NSRegularExpression(pattern: "\\b(grams?|g)\\b")
+    private static let quantityPattern = try! NSRegularExpression(
+        pattern: "(\\d+(?:[.,]\\d+)?)\\s*(kilograms?|kg|grams?|g|ml)\\b",
+        options: [.caseInsensitive]
+    )
+
     static func key(_ s: String) -> String {
-        let d = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
-            .lowercased()
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: "\\b(kg|kilograms?)\\b", with: "kg", options: .regularExpression)
-            .replacingOccurrences(of: "\\b(grams?|g)\\b", with: "g", options: .regularExpression)
-        return d.trimmingCharacters(in: .whitespaces)
+        var value = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
+        value = whitespacePattern.stringByReplacingMatches(
+            in: value, range: NSRange(value.startIndex..., in: value), withTemplate: " "
+        )
+        value = kilogramPattern.stringByReplacingMatches(
+            in: value, range: NSRange(value.startIndex..., in: value), withTemplate: "kg"
+        )
+        value = gramPattern.stringByReplacingMatches(
+            in: value, range: NSRange(value.startIndex..., in: value), withTemplate: "g"
+        )
+        return value.trimmingCharacters(in: .whitespaces)
     }
 
     static func grams(in label: String) -> Double? {
-        let r = try? NSRegularExpression(
-            pattern: "(\\d+(?:[.,]\\d+)?)\\s*(kilograms?|kg|grams?|g|ml)\\b",
-            options: [.caseInsensitive]
-        )
-        guard let m = r?.firstMatch(in: label, range: .init(label.startIndex..., in: label)) else { return nil }
-        let v = Double((label as NSString).substring(with: m.range(at: 1)).replacingOccurrences(of: ",", with: ".")) ?? 0
-        let unit = (label as NSString).substring(with: m.range(at: 2)).lowercased()
-        return unit == "kg" || unit.hasPrefix("kilogram") ? v * 1000 : v
+        guard let match = quantityPattern.firstMatch(
+            in: label, range: NSRange(label.startIndex..., in: label)
+        ) else { return nil }
+        let value = Double((label as NSString).substring(with: match.range(at: 1))
+            .replacingOccurrences(of: ",", with: ".")) ?? 0
+        let unit = (label as NSString).substring(with: match.range(at: 2)).lowercased()
+        return unit == "kg" || unit.hasPrefix("kilogram") ? value * 1000 : value
     }
 }
 
@@ -48,6 +60,19 @@ final class RootIndex: ObservableObject {
     @Published private(set) var roots: [MealMemory] = []
     private var forgotten: Set<String> =
         Set(UserDefaults.standard.stringArray(forKey: "rafe.roots.forgotten") ?? [])
+    private var lastMealFingerprint: [MealFingerprint]?
+    private var lastSources: [RootSource]?
+
+    private struct MealFingerprint: Equatable {
+        let id: UUID
+        let title: String
+        let notes: String?
+        let createdAt: Date
+        let calories: Double
+        let protein: Double
+        let carbohydrates: Double
+        let fat: Double
+    }
 
     init() {
         if let cache = UserDefaults.standard.data(forKey: "rafe.roots.cache"),
@@ -56,7 +81,36 @@ final class RootIndex: ObservableObject {
         }
     }
 
+    func rebuild(from meals: [Meal]) {
+        let signpost = RafePerf.begin("RootIndex.rebuild")
+        defer { RafePerf.end("RootIndex.rebuild", signpost) }
+        let eligibleMeals = meals.filter { !$0.isPantryTemplate }
+        let fingerprint = eligibleMeals.map {
+            MealFingerprint(id: $0.id, title: $0.title, notes: $0.notes, createdAt: $0.createdAt,
+                            calories: $0.calories, protein: $0.proteinGrams,
+                            carbohydrates: $0.carbohydrateGrams, fat: $0.fatGrams)
+        }
+        if let lastMealFingerprint, lastMealFingerprint == fingerprint { return }
+        lastMealFingerprint = fingerprint
+        let sources = eligibleMeals.map { meal in
+            let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
+            return RootSource(name: meal.title, portionLabel: grams.map { "\(Int($0)) g" } ?? "",
+                              grams: grams, kcal: meal.calories, p: meal.proteinGrams,
+                              c: meal.carbohydrateGrams, f: meal.fatGrams, date: meal.createdAt)
+        }
+        rebuildIndex(from: sources)
+    }
+
     func rebuild(from sources: [RootSource]) {
+        let signpost = RafePerf.begin("RootIndex.rebuild")
+        defer { RafePerf.end("RootIndex.rebuild", signpost) }
+        lastMealFingerprint = nil
+        rebuildIndex(from: sources)
+    }
+
+    private func rebuildIndex(from sources: [RootSource]) {
+        if let lastSources, lastSources == sources { return }
+        lastSources = sources
         var map: [String: MealMemory] = [:]
         for s in sources {
             let k = RootNorm.key(s.name)
@@ -84,11 +138,15 @@ final class RootIndex: ObservableObject {
             m.lastUsed = max(m.lastUsed, s.date)
             map[k] = m
         }
-        roots = map.values.sorted { $0.lastUsed > $1.lastUsed }
+        let rebuilt = map.values.sorted { $0.lastUsed > $1.lastUsed }
+        guard roots != rebuilt else { return }
+        roots = rebuilt
         UserDefaults.standard.set(try? JSONEncoder().encode(roots), forKey: "rafe.roots.cache")
     }
 
     func search(_ q: String) -> [MealMemory] {
+        let signpost = RafePerf.begin("RootIndex.search")
+        defer { RafePerf.end("RootIndex.search", signpost) }
         let k = RootNorm.key(q)
         guard k.count >= 2 else { return [] }
         return roots
@@ -109,13 +167,15 @@ final class RootIndex: ObservableObject {
         forgotten.insert(m.key)
         UserDefaults.standard.set(Array(forgotten), forKey: "rafe.roots.forgotten")
         roots.removeAll { $0.key == m.key }
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        Task { @MainActor in RafeFeedback.haptic(.soft()) }
         UserDefaults.standard.set(try? JSONEncoder().encode(roots), forKey: "rafe.roots.cache")
     }
 
     func clear() {
         roots = []
         forgotten.removeAll()
+        lastMealFingerprint = nil
+        lastSources = nil
         UserDefaults.standard.removeObject(forKey: "rafe.roots.cache")
         UserDefaults.standard.removeObject(forKey: "rafe.roots.forgotten")
     }

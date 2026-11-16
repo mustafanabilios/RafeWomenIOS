@@ -2,7 +2,7 @@ import SwiftUI
 import Observation
 import UIKit
 
-enum ThemeColorToken: String, CaseIterable {
+enum ThemeColorToken: String, CaseIterable, Hashable {
     case background, surface, surfaceInset
     case textPrimary, textSecondary
     case accent, primaryFill, onPrimary
@@ -421,6 +421,8 @@ final class ThemeStore {
     private var earnedObserver: NSObjectProtocol?
     private(set) var selectedThemeID: RafeThemeID
     var activeWhisper: String?
+    @ObservationIgnored private var colorCache: [ThemeColorToken: Color] = [:]
+    @ObservationIgnored private var colorCacheThemeID: RafeThemeID?
 
     private init() {
         let storedID = LevelThemePreferences.selectedTheme()
@@ -510,10 +512,23 @@ final class ThemeStore {
 
     func color(for token: ThemeColorToken) -> Color {
         let selectedThemeID = self.selectedThemeID
-        return Color(uiColor: UIColor { traits in
+        guard Thread.isMainThread else {
+            return Color(uiColor: UIColor { traits in
+                Self.palette(selectedThemeID, dark: traits.userInterfaceStyle == .dark)
+                    .uiColor(for: token)
+            })
+        }
+        if colorCacheThemeID != selectedThemeID {
+            colorCache.removeAll(keepingCapacity: true)
+            colorCacheThemeID = selectedThemeID
+        }
+        if let cached = colorCache[token] { return cached }
+        let color = Color(uiColor: UIColor { traits in
             Self.palette(selectedThemeID, dark: traits.userInterfaceStyle == .dark)
                 .uiColor(for: token)
         })
+        colorCache[token] = color
+        return color
     }
 
     var serifFontName: String { selectedTheme.fonts.serifFontName }

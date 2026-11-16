@@ -46,7 +46,7 @@ final class WeightStore: ObservableObject {
         let entry = WeightRecord(date: date, kg: kilograms)
         mergeEntries([entry])
         saveCount += 1
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Task { @MainActor in RafeFeedback.haptic(.success) }
         NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
         return entry
     }
@@ -307,7 +307,9 @@ private struct WeightJourneyChart: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: selectedEntryID)
+        .sensoryFeedback(trigger: selectedEntryID) { _, _ in
+            RafeFeedback.isEnabled ? .selection : nil
+        }
         .onChange(of: range) { _, _ in selectedEntryID = nil }
         .frame(height: compact ? 44 : 228)
         .overlay {
@@ -354,7 +356,7 @@ struct WeightStripView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                     guard pressStartedAt == started, !pressCancelled else { return }
                     didLongPress = true
-                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.5)
+                    RafeFeedback.haptic(.rigid(0.5))
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) { pulseActive = true }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { pulseActive = false }
@@ -809,7 +811,9 @@ private struct WeightJourneyPage: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: selectedFact)
+        .sensoryFeedback(trigger: selectedFact) { _, _ in
+            RafeFeedback.isEnabled ? .selection : nil
+        }
     }
 
     private var milestonesCard: some View {

@@ -36,21 +36,34 @@ struct OpenFoodFactsSource: BarcodeSource {
 
     static let userAgent = {
         let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0"
-        return "Rafe/\(version) (support@rafeapp.example)"
+        return "Rafe/\(version) (mustafanabilinvesting@gmail.com)"
     }()
 
     private let limiter: BarcodeRateLimiter
     private var session: URLSession
 
-    #if DEBUG
-    private let baseURL = URL(string: "https://world.openfoodfacts.net")!
-    private let stagingCredentials = "off:off" // staging host, auth off/off
-    #else
-    private let baseURL = URL(string: "https://world.openfoodfacts.org")!
-    #endif
+    /// Reads go to production in every build. The staging database lacks
+    /// most real products, so it is opt-in for a DEBUG session only.
+    private static var baseURL: URL {
+        #if DEBUG
+        if FeatureFlags.openFoodFactsStagingInDebug {
+            return URL(string: "https://world.openfoodfacts.net")!
+        }
+        #endif
+        return URL(string: "https://world.openfoodfacts.org")!
+    }
+
+    private static var usesStagingAuth: Bool {
+        #if DEBUG
+        return FeatureFlags.openFoodFactsStagingInDebug
+        #else
+        return false
+        #endif
+    }
 
     private static let fields = [
         "code", "product_name", "product_name_ar", "product_name_en",
+        "generic_name", "generic_name_ar", "generic_name_en",
         "brands", "quantity", "serving_size", "serving_quantity",
         "nutriments", "completeness", "last_modified_t",
         "countries_tags", "image_front_small_url",
@@ -59,63 +72,68 @@ struct OpenFoodFactsSource: BarcodeSource {
     init(limiter: BarcodeRateLimiter = BarcodeRateLimiter()) {
         self.limiter = limiter
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 4 // fast path
-        config.timeoutIntervalForResource = 8 // absolute
+        config.timeoutIntervalForRequest = 6
+        config.timeoutIntervalForResource = 8
         session = URLSession(configuration: config)
     }
 
     func lookup(_ gtin: String) async throws -> BarcodeProduct? {
-        try await limiter.acquire(.openFoodFacts)
-        var request = URLRequest(url: baseURL.appendingPathComponent("api/v3/product/\(gtin)"))
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.url?.append(queryItems: [URLQueryItem(name: "fields", value: Self.fields)])
-        #if DEBUG
-        request.setValue(
-            "Basic \(Data("off:off".utf8).base64EncodedString())",
-            forHTTPHeaderField: "Authorization"
-        )
-        #endif
+        do {
+            try await limiter.acquire(.openFoodFacts)
+            let (data, response) = try await session.data(for: Self.productRequest(gtin))
+            let http = response as? HTTPURLResponse
+            await limiter.recordResult(
+                .openFoodFacts,
+                statusCode: http?.statusCode,
+                retryAfterSeconds: http?.value(forHTTPHeaderField: "Retry-After").flatMap { Double($0) }
+            )
 
-        let (data, response) = try await session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode
-        let retryAfter = (response as? HTTPURLResponse)?
-            .value(forHTTPHeaderField: "Retry-After")
-            .flatMap { Double($0) }
-        await limiter.recordResult(.openFoodFacts, statusCode: status, retryAfterSeconds: retryAfter)
-
-        switch status {
-        case 200:
-            let decoded = Self.decode(data, gtin: gtin)
-            if decoded == nil {
-                // Contract fallback: if the fields parameter did not
-                // survive v3 (older mirrors reject it), retry once without
-                // it — the full response is a superset of v2's product
-                // shape and the same tolerant decoder handles both.
-                var plain = URLRequest(url: baseURL.appendingPathComponent("api/v3/product/\(gtin)"))
-                plain.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-                #if DEBUG
-                plain.setValue(
-                    "Basic \(Data("off:off".utf8).base64EncodedString())",
-                    forHTTPHeaderField: "Authorization"
-                )
-                #endif
-                let (plainData, plainResponse) = try await session.data(for: plain)
+            switch http?.statusCode {
+            case 200:
+                if let decoded = Self.decode(data, gtin: gtin) { return decoded }
+                // Contract fallback: if the fields parameter did not survive
+                // v3, the full response is a superset of the same shape.
+                let (plainData, plainResponse) = try await session.data(for: Self.productRequest(gtin, includeFields: false))
                 await limiter.recordResult(
                     .openFoodFacts,
                     statusCode: (plainResponse as? HTTPURLResponse)?.statusCode,
                     retryAfterSeconds: nil
                 )
                 return Self.decode(plainData, gtin: gtin)
+            case 404:
+                return nil // definitive not-found
+            case 429, 503:
+                throw BarcodeLookupError.rateLimited
+            default:
+                throw BarcodeLookupError.network
             }
-            return decoded
-        case 404:
-            return nil // definitive not-found
-        case 503:
+        } catch let error as BarcodeLookupError {
+            throw error
+        } catch is BarcodeSourceUnavailable {
             throw BarcodeLookupError.rateLimited
-        default:
-            throw BarcodeLookupError.network
+        } catch {
+            if let failure = BarcodeTransportErrors.failure(for: error) {
+                throw failure
+            }
+            throw CancellationError()
         }
+    }
+
+    private static func productRequest(_ gtin: String, includeFields: Bool = true) -> URLRequest {
+        var url = baseURL.appendingPathComponent("api/v3/product/\(gtin)")
+        if includeFields {
+            url.append(queryItems: [URLQueryItem(name: "fields", value: fields)])
+        }
+        var request = URLRequest(url: url)
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if usesStagingAuth {
+            request.setValue(
+                "Basic \(Data("off:off".utf8).base64EncodedString())",
+                forHTTPHeaderField: "Authorization"
+            )
+        }
+        return request
     }
 
     // MARK: Decoding (tolerant of v3 and v2 shapes, missing fields never crash)
@@ -126,15 +144,20 @@ struct OpenFoodFactsSource: BarcodeSource {
         }
         guard payload.isFound, let product = payload.product else { return nil }
 
-        let nutrition = product.nutriments?.toNutrition() ?? BarcodeNutrition()
         let servingGrams = product.servingQuantity
             ?? product.servingSize.flatMap(BarcodeServingParser.grams)
+        let nutrition = BarcodeQuality.sanitized(product.nutriments?.toNutrition() ?? BarcodeNutrition())
+        let serving = product.nutriments?.toServingNutrition().map {
+            BarcodeQuality.sanitized($0, servingGrams: servingGrams)
+        }
 
         var record = BarcodeProduct(
             gtin: product.code ?? gtin,
             name: BarcodeProductMapper.displayName(
                 name: product.productName,
                 nameArabic: product.productNameArabic,
+                nameEnglish: product.productNameEnglish,
+                genericName: genericName(for: product),
                 brand: product.brands,
                 quantity: product.quantity
             ),
@@ -143,7 +166,7 @@ struct OpenFoodFactsSource: BarcodeSource {
             servingSizeDescription: product.servingSize,
             servingQuantityGrams: servingGrams,
             per100g: nutrition,
-            perServing: product.nutriments?.toServingNutrition(),
+            perServing: serving,
             source: .openFoodFacts,
             fetchedAt: fetchedAt,
             lastModified: product.lastModifiedT.map { Date(timeIntervalSince1970: TimeInterval($0)) },
@@ -153,19 +176,34 @@ struct OpenFoodFactsSource: BarcodeSource {
         record.needsReview = BarcodeQuality.needsReview(record)
         return record
     }
+
+    /// Generic name in the app's language, so a product with no brand name
+    /// still reads as something ("biscuits with chocolate").
+    private static func genericName(for product: BarcodeOffProduct) -> String? {
+        if Locale.current.language.languageCode?.identifier == "ar" {
+            return product.genericNameArabic ?? product.genericName ?? product.genericNameEnglish
+        }
+        return product.genericNameEnglish ?? product.genericName ?? product.genericNameArabic
+    }
 }
 
 // MARK: - OFF response shapes (v3 "status" is a String, v2 is an Int)
 
 struct BarcodeOffResponse: Decodable {
-    enum Status: Decodable {
+    struct Result: Decodable {
+        var id: String?
+    }
+
+    /// v3 answers "success" (or "success_with_warnings" for a padded or
+    /// normalized code), v2 answers 1. Both mean the product is there.
+    enum Status: Decodable, Equatable {
         case found
         case notFound
 
         init(from decoder: Decoder) throws {
             let container = try decoder.singleValueContainer()
             if let text = try? container.decode(String.self) {
-                self = text.lowercased() == "success" ? .found : .notFound
+                self = text.lowercased().hasPrefix("success") ? .found : .notFound
             } else if let number = try? container.decode(Int.self) {
                 self = number == 1 ? .found : .notFound
             } else {
@@ -175,18 +213,23 @@ struct BarcodeOffResponse: Decodable {
     }
 
     var status: Status
+    var result: Result?
     var product: BarcodeOffProduct?
 
-    var isFound: Bool { status == .found }
+    var isFound: Bool {
+        if result?.id == "product_found" { return true }
+        return status == .found
+    }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         status = try container.decodeIfPresent(Status.self, forKey: .status) ?? .notFound
+        result = try container.decodeIfPresent(Result.self, forKey: .result)
         product = try container.decodeIfPresent(BarcodeOffProduct.self, forKey: .product)
     }
 
     enum CodingKeys: String, CodingKey {
-        case status, product
+        case status, result, product
     }
 }
 
@@ -195,6 +238,9 @@ struct BarcodeOffProduct: Decodable {
     var productName: String?
     var productNameArabic: String?
     var productNameEnglish: String?
+    var genericName: String?
+    var genericNameArabic: String?
+    var genericNameEnglish: String?
     var brands: String?
     var quantity: String?
     var servingSize: String?
@@ -210,6 +256,9 @@ struct BarcodeOffProduct: Decodable {
         case productName = "product_name"
         case productNameArabic = "product_name_ar"
         case productNameEnglish = "product_name_en"
+        case genericName = "generic_name"
+        case genericNameArabic = "generic_name_ar"
+        case genericNameEnglish = "generic_name_en"
         case brands, quantity
         case servingSize = "serving_size"
         case servingQuantity = "serving_quantity"
@@ -221,32 +270,33 @@ struct BarcodeOffProduct: Decodable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        code = try container.decodeIfPresent(String.self, forKey: .code)
-        productName = try container.decodeIfPresent(String.self, forKey: .productName)
-        productNameArabic = try container.decodeIfPresent(String.self, forKey: .productNameArabic)
-        productNameEnglish = try container.decodeIfPresent(String.self, forKey: .productNameEnglish)
-        brands = try container.decodeIfPresent(String.self, forKey: .brands)
-        quantity = try container.decodeIfPresent(String.self, forKey: .quantity)
-        servingSize = try container.decodeIfPresent(String.self, forKey: .servingSize)
-        // serving_quantity arrives as number OR numeric string across
-        // OFF mirrors; never crash on either.
-        if let value = try? container.decodeIfPresent(Double.self, forKey: .servingQuantity) {
-            servingQuantity = value
-        } else if let text = try? container.decodeIfPresent(String.self, forKey: .servingQuantity) {
-            servingQuantity = Double(text)
-        }
-        nutriments = try container.decodeIfPresent(BarcodeOffNutriments.self, forKey: .nutriments)
-        completeness = try container.decodeIfPresent(Double.self, forKey: .completeness)
-        lastModifiedT = try container.decodeIfPresent(Int.self, forKey: .lastModifiedT)
-        countriesTags = try container.decodeIfPresent([String].self, forKey: .countriesTags)
-        imageFrontSmallURL = try container.decodeIfPresent(String.self, forKey: .imageFrontSmallURL)
+        // Every text field is optional and never fails the record.
+        code = try? container.decodeIfPresent(String.self, forKey: .code)
+        productName = try? container.decodeIfPresent(String.self, forKey: .productName)
+        productNameArabic = try? container.decodeIfPresent(String.self, forKey: .productNameArabic)
+        productNameEnglish = try? container.decodeIfPresent(String.self, forKey: .productNameEnglish)
+        genericName = try? container.decodeIfPresent(String.self, forKey: .genericName)
+        genericNameArabic = try? container.decodeIfPresent(String.self, forKey: .genericNameArabic)
+        genericNameEnglish = try? container.decodeIfPresent(String.self, forKey: .genericNameEnglish)
+        brands = try? container.decodeIfPresent(String.self, forKey: .brands)
+        quantity = try? container.decodeIfPresent(String.self, forKey: .quantity)
+        servingSize = try? container.decodeIfPresent(String.self, forKey: .servingSize)
+        // Numbers arrive as digits or numeric strings across OFF mirrors.
+        servingQuantity = container.lossyDouble(forKey: .servingQuantity)
+        nutriments = try? container.decodeIfPresent(BarcodeOffNutriments.self, forKey: .nutriments)
+        completeness = container.lossyDouble(forKey: .completeness)
+        lastModifiedT = container.lossyInt(forKey: .lastModifiedT)
+        countriesTags = try? container.decodeIfPresent([String].self, forKey: .countriesTags)
+        imageFrontSmallURL = try? container.decodeIfPresent(String.self, forKey: .imageFrontSmallURL)
     }
 }
 
 struct BarcodeOffNutriments: Decodable {
     var energyKcal100g: Double?
+    var energyKj100g: Double?
     var energy100g: Double?
     var energyKcalServing: Double?
+    var energyKjServing: Double?
     var energyServing: Double?
     var proteins100g: Double?
     var proteinsServing: Double?
@@ -261,8 +311,10 @@ struct BarcodeOffNutriments: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case energyKcal100g = "energy-kcal_100g"
+        case energyKj100g = "energy-kj_100g"
         case energy100g = "energy_100g"
         case energyKcalServing = "energy-kcal_serving"
+        case energyKjServing = "energy-kj_serving"
         case energyServing = "energy_serving"
         case proteins100g = "proteins_100g"
         case proteinsServing = "proteins_serving"
@@ -276,11 +328,37 @@ struct BarcodeOffNutriments: Decodable {
         case sodium100g = "sodium_100g"
     }
 
-    /// kJ converts to kcal ONLY when kcal is missing (÷ 4.184).
+    /// One malformed nutrient must never fail the whole product.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        energyKcal100g = container.lossyDouble(forKey: .energyKcal100g)
+        energyKj100g = container.lossyDouble(forKey: .energyKj100g)
+        energy100g = container.lossyDouble(forKey: .energy100g)
+        energyKcalServing = container.lossyDouble(forKey: .energyKcalServing)
+        energyKjServing = container.lossyDouble(forKey: .energyKjServing)
+        energyServing = container.lossyDouble(forKey: .energyServing)
+        proteins100g = container.lossyDouble(forKey: .proteins100g)
+        proteinsServing = container.lossyDouble(forKey: .proteinsServing)
+        carbs100g = container.lossyDouble(forKey: .carbs100g)
+        carbsServing = container.lossyDouble(forKey: .carbsServing)
+        fat100g = container.lossyDouble(forKey: .fat100g)
+        fatServing = container.lossyDouble(forKey: .fatServing)
+        fiber100g = container.lossyDouble(forKey: .fiber100g)
+        fiberServing = container.lossyDouble(forKey: .fiberServing)
+        salt100g = container.lossyDouble(forKey: .salt100g)
+        sodium100g = container.lossyDouble(forKey: .sodium100g)
+    }
+
+    /// kJ converts to kcal ONLY when kcal is missing (÷ 4.184); the plain
+    /// `energy_100g` key is always kJ.
     func toNutrition() -> BarcodeNutrition {
         var kcal = energyKcal100g
-        if kcal == nil, let kJ = energy100g {
-            kcal = kJ / 4.184
+        if kcal == nil {
+            if let kJ = energyKj100g {
+                kcal = kJ / 4.184
+            } else if let kJ = energy100g {
+                kcal = kJ / 4.184
+            }
         }
         return BarcodeNutrition(
             kcal: kcal,
@@ -295,8 +373,12 @@ struct BarcodeOffNutriments: Decodable {
 
     func toServingNutrition() -> BarcodeNutrition? {
         var kcal = energyKcalServing
-        if kcal == nil, let kJ = energyServing {
-            kcal = kJ / 4.184
+        if kcal == nil {
+            if let kJ = energyKjServing {
+                kcal = kJ / 4.184
+            } else if let kJ = energyServing {
+                kcal = kJ / 4.184
+            }
         }
         let nutrition = BarcodeNutrition(
             kcal: kcal,
@@ -389,10 +471,14 @@ struct USDABrandedSource: BarcodeSource {
 
         // Branded FDC nutrients are per 100 g; per-serving derives from
         // the serving size when the record carries one.
+        nutrition = BarcodeQuality.sanitized(nutrition)
         let servingGrams = food.servingSize
         var perServing: BarcodeNutrition?
         if let servingGrams, servingGrams > 0 {
-            perServing = nutrition.scaled(by: servingGrams / 100)
+            perServing = BarcodeQuality.sanitized(
+                nutrition.scaled(by: servingGrams / 100),
+                servingGrams: servingGrams
+            )
         }
 
         var record = BarcodeProduct(
@@ -446,4 +532,52 @@ protocol LocalSnapshotSource: BarcodeSource {}
 enum BarcodePipelineConfig {
     /// Feature flag for the Phase-2 offline snapshot. Default off.
     static let localSnapshotEnabled = false
+}
+
+
+// MARK: - Transport failures
+
+/// Maps transport errors onto the pipeline's typed failures. nil means the
+/// caller was cancelled, which is not a lookup failure.
+enum BarcodeTransportErrors {
+    static func failure(for error: Error) -> BarcodeLookupError? {
+        if error is CancellationError { return nil }
+        if let unavailable = error as? BarcodeSourceUnavailable {
+            _ = unavailable
+            return .rateLimited
+        }
+        guard let urlError = error as? URLError else { return .network }
+        switch urlError.code {
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
+            return .offline
+        case .timedOut:
+            return .timeout
+        case .cancelled:
+            return nil
+        default:
+            return .network
+        }
+    }
+}
+
+// MARK: - Tolerant number decoding
+
+/// OFF mixes numbers and numeric strings, and one bad field must never
+/// fail the whole product.
+extension KeyedDecodingContainer {
+    func lossyDouble(forKey key: Key) -> Double? {
+        if let value = try? decodeIfPresent(Double.self, forKey: key) { return value }
+        if let value = try? decodeIfPresent(Int.self, forKey: key) { return Double(value) }
+        guard let text = try? decodeIfPresent(String.self, forKey: key) else { return nil }
+        let cleaned = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+        return Double(cleaned)
+    }
+
+    func lossyInt(forKey key: Key) -> Int? {
+        if let value = try? decodeIfPresent(Int.self, forKey: key) { return value }
+        guard let value = lossyDouble(forKey: key) else { return nil }
+        return Int(value.rounded())
+    }
 }

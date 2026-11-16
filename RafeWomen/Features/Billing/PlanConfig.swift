@@ -22,7 +22,7 @@ enum PlanConfig {
     /// Taste-then-gate scans for the camera and the barcode.
     static var tasteScans = 3
     /// Free saved meals cap. Pro is unlimited.
-    static var freeSavedMealsCap = 10
+    static var freeSavedMealsCap = 5
     /// The frozen GateConfig reads this name; it is the same single number.
     static var savedMeals: Int { freeSavedMealsCap }
     /// The one free bloom ceremony, on this seed day.

@@ -44,6 +44,8 @@ struct DailyTargetRepository {
     /// Stores a target for its day, replacing any existing record for
     /// the same day.
     func save(_ target: DailyTarget, calendar: Calendar = .current) throws {
+        let signpost = RafePerf.begin("DailyTarget.save")
+        defer { RafePerf.end("DailyTarget.save", signpost) }
         let start = calendar.startOfDay(for: target.date)
         guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return }
         let descriptor = FetchDescriptor<DailyTargetRecord>(
@@ -52,6 +54,16 @@ struct DailyTargetRepository {
             }
         )
         if let existing = try modelContext.fetch(descriptor).first {
+            let valuesChanged = existing.estimatedCalories != target.estimatedCalories
+                || existing.minimumCalories != target.minimumCalories
+                || existing.proteinTargetGrams != target.proteinTargetGrams
+                || existing.carbohydrateTargetGrams != target.carbohydrateTargetGrams
+                || existing.fatTargetGrams != target.fatTargetGrams
+                || existing.activeLifeStage != target.activeLifeStage
+                || existing.explanation != target.explanation
+                || existing.isEducationalEstimate != target.isEducationalEstimate
+                || existing.calculationVersion != target.calculationVersion
+            guard valuesChanged else { return }
             existing.apply(target)
         } else {
             modelContext.insert(DailyTargetRecord(target: target))

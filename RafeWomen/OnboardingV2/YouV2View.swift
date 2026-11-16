@@ -55,7 +55,7 @@ struct NumberDrum: View {
                         value = min(max(value + (steps - lastSteps),
                                         range.lowerBound), range.upperBound)
                         lastSteps = steps
-                        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.6)
+                        RafeFeedback.haptic(.rigid(0.6))
                     }
                 }
                 .onEnded { _ in withAnimation(.rafeSnap) { drag = 0; lastSteps = 0 } }
@@ -215,7 +215,7 @@ struct YouV2View: View {
                                 range.lowerBound), range.upperBound)
                 if v != get() {
                     set(v)
-                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.5)
+                    RafeFeedback.haptic(.rigid(0.5))
                 }
             }
             .onEnded { _ in scrubStart = nil }

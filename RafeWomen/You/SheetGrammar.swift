@@ -386,7 +386,7 @@ extension Notification.Name {
 
 enum SheetEcho {
     static func fire(_ line: String, dismiss: DismissAction) {
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+        Task { @MainActor in RafeFeedback.haptic(.rigid(0.3)) }
         NotificationCenter.default.post(name: .rafeSheetEcho, object: line)
         let instant = UIAccessibility.isReduceMotionEnabled
         DispatchQueue.main.asyncAfter(deadline: .now() + (instant ? 0.1 : 0.85)) {

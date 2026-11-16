@@ -558,6 +558,7 @@ struct FillingAnalysisButton: View {
             ZStack {
                 Capsule()
                     .fill(Theme.primaryFill)
+                    .shadow(color: Theme.shadow, radius: 10, y: 4)
                 if isAnalyzing {
                     TimelineView(.animation(minimumInterval: reduceMotion ? 0.5 : 1.0 / 30)) { context in
                         GeometryReader { geo in
@@ -579,7 +580,6 @@ struct FillingAnalysisButton: View {
         }
         .buttonStyle(RafePillButtonStyle())
         .disabled(isAnalyzing)
-        .shadow(color: Theme.shadow, radius: 10, y: 4)
         .accessibilityLabel(Text(isAnalyzing ? "Analyzing" : title))
         .accessibilityAddTraits(isAnalyzing ? [.isSelected] : [])
     }

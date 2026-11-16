@@ -46,20 +46,26 @@ actor BarcodeCache {
     private var fileStore: BarcodeCacheSchema
     private let fileURL: URL
     private let clock: () -> Date
+    private var hasLoadedStore = false
 
     init(directory: URL? = nil, clock: @escaping () -> Date = { Date() }) {
         self.clock = clock
         let base = directory ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("BarcodeCache", isDirectory: true)
-        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         self.fileURL = base.appendingPathComponent("snapshot-v\(BarcodeCacheSchema.version).json")
+        self.fileStore = BarcodeCacheSchema()
+    }
+
+    private func loadFromDiskIfNeeded() {
+        guard !hasLoadedStore else { return }
+        hasLoadedStore = true
+        let directory = fileURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: fileURL),
            let schema = try? JSONDecoder().decode(BarcodeCacheSchema.self, from: data),
            schema.schemaVersion == BarcodeCacheSchema.version {
-            self.fileStore = schema
-        } else {
-            self.fileStore = BarcodeCacheSchema()
+            fileStore = schema
         }
         l1 = fileStore.entries
     }
@@ -67,6 +73,7 @@ actor BarcodeCache {
     // MARK: - Reads
 
     func snapshot(for gtin: String) -> Snapshot? {
+        loadFromDiskIfNeeded()
         guard let entry = l1[gtin] ?? fileStore.entries[gtin] else { return nil }
         let now = clock().timeIntervalSince1970
         let age = now - entry.fetchedAt.timeIntervalSince1970
@@ -84,6 +91,7 @@ actor BarcodeCache {
     // MARK: - Writes
 
     func store(_ product: BarcodeProduct) {
+        loadFromDiskIfNeeded()
         let entry = BarcodeCacheEntry(
             kind: .product,
             product: product,
@@ -94,8 +102,25 @@ actor BarcodeCache {
     }
 
     func storeNotFound(for gtin: String) {
+        loadFromDiskIfNeeded()
         let entry = BarcodeCacheEntry(kind: .notFound, product: nil, source: nil, fetchedAt: clock())
         write(entry, for: gtin)
+    }
+
+    /// Drops one entry — used when the user teaches Rafe a product herself.
+    func remove(_ gtin: String) {
+        loadFromDiskIfNeeded()
+        l1[gtin] = nil
+        fileStore.entries[gtin] = nil
+        persist()
+    }
+
+    /// Clears both layers and the on-disk snapshot.
+    func removeAll() {
+        hasLoadedStore = true
+        l1.removeAll()
+        fileStore = BarcodeCacheSchema()
+        try? FileManager.default.removeItem(at: fileURL)
     }
 
     private func write(_ entry: BarcodeCacheEntry, for gtin: String) {
@@ -106,6 +131,8 @@ actor BarcodeCache {
 
     /// Best-effort disk write; the cache is disposable by design.
     private func persist() {
+        let directory = fileURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard let data = try? JSONEncoder().encode(fileStore) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }

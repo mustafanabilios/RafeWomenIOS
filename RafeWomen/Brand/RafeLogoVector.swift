@@ -249,11 +249,11 @@ struct RafeLogoAnimated: View {
     }
 
     private func tick() {
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.4)
+        RafeFeedback.haptic(.rigid(0.4))
     }
 
     private func soft() {
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        RafeFeedback.haptic(.soft())
     }
 }
 

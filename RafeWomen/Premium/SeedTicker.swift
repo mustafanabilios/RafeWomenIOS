@@ -19,6 +19,12 @@ enum SeedMilestone: String, CaseIterable {
         case .day10: return "In four days your garden summary blooms — and the gate opens wider." } }
 }
 enum SeedMilestones {
+    private static let dayKeyFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
     private static func key(_ m: SeedMilestone) -> String { "rafe.seed.milestone.\(m.rawValue)" }
     static func shown(_ m: SeedMilestone) -> Bool { UserDefaults.standard.bool(forKey: key(m)) }
     static func mark(_ m: SeedMilestone) { UserDefaults.standard.set(true, forKey: key(m)) }
@@ -42,7 +48,7 @@ enum SeedMilestones {
         return nil
     }
     static func dayKey() -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date())
+        dayKeyFormatter.string(from: Date())
     }
 }
 
@@ -148,7 +154,7 @@ struct MilestoneToast: View {
         .shadow(color: Color.rafeStroke.opacity(0.12), radius: 16, y: 8)
         .opacity(on ? 1 : 0).offset(y: on ? 0 : -16)
         .onAppear {
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            RafeFeedback.haptic(.soft())
             withAnimation(.rafeSpring.delay(0.15)) { on = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.2) {
                 withAnimation(.rafeFade) { on = false }

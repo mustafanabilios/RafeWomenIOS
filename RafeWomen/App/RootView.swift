@@ -20,6 +20,9 @@ struct RootView: View {
     @State private var launchCurtainHasLifted = LaunchCurtainState.hasLifted
     @State private var showWhatsNew = false
     @State private var recordWhatsNewOnDismiss = false
+    /// A route handed over by a Control Center or Siri intent.
+    @State private var pendingControlURL: URL?
+    @State private var controlRouteHandledAt: Date?
     @AppStorage("rafe.whatsNew.lastSeenCatalogID") private var lastSeenWhatsNewID = ""
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -43,17 +46,43 @@ struct RootView: View {
     }
 
     private func presentWhatsNewIfReady() {
+        let routeHasSettled = controlRouteHandledAt.map { Date().timeIntervalSince($0) > 10 } ?? true
         guard launchCurtainHasLifted,
               hasOnboarded,
               paywall.activeTrigger == nil,
+              pendingControlURL == nil,
+              routeHasSettled,
               lastSeenWhatsNewID != WhatsNewContent.presentationID else { return }
         DispatchQueue.main.async {
+            let routeHasSettled = controlRouteHandledAt.map { Date().timeIntervalSince($0) > 10 } ?? true
             guard launchCurtainHasLifted,
                   hasOnboarded,
                   paywall.activeTrigger == nil,
+                  pendingControlURL == nil,
+                  routeHasSettled,
                   lastSeenWhatsNewID != WhatsNewContent.presentationID else { return }
             showWhatsNew = true
         }
+    }
+
+    /// Control Center and Siri hand over a route through the App Group, so a
+    /// cold launch still lands where the tap asked — never under What's New.
+    private func drainControlRoute() {
+        if let url = RafeControlStore.takeRoute() { pendingControlURL = url }
+        guard let url = pendingControlURL else { return }
+        guard hasOnboarded else { pendingControlURL = nil; return } // ignore during onboarding
+        guard launchCurtainHasLifted, paywall.activeTrigger == nil else { return } // retry when clear
+        pendingControlURL = nil
+        controlRouteHandledAt = .now
+        let delay: Double
+        if showWhatsNew { // What's New waits for the next normal launch
+            recordWhatsNewOnDismiss = false
+            showWhatsNew = false
+            delay = 0.45
+        } else {
+            delay = 0.05
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { handleIncomingURL(url) }
     }
 
     private func widgetMealType(_ value: String?) -> MealType {
@@ -85,59 +114,6 @@ struct RootView: View {
         }
     }
 
-    private func handleOpenURL(_ url: URL) {
-        guard url.scheme?.lowercased() == "rafe" else { return }
-        switch url.host?.lowercased() {
-        case "home":
-            onboardingData.focusHomeRequested = true
-        case "water":
-            onboardingData.focusHomeRequested = true
-            if url.path.lowercased() == "/add" {
-                let milliliters = widgetWaterMilliliters(from: url)
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .rafeWidgetAddWater,
-                                                    object: milliliters)
-                }
-            } else {
-                NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
-            }
-        case "add", "meal":
-            let rawType = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "type" })?.value
-            onboardingData.addPresetType = widgetMealType(rawType)
-            onboardingData.showAddRequested = true
-        case "window":
-            onboardingData.focusYouRequested = true
-            onboardingData.showWindowRequested = true
-        default:
-            break
-        }
-    }
-
-    private func widgetWaterMilliliters(from url: URL) -> Int {
-        let raw = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?
-            .first(where: { $0.name == "ml" })?
-            .value
-        let requested = raw.flatMap { Int($0) } ?? 250
-        return min(max(requested, 1), 2000)
-    }
-
-    private func refreshEntitlements() async {
-        await Gatekeeper.shared.refresh()
-        await PatronStore.shared.refresh()
-    }
-
-    private func evaluatePaywall(_ trigger: PaywallTrigger) async {
-        await refreshEntitlements()
-        paywall.evaluate(trigger, isPro: Gatekeeper.shared.premium)
-    }
-
-    private func handleScenePhase(_ phase: ScenePhase) {
-        guard phase == .active else { return }
-        Task { await refreshEntitlements() }
-    }
-
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -161,8 +137,7 @@ struct RootView: View {
             UserDefaults.standard.set(true, forKey: key)
             Task {
                 try? await Task.sleep(for: .seconds(1.2))
-                await refreshEntitlements()
-                paywall.evaluate(.firstBloom, isPro: Gatekeeper.shared.premium)
+                await evaluatePaywall(.firstBloom)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
@@ -205,7 +180,10 @@ struct RootView: View {
             if isOnboarded { presentWhatsNewIfReady() }
         }
         .onChange(of: launchCurtainHasLifted) { _, hasLifted in
-            if hasLifted { presentWhatsNewIfReady() }
+            if hasLifted {
+                drainControlRoute()
+                presentWhatsNewIfReady()
+            }
         }
         .onChange(of: paywall.activeTrigger) { _, trigger in
             if trigger != nil {
@@ -214,6 +192,7 @@ struct RootView: View {
                     showWhatsNew = false
                 }
             } else {
+                drainControlRoute()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     presentWhatsNewIfReady()
                 }
@@ -239,8 +218,13 @@ struct RootView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .task { await refreshEntitlements() }
-        .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }
+        .task {
+            RafeFeedback.warmUp()
+            await refreshEntitlements()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            handleScenePhase(phase)
+        }
         .onChange(of: themeStore.selectedThemeID) { _, _ in
             NotificationCenter.default.post(name: .rafeWidgetRepublish, object: nil)
         }
@@ -248,14 +232,83 @@ struct RootView: View {
             _ = KeyboardMetrics.shared
             onboardingData.restore()
             migrateWeightHistory()
+            drainControlRoute()
             presentWhatsNewIfReady()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeControlRoute)) { _ in
+            drainControlRoute()
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeReset)) { _ in
             profiles.first?.isOnboardingComplete = false
         }
-        .onOpenURL { url in handleOpenURL(url) }
+        .onOpenURL(perform: handleOpenURL)
         .tint(Theme.accent)
         .preferredColorScheme(appearance.colorScheme)
         .launchCurtain()
+    }
+
+    private func refreshEntitlements() async {
+        await Gatekeeper.shared.refresh()
+        await PatronStore.shared.refresh()
+    }
+
+    private func evaluatePaywall(_ trigger: PaywallTrigger) async {
+        await refreshEntitlements()
+        paywall.evaluate(trigger, isPro: Gatekeeper.shared.premium)
+    }
+
+    private func handleScenePhase(_ phase: ScenePhase) {
+        guard phase == .active else { return }
+        drainControlRoute()
+        Task { await refreshEntitlements() }
+    }
+
+    private func handleOpenURL(_ url: URL) {
+        handleIncomingURL(url)
+    }
+
+    /// The app's one router for `rafe://` links, shared by the widgets and the
+    /// rest of the app. The widgets never write data: they hand over a route.
+    private func handleIncomingURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "rafe" else { return }
+        switch url.host?.lowercased() {
+        case "home":
+            onboardingData.focusHomeRequested = true
+        case "water":
+            onboardingData.focusHomeRequested = true
+            if url.path.lowercased() == "/add" {
+                let milliliters = widgetWaterMilliliters(from: url)
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .rafeWidgetAddWater,
+                                                    object: milliliters)
+                }
+            } else {
+                NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
+            }
+        case "add", "meal":
+            let rawType = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "type" })?.value
+            onboardingData.addPresetType = widgetMealType(rawType)
+            onboardingData.addOpenCameraRequested = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "camera" })?.value == "1"
+            onboardingData.showAddRequested = true
+        case "weight":
+            onboardingData.focusYouRequested = true
+            onboardingData.showLogWeightRequested = true
+        case "window":
+            onboardingData.focusYouRequested = true
+            onboardingData.showWindowRequested = true
+        default:
+            break
+        }
+    }
+
+    private func widgetWaterMilliliters(from url: URL) -> Int {
+        let raw = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?
+            .first(where: { $0.name == "ml" })?
+            .value
+        let requested = raw.flatMap { Int($0) } ?? 250
+        return min(max(requested, 1), 2000)
     }
 }

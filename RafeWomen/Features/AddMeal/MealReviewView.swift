@@ -445,6 +445,7 @@ struct MealReviewView: View {
         do {
             let meal = savedDraft.makeMeal()
             try Self.log(meal, in: modelContext)
+            RafeFeedback.moment(.light(0.8), .save)
             rememberBarcodeMeal(using: savedDraft)
             DonationService.recordModelMeal(meal: meal, draft: savedDraft)
         } catch {

@@ -71,7 +71,7 @@ struct FirstBloomStory: View {
         .contentShape(Rectangle())
         .onTapGesture {
             guard phase < 4 else { return }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            RafeFeedback.haptic(.light())
             withAnimation(reduceMotion ? nil : MeadowMotion.spring) { phase += 1 }
         }
         .onAppear {

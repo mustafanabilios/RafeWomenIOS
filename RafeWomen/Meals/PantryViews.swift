@@ -39,7 +39,7 @@ struct SaveToPantryButton: View {
                         }
                     }
                     echo = true
-                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.35)
+                    RafeFeedback.haptic(.rigid(0.35))
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                         if reduceMotion { echo = false }
                         else { withAnimation(.rafeFade) { echo = false } }

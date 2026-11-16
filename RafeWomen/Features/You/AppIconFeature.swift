@@ -38,9 +38,14 @@ enum AppIconOption: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Small in-app preview shipped as a plain bundle image. The real home-screen
-    /// icons live in Assets.xcassets as alternate app icon sets named `bundleImage`.
-    var previewImage: String { bundleImage.replacingOccurrences(of: "AppIcon-", with: "AppIconPreview-") }
+    var previewImage: String {
+        switch self {
+        case .meadow: "AppIconPreview-Meadow"
+        case .pearl: "AppIconPreview-Pearl"
+        case .velvet: "AppIconPreview-Velvet"
+        case .onyx: "AppIconPreview-Onyx"
+        }
+    }
 
     var alternateName: String? { self == .meadow ? nil : bundleImage }
 
@@ -360,7 +365,7 @@ struct AppIconPickerSheet: View {
             defer { busy = false }
             do {
                 try await store.apply(option)
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                RafeFeedback.haptic(.success)
                 showToast("\(option.title) is your app icon now 🌿")
             } catch {
                 showToast("Couldn’t change the icon. Try again.")

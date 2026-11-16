@@ -40,7 +40,10 @@ struct LiquidGlassBar: View {
             HStack(spacing: 0) {
                 ForEach(RafeTab.allCases, id: \.self) { tab in
                     Button {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        if selection != tab { RafeFeedback.haptic(.selection) }
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
                             selection = tab
                         }
                     } label: {

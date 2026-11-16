@@ -4,9 +4,9 @@
 <dict>
 	<key>GEMINI_API_KEY</key>
 	<string>AQ.Ab8RN6JIiUa3qCMfHqk0BW87yI4M_PAOZaNF97F8X1p9--qdFg</string>
+	<key>REVENUECAT_API_KEY</key>
+	<string>WFcWLvlkwWrKbwZbYMCLvLWBH/hUbVL/duNfkR84ow2WfhOrTYTD1e4G0uOoL/TBONW06Xb+0xblxYAT</string>
 	<key>USDA_FDC_API_KEY</key>
 	<string>1RlkuWy6v2Ss+U0HlcPG8AkZgauWWboS1ldvH0PelQpjR3P0peJSJYqCUBbt0IEuLn6vEGIm7LZPwdLHPrlTNOHoX/0=</string>
-	<key>REVENUECAT_API_KEY</key>
-	<string>DnWb0iOv+H1WCvoVXKTq7MQiJb/Ckiq009+EqWy3esmXYt0e+2Ao3YmNG5xpa0RFcNLd3Ua83cSiEA40</string>
 </dict>
 </plist>

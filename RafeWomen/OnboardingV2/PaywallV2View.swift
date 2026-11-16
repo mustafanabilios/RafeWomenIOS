@@ -220,7 +220,7 @@ struct PaywallV2View: View {
         (
             {
                 guard !reduce else { return }
-                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                RafeFeedback.haptic(.soft())
                 withAnimation(.rafeSpring) { peek = true }
             },
             {
@@ -235,7 +235,7 @@ struct PaywallV2View: View {
         let displayPrice = product?.displayPrice ?? ""
         let displayPeriod = product.flatMap { periodWord(for: $0) }.map { "per \($0)" } ?? ""
         return Button {
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+            RafeFeedback.haptic(.rigid(0.3))
             withAnimation(reduce ? nil : .rafeSpring) {
                 plan = option
                 ctaPop = true

@@ -25,6 +25,59 @@ import UIKit
 
 struct HomeDashboardView: View {
 
+    private final class HomeMemo {
+        var mealsKey: Int?
+        var flowerCount = 0
+        var loggedDayDates: [Date] = []
+
+        func refreshMeals(_ meals: [Meal]) {
+            var hasher = Hasher()
+            hasher.combine(meals.count)
+            for meal in meals {
+                hasher.combine(meal.id)
+                hasher.combine(meal.createdAt)
+                hasher.combine(meal.isPantryTemplate)
+            }
+            let key = hasher.finalize()
+            guard mealsKey != key else { return }
+
+            let days = Set(meals.map { Calendar.current.startOfDay(for: $0.createdAt) })
+            flowerCount = days.count
+            loggedDayDates = Array(days)
+            mealsKey = key
+        }
+    }
+
+    private struct HomeHydrationCardHost: View {
+        let store: WaterStore
+        let celebrateToken: Int
+        let glowToken: Int
+        let namespace: Namespace.ID
+        let isSource: Bool
+        let heroLinked: Bool
+        let onOpen: () -> Void
+        let onAdd: (Int) -> Void
+        let onSqueeze: () -> Void
+
+        var body: some View {
+            WaterHomeCard(
+                consumed: store.consumedToday,
+                goal: store.goal,
+                visualLevel: store.visualLevel,
+                celebrateToken: celebrateToken,
+                glowToken: glowToken,
+                namespace: namespace,
+                isSource: isSource,
+                heroLinked: heroLinked,
+                onOpen: onOpen,
+                onAdd: onAdd,
+                onSqueeze: onSqueeze
+            )
+            .onAppear { WaterDiagnostics.markHomeRendered() }
+            .onDisappear { WaterDiagnostics.clearHomeRendered() }
+        }
+    }
+
     var onOpenProfile: () -> Void
     var onAddMeal: () -> Void
     /// Lives in the shell so the floating Add button can log into the
@@ -59,6 +112,8 @@ struct HomeDashboardView: View {
     @AppStorage(WaterDiagnostics.matchedGeometryKey) private var waterMatchedGeometryEnabled = true
     @State private var waterStore: WaterStore?
     @Namespace private var waterNamespace
+    @State private var waterHeroLinked = false
+    @State private var waterHeroToken = UUID()
     @State private var waterCelebrateToken = 0
     @State private var waterGlowToken = 0
     @State private var waterToast: String?
@@ -70,6 +125,7 @@ struct HomeDashboardView: View {
     @State private var showGrace = false
     @State private var showPlans = false
     @State private var showKind = false
+    @State private var memo = HomeMemo()
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
@@ -191,9 +247,11 @@ struct HomeDashboardView: View {
         HomePresenter.date(forDayOffset: selectedDayOffset)
     }
 
-    private var seedFlowerCount: Int {
-        Set(allMeals.map { Calendar.current.startOfDay(for: $0.createdAt) }).count
+    private func refreshMealMemo() {
+        memo.refreshMeals(allMeals)
     }
+
+    private var seedFlowerCount: Int { memo.flowerCount }
 
     private var seedMealCount: Int { allMeals.count }
 
@@ -201,9 +259,7 @@ struct HomeDashboardView: View {
         !gk.premium && gk.seedDay <= 14
     }
 
-    private var loggedDayDates: [Date] {
-        Array(Set(allMeals.map { Calendar.current.startOfDay(for: $0.createdAt) }))
-    }
+    private var loggedDayDates: [Date] { memo.loggedDayDates }
 
     private var mostKnockedGate: (title: String, count: Int)? {
         GateID.allCases
@@ -299,14 +355,16 @@ struct HomeDashboardView: View {
         HomePresenter.meals(on: selectedDate, from: allMeals)
     }
 
-    private var dayTotals: HomeDayTotals {
-        HomePresenter.totals(for: selectedMeals)
-    }
-
     var body: some View {
+        let _ = refreshMealMemo()
         ZStack {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                let target = displayTarget
+                let mealsForDay = selectedMeals
+                let totals = HomePresenter.totals(for: mealsForDay)
+                let flowers = seedFlowerCount
+
                 GeometryReader { proxy in
                     Color.clear
                         .preference(
@@ -325,12 +383,12 @@ struct HomeDashboardView: View {
                 )
 
                 if seedProgramActive {
-                    SeedTickerView(seedDay: gk.seedDay, flowers: seedFlowerCount)
+                    SeedTickerView(seedDay: gk.seedDay, flowers: flowers)
                         .padding(.top, 10)
                     GardenValueStrip(
-                        flowers: seedFlowerCount,
+                        flowers: flowers,
                         meals: seedMealCount,
-                        bouquets: seedFlowerCount / 7
+                        bouquets: flowers / 7
                     )
                     .padding(.top, 10)
                 }
@@ -369,11 +427,11 @@ struct HomeDashboardView: View {
                             .transition(.opacity)
                     } else {
                         DailySummaryCard(
-                            totals: dayTotals,
-                            target: displayTarget,
+                            totals: totals,
+                            target: target,
                             onInfo: { isExplanationPresented = true },
-                            isInfoEnabled: displayTarget != nil,
-                            hasMeals: !selectedMeals.isEmpty
+                            isInfoEnabled: target != nil,
+                            hasMeals: !mealsForDay.isEmpty
                         )
                         .padding(.top, 18)
                         .transition(.opacity)
@@ -382,7 +440,7 @@ struct HomeDashboardView: View {
                             .padding(.top, 16)
                             .transition(.opacity)
 
-                        mealsList
+                        mealPlots(for: mealsForDay)
                             .padding(.top, 24)
                             .transition(.opacity)
                     }
@@ -403,8 +461,18 @@ struct HomeDashboardView: View {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isLifeStageTab)
 
                 if WaterGate.enabled, waterEnabled, let waterStore {
-                    hydrationCard(store: waterStore)
-                        .padding(.top, 24)
+                    HomeHydrationCardHost(
+                        store: waterStore,
+                        celebrateToken: waterCelebrateToken,
+                        glowToken: waterGlowToken,
+                        namespace: waterNamespace,
+                        isSource: !waterExperiencePresented,
+                        heroLinked: waterHeroLinked,
+                        onOpen: openWaterExperience,
+                        onAdd: { _ = addWater($0) },
+                        onSqueeze: squeezeWaterBottle
+                    )
+                    .padding(.top, 24)
                 }
             }
             .padding(.horizontal, Theme.screenPadding)
@@ -449,6 +517,11 @@ struct HomeDashboardView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeWidgetAddWater)) { notification in
             guard let milliliters = notification.object as? Int else { return }
             _ = addWater(milliliters)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeWaterChanged)) { _ in
+            // Rows are already saved by the drain: refresh, never re-insert.
+            waterStore?.refresh()
+            refreshWidgetSnapshot()
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeWidgetRepublish)) { _ in
             refreshWidgetSnapshot()
@@ -510,8 +583,14 @@ struct HomeDashboardView: View {
             if WaterGate.enabled, waterEnabled {
                 connectWaterStore()
             }
+            refreshRootIndex()
             refreshTarget(for: profile)
             refreshWidgetSnapshot()
+        }
+        .onChange(of: waterExperiencePresented) { _, presented in
+            if !presented {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { settleWaterHero() }
+            }
         }
         .onChange(of: waterEnabled) { _, enabled in
             guard WaterGate.enabled == enabled else { return }
@@ -531,7 +610,10 @@ struct HomeDashboardView: View {
             refreshWidgetSnapshot()
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
-            DispatchQueue.main.async { refreshWidgetSnapshot() }
+            DispatchQueue.main.async {
+                refreshRootIndex()
+                refreshWidgetSnapshot()
+            }
         }
         .onChange(of: lifeStage) { _, newStage in
             if WaterGate.enabled, waterEnabled {
@@ -551,6 +633,8 @@ struct HomeDashboardView: View {
         }
         .onChange(of: currentCycleDay) { _, _ in refreshWidgetSnapshot() }
         .onAppear {
+            if !waterExperiencePresented { settleWaterHero() }
+            RafePerf.event("Home.appear")
             evaluateHarvestState()
             evaluateSeedMilestone()
             presentPendingHarvestKindWord()
@@ -561,6 +645,7 @@ struct HomeDashboardView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                if !waterExperiencePresented { settleWaterHero() }
                 evaluateHarvestState()
                 evaluateSeedMilestone()
                 refreshWidgetSnapshot()
@@ -600,8 +685,11 @@ struct HomeDashboardView: View {
                     .font(.themeSerif(size: 12.5, weight: .semibold).italic())
                     .foregroundStyle(Color.rafeOnBrand)
                     .padding(.horizontal, 16).padding(.vertical, 9)
-                    .background(Capsule().fill(Color.rafeBrand))
-                    .shadow(color: Color.rafeStroke.opacity(0.14), radius: 12, y: 6)
+                    .background {
+                        Capsule()
+                            .fill(Color.rafeBrand)
+                            .shadow(color: Color.rafeStroke.opacity(0.14), radius: 12, y: 6)
+                    }
                     .padding(.top, 58)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -673,14 +761,11 @@ struct HomeDashboardView: View {
 
     // MARK: - Meals list
 
-    private var mealsList: some View {
-        mealPlots(for: selectedMeals)
-    }
-
     private func mealPlots(for meals: [Meal]) -> some View {
-        VStack(spacing: 10) {
+        let byType = Dictionary(grouping: meals, by: \.mealType)
+        return VStack(spacing: 10) {
             ForEach(MealType.allCases) { type in
-                plotCard(for: type, from: meals)
+                plotCard(for: type, from: byType[type] ?? [])
             }
         }
     }
@@ -689,7 +774,7 @@ struct HomeDashboardView: View {
         PlotCard(
             title: type == .snack ? "Snacks" : type.title,
             mealType: type,
-            meals: entries(for: type, from: meals),
+            meals: entries(from: meals),
             expanded: expandedPeriod == type,
             onToggle: {
                 let next = expandedPeriod == type ? nil : type
@@ -701,7 +786,7 @@ struct HomeDashboardView: View {
             onPantry: saveToPantry,
             onDelete: { entry in
                 guard let meal = storedMeal(for: entry) else { return }
-                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                RafeFeedback.haptic(.medium(0.7))
                 delete(meal)
                 echo("the stem returns to soil — totals updated")
             },
@@ -713,18 +798,21 @@ struct HomeDashboardView: View {
         )
     }
 
-    private func entries(for type: MealType, from meals: [Meal]) -> [MealEntry] {
+    private static let hhmm: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
-        return meals
-            .filter { $0.mealType == type }
+        return formatter
+    }()
+
+    private func entries(from meals: [Meal]) -> [MealEntry] {
+        meals
             .sorted { $0.createdAt > $1.createdAt }
             .map { meal in
                 let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
                 return MealEntry(
                     id: meal.id,
                     name: meal.title,
-                    time: formatter.string(from: meal.createdAt),
+                    time: Self.hhmm.string(from: meal.createdAt),
                     kcal: meal.calories,
                     p: meal.proteinGrams,
                     c: meal.carbohydrateGrams,
@@ -757,7 +845,7 @@ struct HomeDashboardView: View {
                 try MealRepository(modelContext: modelContext).saveToPantry(
                     draft, countSlot: !gk.premium
                 )
-                UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3)
+                RafeFeedback.haptic(.rigid(0.3))
                 echo("pressed into your pantry 🌿")
             } catch { }
         }
@@ -811,8 +899,11 @@ struct HomeDashboardView: View {
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 30)
-        .background(Theme.surface, in: Capsule())
-        .shadow(color: Theme.shadow, radius: 8, y: 3)
+        .background {
+            Capsule()
+                .fill(Theme.surface)
+                .shadow(color: Theme.shadow, radius: 8, y: 3)
+        }
     }
 
     private var stageRemainingText: String {
@@ -887,8 +978,11 @@ struct HomeDashboardView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius, style: .continuous))
-        .shadow(color: Theme.shadow, radius: 10, y: 4)
+        .background {
+            RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius, style: .continuous)
+                .fill(Theme.surface)
+                .shadow(color: Theme.shadow, radius: 10, y: 4)
+        }
     }
 
     // MARK: - Stage context (kept for reuse outside Home)
@@ -964,23 +1058,6 @@ struct HomeDashboardView: View {
                       defaultGoal: defaultGoal ?? Int(HydrationGoal.milliliters(for: lifeStage).rounded()))
     }
 
-    private func hydrationCard(store: WaterStore) -> some View {
-        WaterHomeCard(
-            consumed: store.consumedToday,
-            goal: store.goal,
-            visualLevel: store.visualLevel,
-            celebrateToken: waterCelebrateToken,
-            glowToken: waterGlowToken,
-            namespace: waterNamespace,
-            isSource: !waterExperiencePresented,
-            onOpen: openWaterExperience,
-            onAdd: { _ = addWater($0) },
-            onSqueeze: squeezeWaterBottle
-        )
-        .onAppear { WaterDiagnostics.markHomeRendered() }
-        .onDisappear { WaterDiagnostics.clearHomeRendered() }
-    }
-
     // MARK: - Actions
 
     private func delete(_ meal: Meal) {
@@ -992,12 +1069,13 @@ struct HomeDashboardView: View {
         guard WaterGate.enabled, waterEnabled, let waterStore else { return .ignored }
         let outcome = waterStore.addWater(milliliters)
         guard outcome.accepted else { return outcome }
+        RafePerf.event("Water.add")
         revealWaterUndo()
 
         if outcome.crossedHalf { waterGlowToken &+= 1 }
         if outcome.crossedGoal { waterCelebrateToken &+= 1 }
         if outcome.crossedGoal {
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            RafeFeedback.celebrate(.waterGoal, key: "waterGoal")
             if outcome.crossedHalf {
                 showWaterWhisper("Halfway — a quiet glow for you 🌿")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
@@ -1007,10 +1085,10 @@ struct HomeDashboardView: View {
                 showWaterWhisper("Full bloom — every cell says thank you 🌿")
             }
         } else if outcome.crossedHalf {
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            RafeFeedback.haptic(.light(0.7))
             showWaterWhisper("Halfway — a quiet glow for you 🌿")
         } else {
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            RafeFeedback.haptic(.light(0.7))
         }
         refreshWidgetSnapshot()
         return outcome
@@ -1019,6 +1097,8 @@ struct HomeDashboardView: View {
     private func undoLastWater() -> Bool {
         guard WaterGate.enabled, waterEnabled, let waterStore,
               waterStore.undoLastAdd() else { return false }
+        RafeFeedback.haptic(.medium(0.6))
+        RafePerf.event("Water.undo")
         waterUndoToken = UUID()
         withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86)) {
             showWaterUndo = false
@@ -1043,21 +1123,48 @@ struct HomeDashboardView: View {
 
     private func openWaterExperience() {
         guard WaterGate.enabled, waterEnabled, !waterExperiencePresented else { return }
-        withAnimation(reduceMotion ? nil : .spring(response: 0.62, dampingFraction: 0.82)) {
-            waterExperiencePresented = true
+        waterHeroToken = UUID()
+        if waterHeroLinked {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.62, dampingFraction: 0.82)) {
+                waterExperiencePresented = true
+            }
+            return
+        }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { waterHeroLinked = true }
+        DispatchQueue.main.async {
+            guard WaterGate.enabled, waterEnabled, !waterExperiencePresented else { return }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.62, dampingFraction: 0.82)) {
+                waterExperiencePresented = true
+            }
         }
     }
 
     private func closeWaterExperience() {
         guard waterExperiencePresented else { return }
+        let token = UUID()
+        waterHeroToken = token
         withAnimation(reduceMotion ? nil : .spring(response: 0.62, dampingFraction: 0.82)) {
             waterExperiencePresented = false
+        } completion: {
+            settleWaterHero(token)
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { settleWaterHero(token) }
+    }
+
+    /// Unlinks the card bottle once Water is closed, so it is always drawn in its own slot.
+    private func settleWaterHero(_ token: UUID? = nil) {
+        if let token, token != waterHeroToken { return }
+        guard !waterExperiencePresented, waterHeroLinked else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { waterHeroLinked = false }
     }
 
     private func squeezeWaterBottle() {
         guard WaterGate.enabled, waterEnabled else { return }
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        RafeFeedback.haptic(.soft())
         openWaterExperience()
     }
 
@@ -1098,14 +1205,13 @@ struct HomeDashboardView: View {
         RootIndex.shared.roots.max { $0.count < $1.count }
     }
 
+    private func refreshRootIndex() {
+        RootIndex.shared.rebuild(from: allMeals)
+    }
+
     private func refreshWidgetSnapshot() {
-        let sources = allMeals.filter { !$0.isPantryTemplate }.map { meal in
-            let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
-            return RootSource(name: meal.title, portionLabel: grams.map { "\(Int($0)) g" } ?? "",
-                              grams: grams, kcal: meal.calories, p: meal.proteinGrams,
-                              c: meal.carbohydrateGrams, f: meal.fatGrams, date: meal.createdAt)
-        }
-        RootIndex.shared.rebuild(from: sources)
+        let signpost = RafePerf.begin("Home.refreshWidgetSnapshot")
+        defer { RafePerf.end("Home.refreshWidgetSnapshot", signpost) }
         let waterValues: (goal: Int, consumed: Double, goalMilliliters: Double)
         if WaterGate.enabled, waterEnabled, let waterStore {
             let goal = waterStore.goal
@@ -1162,10 +1268,6 @@ struct HomeHeader: View {
     let name: String
     let action: () -> Void
 
-    private var initial: String? {
-        name.first.map { String($0).uppercased() }
-    }
-
     private var greeting: AttributedString {
         var hello = AttributedString("Hello ")
         hello.font = .system(size: 15, weight: .medium)
@@ -1188,22 +1290,13 @@ struct HomeHeader: View {
             Spacer()
 
             Button(action: action) {
-                ZStack {
-                    Circle()
-                        .fill(Theme.petal)
-                    if let initial {
-                        Text(initial)
-                            .font(.homeSerif(.title2, .semibold))
-                            .foregroundStyle(Theme.onPetal)
-                    } else {
-                        Image(systemName: "person.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.onPetal)
+                ProfileAvatarView(size: 52)
+                    .background {
+                        Circle()
+                            .fill(Theme.background)
+                            .shadow(color: Theme.shadow, radius: 8, y: 3)
                     }
-                }
-                .frame(width: 52, height: 52)
-                .overlay(Circle().stroke(Theme.hairline, lineWidth: 2))
-                .shadow(color: Theme.shadow, radius: 8, y: 3)
+                    .overlay(Circle().stroke(Theme.hairline, lineWidth: 2))
             }
             .accessibilityLabel(Text("Profile"))
         }
@@ -1257,7 +1350,9 @@ struct DaySwitcher: View {
             }
             Spacer()
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: selection)
+        .sensoryFeedback(trigger: selection) { _, _ in
+            RafeFeedback.isEnabled ? .impact(weight: .light) : nil
+        }
     }
 
     private func dayButton(_ option: HomeDayTabOption) -> some View {
@@ -1403,8 +1498,11 @@ struct DailySummaryCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.summaryCardCornerRadius))
-        .shadow(color: Theme.shadow, radius: 14, y: 6)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.summaryCardCornerRadius)
+                .fill(Theme.surface)
+                .shadow(color: Theme.shadow, radius: 14, y: 6)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilitySummary))
     }
@@ -1706,6 +1804,7 @@ private struct TargetExplanationSheet: View {
     HomeHeader(name: "Rana", action: {})
         .padding(Theme.screenPadding)
         .background(Theme.background)
+        .environmentObject(RafeOnboardingData())
 }
 
 #Preview("Stage pill, unknown cycle day") {

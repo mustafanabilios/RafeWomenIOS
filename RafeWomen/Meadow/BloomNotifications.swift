@@ -1,6 +1,12 @@
 import Foundation
 import UserNotifications
 
+private struct BloomScheduleFingerprint: Equatable {
+    let body: String
+    let nextFireDate: Date
+    let timeZoneIdentifier: String
+}
+
 extension Notification.Name {
     static let rafeOpenInsights = Notification.Name("rafeOpenInsights")
 }
@@ -16,6 +22,8 @@ enum BloomNotifications {
     private static let timeKey = "rafe.bloom.time"
     private static let enabledKey = "rafe.bloom.enabled"
     private static let askedKey = "rafe.bloom.asked"
+    private static var lastScheduleFingerprint: BloomScheduleFingerprint?
+    private static var hasReconciledSchedule = false
 
     static var isEnabled: Bool {
         UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? false
@@ -95,19 +103,24 @@ enum BloomNotifications {
 
     @MainActor
     static func reschedule(context: BloomNotifyContext = BloomNotifyContext()) {
+        schedule(context: context, onlyIfChanged: false)
+    }
+
+    @MainActor
+    static func rescheduleIfNeeded(context: BloomNotifyContext = BloomNotifyContext()) {
+        schedule(context: context, onlyIfChanged: true)
+    }
+
+    @MainActor
+    private static func schedule(context: BloomNotifyContext, onlyIfChanged: Bool) {
         guard Gatekeeper.shared.premium else {
-            cancel()
+            if !hasReconciledSchedule || lastScheduleFingerprint != nil { cancel() }
             return
         }
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [id])
-        guard isEnabled else { return }
-
-        let content = UNMutableNotificationContent()
-        content.title = "Rafe"
-        content.body = body(for: context)
-        content.sound = .default
-        content.userInfo = ["route": "insights"]
+        guard isEnabled else {
+            if !hasReconciledSchedule || lastScheduleFingerprint != nil { cancel() }
+            return
+        }
 
         let calendar = Calendar.current
         let hourMinute = calendar.dateComponents([.hour, .minute], from: preferredTime)
@@ -116,6 +129,24 @@ enum BloomNotifications {
             matching: hourMinute,
             matchingPolicy: .nextTime
         ) else { return }
+        let fingerprint = BloomScheduleFingerprint(
+            body: body(for: context),
+            nextFireDate: nextMorning,
+            timeZoneIdentifier: calendar.timeZone.identifier
+        )
+        if onlyIfChanged, fingerprint == lastScheduleFingerprint {
+            hasReconciledSchedule = true
+            return
+        }
+
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        let content = UNMutableNotificationContent()
+        content.title = "Rafe"
+        content.body = fingerprint.body
+        content.sound = .default
+        content.userInfo = ["route": "insights"]
+
         let components = calendar.dateComponents(
             [.year, .month, .day, .hour, .minute],
             from: nextMorning
@@ -123,11 +154,16 @@ enum BloomNotifications {
         let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
         let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
         center.add(request)
+        lastScheduleFingerprint = fingerprint
+        hasReconciledSchedule = true
     }
 
+    @MainActor
     static func cancel() {
         UNUserNotificationCenter.current()
             .removePendingNotificationRequests(withIdentifiers: [id])
+        lastScheduleFingerprint = nil
+        hasReconciledSchedule = true
     }
 }
 

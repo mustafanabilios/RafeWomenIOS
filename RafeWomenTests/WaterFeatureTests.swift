@@ -29,6 +29,21 @@ struct WaterFeatureTests {
         _ = container
     }
 
+    @Test func refreshInvalidatesCachedSnapshotAfterExternalWrite() throws {
+        let (container, store) = try makeStore()
+        #expect(store.consumedToday == 0)
+        #expect(store.entries.isEmpty)
+
+        try WaterRepository(modelContext: container.mainContext).add(300)
+        #expect(store.consumedToday == 0)
+        #expect(store.entries.isEmpty)
+
+        store.refresh()
+        #expect(store.consumedToday == 300)
+        #expect(store.entries.count == 1)
+        #expect(store.consumedToday == 300)
+    }
+
     @Test func undoRestoresConsumedTotalAndEntryCount() throws {
         let (container, store) = try makeStore()
         let start = Date.now

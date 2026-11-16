@@ -101,6 +101,8 @@ final class RafeCloudSyncEngine {
             return
         }
 
+        let signpost = RafePerf.begin("CloudSync.syncNow")
+        defer { RafePerf.end("CloudSync.syncNow", signpost) }
         isSyncing = true
         defer {
             isApplyingRemote = false
@@ -114,7 +116,7 @@ final class RafeCloudSyncEngine {
             }
             guard SyncPref.enabled, AuthService.shared.isSignedIn else { return }
 
-            let files = try await RafeICloudDriveStore.shared.readAllFiles()
+            let files = try await readCloudFiles()
             guard SyncPref.enabled, AuthService.shared.isSignedIn else { return }
 
             let deviceID = await RafeICloudDriveStore.shared.myDeviceID()
@@ -225,7 +227,7 @@ final class RafeCloudSyncEngine {
                 }
             }
 
-            for (key, remote) in Array(mergedEntries) where !localKeys.contains(key) {
+            for (key, remote) in mergedEntries where !localKeys.contains(key) {
                 let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
                 guard parts.count == 2 else { continue }
                 if remote.deleted {
@@ -242,12 +244,16 @@ final class RafeCloudSyncEngine {
             }
 
             guard SyncPref.enabled, AuthService.shared.isSignedIn else { return }
-            if context.hasChanges { try context.save() }
+            if context.hasChanges {
+                let signpost = RafePerf.begin("CloudSync.saveLocalChanges")
+                defer { RafePerf.end("CloudSync.saveLocalChanges", signpost) }
+                try context.save()
+            }
 
             let ownFile = files.first(where: { $0.deviceID == deviceID })
             if ownFile?.entries != mergedEntries {
                 let file = DriveSyncFile(deviceID: deviceID, updatedAt: .now, entries: mergedEntries)
-                try await RafeICloudDriveStore.shared.writeMyFile(file)
+                try await writeCloudFile(file)
             }
 
             if mealsChanged {
@@ -261,6 +267,18 @@ final class RafeCloudSyncEngine {
         } catch {
             status = "iCloud sync will retry when available."
         }
+    }
+
+    private func readCloudFiles() async throws -> [DriveSyncFile] {
+        let signpost = RafePerf.begin("CloudSync.readFiles")
+        defer { RafePerf.end("CloudSync.readFiles", signpost) }
+        return try await RafeICloudDriveStore.shared.readAllFiles()
+    }
+
+    private func writeCloudFile(_ file: DriveSyncFile) async throws {
+        let signpost = RafePerf.begin("CloudSync.writeFile")
+        defer { RafePerf.end("CloudSync.writeFile", signpost) }
+        try await RafeICloudDriveStore.shared.writeMyFile(file)
     }
 
     private func startMonitoring() {
@@ -284,8 +302,15 @@ final class RafeCloudSyncEngine {
     }
 
     private func saveSyncMetadata() {
-        UserDefaults.standard.set(localDigests, forKey: Self.digestKey)
-        UserDefaults.standard.set(localDates, forKey: Self.dateKey)
+        let defaults = UserDefaults.standard
+        let storedDigests = defaults.dictionary(forKey: Self.digestKey) as? [String: String] ?? [:]
+        if storedDigests != localDigests {
+            defaults.set(localDigests, forKey: Self.digestKey)
+        }
+        let storedDates = defaults.dictionary(forKey: Self.dateKey) as? [String: Double] ?? [:]
+        if storedDates != localDates {
+            defaults.set(localDates, forKey: Self.dateKey)
+        }
     }
 
     private static func isProfileKind(_ kind: String) -> Bool {
@@ -298,6 +323,8 @@ final class RafeCloudSyncEngine {
 
 
     private func collectLocalItems(context: ModelContext) throws -> [SyncItem] {
+        let signpost = RafePerf.begin("CloudSync.collectLocalItems")
+        defer { RafePerf.end("CloudSync.collectLocalItems", signpost) }
         var items: [SyncItem] = []
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

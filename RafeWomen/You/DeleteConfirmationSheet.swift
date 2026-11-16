@@ -149,7 +149,7 @@ private struct DestructiveHoldButton: View {
                 if progress >= 1 {
                     completed = true
                     holdTask = nil
-                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                    RafeFeedback.haptic(.rigid())
                     onConfirm()
                     return
                 }

@@ -32,6 +32,7 @@ struct CameraCaptureView: View {
     var onDescribe: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var userScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -78,9 +79,13 @@ struct CameraCaptureView: View {
             onOpenSettings: openSettings,
             onReviewDraft: onAnalyzed,
             onPhotoPicked: { image in
-                guard case .framing = state,
-                      let data = image.jpegData(compressionQuality: 1) else { return }
-                analyze(data: data)
+                Task.detached(priority: .userInitiated) {
+                    let data = image.jpegData(compressionQuality: 1)
+                    await MainActor.run {
+                        guard case .framing = state, let data else { return }
+                        analyze(data: data)
+                    }
+                }
             }
         )
         // Camera chrome is always dark like the system camera; result
@@ -93,7 +98,16 @@ struct CameraCaptureView: View {
         .onChange(of: session.isUnavailable) { _, unavailable in
             if unavailable { state = .unavailable }
         }
-        .onAppear { session.start() }
+        .onAppear {
+            if scenePhase == .active { session.start() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, case .framing = state {
+                session.start()
+            } else {
+                session.stop()
+            }
+        }
         .onReceive(busyPollTimer) { _ in
             if case .analyzing = state { busyPoll += 1 }
         }
@@ -135,6 +149,7 @@ struct CameraCaptureView: View {
         capturePulse += 1
         session.capture { data in
             guard let data else {
+                session.stop()
                 state = .failed("The camera could not take the photo. Try again.")
                 return
             }
@@ -143,6 +158,7 @@ struct CameraCaptureView: View {
     }
 
     private func analyze(data: Data) {
+        session.stop()
         guard AIConsent.granted else {
             pendingAnalysisData = data
             showAIConsent = true
@@ -184,6 +200,7 @@ struct CameraCaptureView: View {
                 withAnimation(.easeInOut(duration: 0.25)) {
                     state = .failed(error.localizedDescription)
                 }
+                RafeFeedback.haptic(.warning)
                 UIAccessibility.post(notification: .announcement, argument: "The estimate failed")
             }
         }
@@ -208,6 +225,7 @@ struct CameraCaptureView: View {
 
     private func retake() {
         analyzeTask?.cancel()
+        if scenePhase == .active { session.start() }
         showStageLine = false
         showLongWait = false
         photoProgressIndex = 0
@@ -427,7 +445,9 @@ struct CameraEstimateCard: View {
         )
         .padding(.horizontal, 24)
         .environment(\.colorScheme, userScheme)
-        .sensoryFeedback(.success, trigger: badgeVisible)
+        .sensoryFeedback(trigger: badgeVisible) { _, _ in
+            RafeFeedback.isEnabled ? .success : nil
+        }
         .task {
             // Reveal: ring and bars animate 0 → values with a spring.
             withAnimation(.spring(duration: 0.6, bounce: 0.12)) {

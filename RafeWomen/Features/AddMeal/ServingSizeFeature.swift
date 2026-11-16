@@ -306,7 +306,7 @@ struct ServingSizeCard: View {
             multiplier = value
             if !motionReduced { pop = true }
         }
-        UISelectionFeedbackGenerator().selectionChanged()
+        RafeFeedback.haptic(.selection)
 
         guard !motionReduced else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {

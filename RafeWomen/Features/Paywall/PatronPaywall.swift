@@ -44,7 +44,7 @@ final class PatronStore: ObservableObject {
         isLoading = true
         defer { isLoading = false }
         let center = SubscriptionCenter.shared
-        await center.configure()
+        await center.configureOnce()
         do {
             let offering = try await center.service.currentOffering()
             products = offering.packages.sorted { rank($0) < rank($1) }
@@ -264,6 +264,7 @@ struct PatronPaywallView: View {
             ("3 photo & barcode scans to try", "then they're part of Pro"),
             ("30-day meadow memory", "your recent blooms, safe"),
             ("200+ familiar foods", "quick matches for everyday meals"),
+            ("\(GateConfig.savedMeals) saved meals", "keep your favourite plates close"),
             ("Meadow, bouquet & whispers", "the whole soul of Rafe"),
             ("Privacy, free forever", "no ads, no tracing, no selling")
         ]

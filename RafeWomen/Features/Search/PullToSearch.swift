@@ -84,16 +84,26 @@ struct SproutMark: View {
 }
 
 struct PullScrollBounceDisabler: UIViewRepresentable {
+    final class Coordinator {
+        var applied = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> UIView { UIView(frame: .zero) }
 
     func updateUIView(_ uiView: UIView, context: Context) {
+        let coordinator = context.coordinator
+        guard !coordinator.applied else { return }
         DispatchQueue.main.async {
+            guard !coordinator.applied else { return }
             var ancestor = uiView.superview
             while let view = ancestor {
                 if let scrollView = view as? UIScrollView {
                     scrollView.bounces = false
                     scrollView.alwaysBounceVertical = false
                     scrollView.alwaysBounceHorizontal = false
+                    coordinator.applied = true
                     return
                 }
                 ancestor = view.superview
@@ -125,7 +135,11 @@ struct PullToSearch: ViewModifier {
                     value: geometry.frame(in: .named("pullspace")).minY
                 )
             })
-            .onPreferenceChange(ScrollOffsetKey.self) { atTop = $0 >= -2 }
+            .onPreferenceChange(ScrollOffsetKey.self) { value in
+                let isAtTop = value >= -2
+                guard isAtTop != atTop else { return }
+                atTop = isAtTop
+            }
             .offset(y: showHistory ? 0 : damped)
             .overlay(alignment: .top) {
                 if !showHistory {
@@ -151,7 +165,7 @@ struct PullToSearch: ViewModifier {
                         if !crossed, progress > 0.55 {
                             crossed = true
                             if !reduce {
-                                UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.5)
+                                RafeFeedback.haptic(.selection)
                             }
                         }
                     }
@@ -247,6 +261,12 @@ private struct PetalBurst: View {
 }
 
 struct HistoryPanel: View {
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM d"
+        return formatter
+    }()
+
     @Binding var show: Bool
     @Environment(\.modelContext) private var ctx
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -268,8 +288,6 @@ struct HistoryPanel: View {
     }
 
     private var entries: [HistoryEntry] {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d"
         var seen = Set<String>()
         var output: [HistoryEntry] = []
 
@@ -284,7 +302,7 @@ struct HistoryPanel: View {
             output.append(HistoryEntry(
                 id: meal.id,
                 name: meal.title,
-                when: "\(formatter.string(from: effectiveDate(meal))) · \(meal.mealType.title) · \(Int(meal.calories.rounded())) kcal",
+                when: "\(Self.dateFormatter.string(from: effectiveDate(meal))) · \(meal.mealType.title) · \(Int(meal.calories.rounded())) kcal",
                 kcal: meal.calories,
                 p: meal.proteinGrams,
                 c: meal.carbohydrateGrams,
@@ -490,7 +508,7 @@ struct HistoryPanel: View {
         )
         do {
             try MealRepository(modelContext: ctx).add(meal)
-            if !reduce { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.3) }
+            RafeFeedback.moment(.light(0.8), .save)
             let line = "planted “\(entry.name)” into \(period.title.lowercased()) 🌿"
             if reduce {
                 plantedKeys.insert(key)

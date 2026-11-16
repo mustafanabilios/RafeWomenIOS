@@ -4,7 +4,7 @@ import AppIntents
 import Foundation
 
 // MIRROR COPY — keep byte-identical to its twin (Shared/ vs RafeWidget/).
-struct RafeGardenSnapshot: Codable {
+struct RafeGardenSnapshot: Codable, Equatable {
     var dayKey: String = ""
     var loggedKcal: Double = 0
     var targetKcal: Double = 0
@@ -26,14 +26,14 @@ struct RafeGardenSnapshot: Codable {
     var loggedToday: Bool = false
     var premium: Bool = false
 
-    struct StemSnap: Codable, Identifiable {
+    struct StemSnap: Codable, Identifiable, Equatable {
         var id: UUID
         var name: String
         var time: String
         var kcal: Double
     }
 
-    struct RootSnap: Codable {
+    struct RootSnap: Codable, Equatable {
         var name: String
         var kcal: Double
         var portionLabel: String
@@ -71,8 +71,12 @@ enum RafeWidgetKit {
         return snapshot
     }
 
-    static func save(_ snapshot: RafeGardenSnapshot) {
-        defaults.set(try? JSONEncoder().encode(snapshot), forKey: "rafe.widget.snapshot")
+    @discardableResult
+    static func save(_ snapshot: RafeGardenSnapshot) -> Bool {
+        guard load() != snapshot,
+              let data = try? JSONEncoder().encode(snapshot) else { return false }
+        defaults.set(data, forKey: "rafe.widget.snapshot")
+        return true
     }
 
     static func water() -> Int { defaults.integer(forKey: waterKey) }
@@ -189,8 +193,9 @@ private struct RootLogIntent: AppIntent {
         snapshot.cL += root.c
         snapshot.fL += root.f
         snapshot.loggedToday = true
-        RafeWidgetKit.save(snapshot)
-        WidgetCenter.shared.reloadTimelines(ofKind: "RafeWidget")
+        if RafeWidgetKit.save(snapshot) {
+            WidgetCenter.shared.reloadTimelines(ofKind: "RafeWidget")
+        }
         return .result()
     }
 }
@@ -203,7 +208,7 @@ struct RafeWidget: Widget {
             RafeWidgetFace(entry: entry)
         }
         .configurationDisplayName("Rafe garden")
-        .description("Your day, grown quietly.")
+        .description("Calories and water for today, grown quietly.")
         .supportedFamilies([
             .systemSmall, .systemMedium, .systemLarge,
             .accessoryCircular, .accessoryRectangular, .accessoryInline
@@ -230,7 +235,15 @@ private struct RafeWidgetFace: View {
 
 @main
 struct RafeWidgetBundle: WidgetBundle {
-    var body: some Widget { RafeWidget() }
+    var body: some Widget {
+        RafeWidget()
+        RafeWaterWidget()
+        RafeWater250Control()
+        RafeWater500Control()
+        RafeAddMealControl()
+        RafeCameraMealControl()
+        RafeLogWeightControl()
+    }
 }
 
 private struct LegacyWidgetFace: View {
@@ -239,6 +252,7 @@ private struct LegacyWidgetFace: View {
     let entry: RafeEntry
 
     private var snapshot: RafeGardenSnapshot { entry.snap }
+    private var lockDay: RafeLockDay { RafeLockDay(snapshot: snapshot) }
     private var dark: Bool { colorScheme == .dark }
     private var percent: Double {
         snapshot.targetKcal > 0 ? snapshot.loggedKcal / snapshot.targetKcal : 0
@@ -260,6 +274,18 @@ private struct LegacyWidgetFace: View {
         Int((waterProgress * 100).rounded(.down))
     }
 
+    /// Calories faces open Home (calories and water both live there); everything
+    /// else keeps opening the water experience, as before.
+    private var tapURL: URL? {
+        guard snapshot.premium else { return URL(string: "rafe://window") }
+        switch family {
+        case .accessoryCircular, .accessoryRectangular, .accessoryInline:
+            return URL(string: "rafe://home")
+        default:
+            return URL(string: "rafe://water")
+        }
+    }
+
     var body: some View {
         Group {
             if snapshot.premium {
@@ -271,7 +297,7 @@ private struct LegacyWidgetFace: View {
         .containerBackground(for: .widget) {
             dark ? WPInk.night : WPInk.linen
         }
-        .widgetURL(URL(string: snapshot.premium ? "rafe://water" : "rafe://window"))
+        .widgetURL(tapURL)
     }
 
     @ViewBuilder
@@ -284,11 +310,11 @@ private struct LegacyWidgetFace: View {
         case .systemLarge:
             large
         case .accessoryCircular:
-            ring(size: 48, width: 5, accessory: true)
+            RafeCaloriesCircle(day: lockDay)
         case .accessoryRectangular:
-            accessoryRectangular
+            RafeDayRectangle(day: lockDay)
         case .accessoryInline:
-            Text("\(Int(percent * 100))% · \(Int(snapshot.loggedKcal)) kcal")
+            RafeDayInline(day: lockDay)
         default:
             Text("Rafe · \(Int(percent * 100))% logged")
         }
@@ -463,18 +489,6 @@ private struct LegacyWidgetFace: View {
             }
         }
         .widgetURL(URL(string: "rafe://water"))
-    }
-
-    private var accessoryRectangular: some View {
-        HStack(spacing: 8) {
-            ring(size: 35, width: 4, accessory: true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(Int(percent * 100))%")
-                    .font(.themeSerif(size: 12, weight: .semibold))
-                Text("\(Int(snapshot.loggedKcal)) / \(Int(snapshot.targetKcal)) kcal")
-                    .font(.system(size: 10, weight: .medium))
-            }
-        }
     }
 
     private var waterLabel: some View {
@@ -655,4 +669,46 @@ private struct WidgetBottleOutline: Shape {
         path.closeSubpath()
         return path
     }
+}
+
+
+
+private extension RafeGardenSnapshot {
+    static func lockSample(kcal: Double, target: Double, waterMl: Double,
+                           goalMl: Double, premium: Bool = true) -> RafeGardenSnapshot {
+        var s = RafeGardenSnapshot()
+        s.dayKey = RafeWidgetKit.dayKey()
+        s.loggedKcal = kcal
+        s.targetKcal = target
+        s.waterMilliliters = waterMl
+        s.waterGoalMilliliters = goalMl
+        s.water = Int((waterMl / 250).rounded())
+        s.waterGoal = max(1, Int((goalMl / 250).rounded()))
+        s.loggedToday = kcal > 0
+        s.premium = premium
+        return s
+    }
+}
+
+#Preview("Calories · circular", as: .accessoryCircular) {
+    RafeWidget()
+} timeline: {
+    RafeEntry(date: .now, snap: .lockSample(kcal: 850, target: 2181, waterMl: 750, goalMl: 2300))
+    RafeEntry(date: .now, snap: .lockSample(kcal: 0, target: 2181, waterMl: 0, goalMl: 2300))
+    RafeEntry(date: .now, snap: .lockSample(kcal: 2400, target: 2181, waterMl: 2300, goalMl: 2300))
+    RafeEntry(date: .now, snap: .lockSample(kcal: 850, target: 2181, waterMl: 750, goalMl: 2300, premium: false))
+}
+
+#Preview("Day · rectangular", as: .accessoryRectangular) {
+    RafeWidget()
+} timeline: {
+    RafeEntry(date: .now, snap: .lockSample(kcal: 850, target: 2181, waterMl: 750, goalMl: 2300))
+    RafeEntry(date: .now, snap: .lockSample(kcal: 12450, target: 2181, waterMl: 3250, goalMl: 3000))
+    RafeEntry(date: .now, snap: .lockSample(kcal: 0, target: 0, waterMl: 0, goalMl: 2000))
+}
+
+#Preview("Day · inline", as: .accessoryInline) {
+    RafeWidget()
+} timeline: {
+    RafeEntry(date: .now, snap: .lockSample(kcal: 850, target: 2181, waterMl: 750, goalMl: 2300))
 }

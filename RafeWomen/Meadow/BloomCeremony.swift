@@ -133,6 +133,7 @@ struct BloomCeremony: View {
         if reduceMotion {
             phase = 5
             done = true
+            RafeFeedback.celebrate(.bloom, key: "meadowBloom")
             return
         }
 
@@ -147,6 +148,7 @@ struct BloomCeremony: View {
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, !didFinish, !done else { return }
             withAnimation(MeadowMotion.spring) { phase = nextPhase }
+            if nextPhase == 3 { RafeFeedback.celebrate(.bloom, key: "meadowBloom") }
         }
         done = true
     }

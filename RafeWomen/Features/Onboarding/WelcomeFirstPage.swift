@@ -497,7 +497,7 @@ struct WelcomeFirstPageView: View {
     private var cta: some View {
         VStack(spacing: 10) {
             Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                RafeFeedback.haptic(.medium())
                 onContinue(stage)
             } label: {
                 HStack(spacing: 10) {
@@ -562,7 +562,7 @@ struct WelcomeFirstPageView: View {
         guard s != stage else { return }
         withAnimation(reduce ? nil : .easeOut(duration: 0.4)) { stage = s }
         bloomToken += 1
-        UISelectionFeedbackGenerator().selectionChanged()
+        RafeFeedback.haptic(.selection)
     }
 }
 

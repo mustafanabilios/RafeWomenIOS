@@ -2,6 +2,71 @@ import SwiftUI
 import SwiftData
 import UserNotifications
 
+private struct InsightMealFingerprint: Equatable {
+    let id: UUID
+    let createdAt: Date
+    let title: String
+    let calories: Double
+    let protein: Double
+    let carbs: Double
+    let fat: Double
+
+    init(_ meal: Meal) {
+        id = meal.id
+        createdAt = meal.createdAt
+        title = meal.title
+        calories = meal.calories
+        protein = meal.proteinGrams
+        carbs = meal.carbohydrateGrams
+        fat = meal.fatGrams
+    }
+}
+
+private struct InsightWaterFingerprint: Equatable {
+    let id: UUID
+    let loggedAt: Date
+    let amountMilliliters: Double
+
+    init(_ log: WaterLog) {
+        id = log.id
+        loggedAt = log.loggedAt
+        amountMilliliters = log.amountMilliliters
+    }
+}
+
+private struct InsightPeriodFingerprint: Equatable {
+    let startDate: Date
+    let endDate: Date?
+
+    init(_ record: PeriodLogRecord) {
+        startDate = record.startDate
+        endDate = record.endDate
+    }
+}
+
+private struct InsightsDaysKey: Equatable {
+    let dayStart: Date
+    let meals: [InsightMealFingerprint]
+    let waterLogs: [InsightWaterFingerprint]
+    let targetCalories: Int
+    let lifeStage: LifeStage
+    let periods: [InsightPeriodFingerprint]
+    let cycleSettings: CycleSettingsRecord
+}
+
+private final class InsightsDaysCache {
+    private var key: InsightsDaysKey?
+    private var value: [MeadowDay] = []
+
+    func days(for key: InsightsDaysKey, build: () -> [MeadowDay]) -> [MeadowDay] {
+        guard self.key != key else { return value }
+        let next = build()
+        self.key = key
+        value = next
+        return next
+    }
+}
+
 struct InsightsV2View: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @EnvironmentObject private var paywall: PaywallCoordinator
@@ -15,9 +80,7 @@ struct InsightsV2View: View {
     private var allWaterLogs: [WaterLog]
     @Query private var periodLogModels: [PeriodLog]
     @Query private var cycleSettingsModels: [CycleSettings]
-    @Query(sort: [SortDescriptor<DailyTargetRecord>(\DailyTargetRecord.date, order: .reverse)])
-    private var targetRecords: [DailyTargetRecord]
-
+    @State private var daysCache = InsightsDaysCache()
     @State private var selected: MeadowDay?
     @State private var summaryDay: MeadowDay?
     @State private var noteIndex = 0
@@ -128,12 +191,27 @@ struct InsightsV2View: View {
     }
 
     private var days: [MeadowDay] {
-        inputDays.map { input in
-            MeadowEngine.day(
-                from: input,
-                target: targetCalories,
-                cycleDay: ringDay(for: input.date)
-            )
+        let target = targetCalories
+        let stage = YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal)
+        let periods = periodRecords
+        let settings = cycleSettings
+        let key = InsightsDaysKey(
+            dayStart: Calendar.current.startOfDay(for: .now),
+            meals: allMeals.map(InsightMealFingerprint.init),
+            waterLogs: allWaterLogs.map(InsightWaterFingerprint.init),
+            targetCalories: target,
+            lifeStage: stage,
+            periods: periods.map(InsightPeriodFingerprint.init),
+            cycleSettings: settings
+        )
+        return daysCache.days(for: key) {
+            inputDays.map { input in
+                MeadowEngine.day(
+                    from: input,
+                    target: target,
+                    cycleDay: ringDay(for: input.date)
+                )
+            }
         }
     }
 
@@ -341,7 +419,7 @@ struct InsightsV2View: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { _ in
-            BloomNotifications.reschedule(context: bloomNotifyContext)
+            BloomNotifications.rescheduleIfNeeded(context: bloomNotifyContext)
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }
             presentCeremonyIfAllowed()
         }
@@ -363,7 +441,7 @@ struct InsightsV2View: View {
             }
         }
         .onAppear {
-            BloomNotifications.reschedule(context: bloomNotifyContext)
+            BloomNotifications.rescheduleIfNeeded(context: bloomNotifyContext)
             if BloomStory.shouldShow() { showFirstBloomStory = true }
             if todayMeals > 0 { presentCeremonyIfAllowed() }
             if let lesson = Whispers.candidate(whisperCtx) { currentWhisper = lesson }

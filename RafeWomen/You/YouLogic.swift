@@ -120,6 +120,7 @@ enum YouLogic {
 
     static func resetAll(_ s: RafeOnboardingData) {
         s.avatarData = nil
+        s.avatarStyle = nil
         WeightStore.shared.clear()
         s.legacyWeightsForMigration = []
         s.clinicianTarget = nil

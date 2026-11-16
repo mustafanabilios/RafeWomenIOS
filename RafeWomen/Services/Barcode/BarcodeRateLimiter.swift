@@ -77,7 +77,9 @@ actor BarcodeRateLimiter {
     }
 
     private func acquireToken() async throws {
-        let deadline = Date().addingTimeInterval(3)
+        // Never make a scan wait longer than about two seconds: past that
+        // the user is better served by the "try again" card.
+        let deadline = Date().addingTimeInterval(2)
         while true {
             refill()
             if tokens >= 1 {

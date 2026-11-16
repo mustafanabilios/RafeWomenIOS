@@ -45,15 +45,9 @@ struct MainShellView: View {
     @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
     private var mealsForBadge: [Meal]
 
-    private var loggedDayCount: Int {
-        Set(mealsForBadge.map { Calendar.current.startOfDay(for: $0.createdAt) }).count
-    }
-
-    private var mealsTodayCount: Int {
-        mealsForBadge.filter { Calendar.current.isDate($0.createdAt, inSameDayAs: .now) }.count
-    }
-
     var body: some View {
+        let mealStats = MealDayStats.calculate(meals: mealsForBadge, includePantryTemplates: true)
+        let knocks = gk.knocksAll()
         TabView(selection: $selection) {
             HomeDashboardView(
                 onOpenProfile: { selection = .profile },
@@ -93,9 +87,13 @@ struct MainShellView: View {
             reconcileWidgetLogs()
         }
         .task { RafeCloudSyncEngine.shared.start(container: modelContext.container, settingsData: settingsData) }
+        .onChange(of: selection) { _, _ in
+            RafePerf.event("Navigation.tabSwitch")
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 reconcileWidgetLogs()
+                RafePerf.event("CloudSync.foreground")
                 Task { await RafeCloudSyncEngine.shared.syncNow() }
             }
         }
@@ -112,6 +110,8 @@ struct MainShellView: View {
         .onChange(of: settingsData.focusYouRequested) { _, requested in
             guard requested else { return }
             settingsData.focusYouRequested = false
+            // "Log weight" cannot present over the Add sheet.
+            if isAddMealPresented { isAddMealPresented = false }
             selection = .profile
         }
         .onChange(of: gk.premium) { _, isPremium in
@@ -125,9 +125,9 @@ struct MainShellView: View {
         .gateHost(
             gate: $gk.pendingGate,
             stats: GateStats(
-                flowers: loggedDayCount,
-                bouquets: loggedDayCount / 7,
-                knocks: gk.knocksAll()
+                flowers: mealStats.loggedDayCount,
+                bouquets: mealStats.loggedDayCount / 7,
+                knocks: knocks
             )
         ) { showPaywall = true }
         .overlay(alignment: .top) {
@@ -157,7 +157,7 @@ struct MainShellView: View {
                 LiquidGlassBar(
                     selection: rafeTabBinding,
                     onAdd: { isAddMealPresented = true },
-                    mealsToday: mealsTodayCount
+                    mealsToday: mealStats.todayCount
                 )
                 .padding(.bottom, 6)
             }
@@ -193,6 +193,9 @@ struct MainShellView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeOpenInsights)) { _ in
             selection = .insights
         }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeControlWaterQueued)) { _ in
+            reconcileWidgetLogs()
+        }
         .rafeCenteredContent()
     }
 
@@ -225,8 +228,13 @@ struct MainShellView: View {
     }
 
     private func reconcileWidgetLogs() {
+        let signpost = RafePerf.begin("Widget.reconcile")
+        defer { RafePerf.end("Widget.reconcile", signpost) }
         if RafeWidgetSync.consumePending(into: modelContext) {
             NotificationCenter.default.post(name: .rafeMealsChanged, object: nil)
+        }
+        if RafeWidgetSync.consumePendingWater(into: modelContext) {
+            NotificationCenter.default.post(name: .rafeWaterChanged, object: nil)
         }
     }
 

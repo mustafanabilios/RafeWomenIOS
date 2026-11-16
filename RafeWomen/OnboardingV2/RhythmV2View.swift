@@ -90,7 +90,7 @@ struct RhythmV2View: View {
     }
     @State private var stepBounce = false
     private func select(_ i: Int) {
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        RafeFeedback.haptic(.soft())
         withAnimation(.rafeSpring) { data.activity = i }
         stepBounce = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -107,7 +107,7 @@ struct RhythmV2View: View {
     private func goalCard(_ title: String, symbol: String, value: Int) -> some View {
         let sel = data.goal == value
         return Button {
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            RafeFeedback.haptic(.soft())
             withAnimation(.rafeSpring) { data.goal = value }
         } label: {
             VStack(spacing: 6) {

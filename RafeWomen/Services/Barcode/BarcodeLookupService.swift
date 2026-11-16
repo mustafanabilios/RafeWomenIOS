@@ -9,6 +9,12 @@
 //  waiting UI never fabricates progress. No barcode is ever logged in
 //  release builds, and no user identifier is sent to any source.
 //
+//  Privacy: the only thing that leaves the device is the barcode number,
+//  sent to Open Food Facts or USDA. There is no account, no device id and
+//  no analytics parameter. Nutrition-label photos are read on device by
+//  Vision and are never uploaded or stored; the cache writes a JSON file
+//  in Application Support and nothing else.
+//
 
 import Foundation
 import os.signpost
@@ -22,6 +28,9 @@ final class BarcodeLookupService: Sendable {
     private let dedupe: Deduplicator
 
     static let signposter = OSSignposter(subsystem: "com.rafe.barcode", category: "lookup")
+
+    /// The pipeline the app shares; sources and cache live for the session.
+    static let shared = BarcodeLookupService()
 
     init(
         cache: BarcodeCache = BarcodeCache(),
@@ -42,13 +51,49 @@ final class BarcodeLookupService: Sendable {
         _ rawCode: String,
         events: @escaping @Sendable (BarcodeLookupStage) -> Void = { _ in }
     ) async -> BarcodeLookupOutcome {
-        guard let gtin = GTINNormalizer.canonicalGTIN13(from: rawCode) else {
+        let trimmed = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The user's own products are always first: raw code, then GTIN.
+        if let saved = savedProduct(for: trimmed) {
+            events(.cache)
+            return .found(saved)
+        }
+        guard let gtin = GTINNormalizer.canonicalGTIN13(from: trimmed) else {
             return .invalidCode
+        }
+        if let saved = savedProduct(for: gtin) {
+            events(.cache)
+            return .found(saved)
         }
         // Deduplicate concurrent lookups of the same code.
         return await dedupe.lookup(gtin) {
             await self.performLookup(gtin, events: events)
         }
+    }
+
+    /// Memory plus a fresh cache only — no network, for an instant result.
+    func cachedOutcome(for rawCode: String) async -> BarcodeProduct? {
+        let trimmed = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let saved = savedProduct(for: trimmed) { return saved }
+        guard let gtin = GTINNormalizer.canonicalGTIN13(from: trimmed) else { return nil }
+        if let saved = savedProduct(for: gtin) { return saved }
+        if case .fresh(let product)? = await cache.snapshot(for: gtin) { return product }
+        return nil
+    }
+
+    /// Forgets every fetched product. The user's own memory is untouched.
+    func clearCache() async {
+        await cache.removeAll()
+    }
+
+    /// Stores what Rafe learned from the user under the raw code and the
+    /// canonical GTIN, and clears any negative cache entry for that GTIN.
+    func saveUserProduct(_ meal: BarcodeMemory.Meal, rawCode: String) {
+        let trimmed = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        BarcodeMemory.remember(trimmed, meal)
+        guard let gtin = GTINNormalizer.canonicalGTIN13(from: trimmed) else { return }
+        BarcodeMemory.remember(gtin, meal)
+        Task { await cache.remove(gtin) }
     }
 
     // MARK: - Pipeline
@@ -60,6 +105,8 @@ final class BarcodeLookupService: Sendable {
         let state = Self.signposter.beginInterval("lookup")
         defer { Self.signposter.endInterval("lookup", state) }
 
+        if Task.isCancelled { return .failed(.network) }
+
         // L1 + L2.
         if let snapshot = await cache.snapshot(for: gtin) {
             switch snapshot {
@@ -69,10 +116,13 @@ final class BarcodeLookupService: Sendable {
             case .stale(let product):
                 // Stale-while-revalidate: answer instantly, refresh quietly.
                 events(.cache)
-                Task.detached(priority: .utility) {
-                    let refreshed = try? await self.openFoodFacts.lookup(gtin)
-                    if let product = refreshed {
-                        await self.cache.store(product)
+                if FeatureFlags.openFoodFactsSource {
+                    let source = openFoodFacts
+                    let store = cache
+                    Task.detached(priority: .utility) {
+                        if let refreshed = try? await source.lookup(gtin) {
+                            await store.store(refreshed)
+                        }
                     }
                 }
                 return .found(product)
@@ -82,74 +132,29 @@ final class BarcodeLookupService: Sendable {
             }
         }
 
-        // Network race: OFF starts immediately; USDA hedges 500 ms later
-        // (or immediately for the North-American EAN prefix heuristic).
-        events(.openFoodFacts)
-        let usAmericanPrefix = gtin.prefix(1).first?.wholeNumberValue.map { $0 <= 1 } == true
-        let usdaConfigured = (usda as? USDABrandedSource)?.isConfigured ?? true
+        if Task.isCancelled { return .failed(.network) }
 
-        let offTask = Task { await fetchResult(from: openFoodFacts, gtin: gtin) }
-        let usdaTask = Task {
-            if !usAmericanPrefix {
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-            guard usdaConfigured else { return BarcodeLookupService.SourceResult.failure(.network) }
-            events(.usda)
-            return await fetchResult(from: usda, gtin: gtin)
-        }
+        let answers = await answerFromSources(gtin: gtin, events: events)
 
-        // Wait until both sources answered, a complete record arrived
-        // and the hedge had its chance, or 8 s absolute ceiling.
-        let (offResult, usdaResult, timedOut) = await withTaskGroup(
-            of: (Int, BarcodeLookupService.SourceResult).self,
-            returning: (BarcodeLookupService.SourceResult, BarcodeLookupService.SourceResult, Bool).self
-        ) { group in
-            group.addTask { (1, await offTask.value) }
-            group.addTask { (2, await usdaTask.value) }
-            group.addTask {
-                try? await Task.sleep(for: .seconds(8))
-                return (0, BarcodeLookupService.SourceResult.failure(.timeout))
-            }
-            var off = BarcodeLookupService.SourceResult.failure(.network)
-            var usda = BarcodeLookupService.SourceResult.failure(.network)
-            var timedOut = false
-            for await (index, result) in group {
-                switch index {
-                case 1: off = result
-                case 2: usda = result
-                default: timedOut = true
-                }
-                let completeAndDone = off.isCompleteResult && !usda.isPending
-                if timedOut || (!off.isPending && !usda.isPending) || completeAndDone {
-                    group.cancelAll()
-                    break
-                }
-            }
-            group.cancelAll()
-            return (off, usda, timedOut)
-        }
+        // A cancelled caller never turns into a cached miss.
+        if Task.isCancelled { return .failed(.network) }
 
-        offTask.cancel()
-        usdaTask.cancel()
-
-        let merged = Self.merge(offResult.product, usdaResult.product)
+        let merged = Self.merge(answers.off?.product, answers.usda?.product)
         let result: BarcodeLookupOutcome
-        switch merged {
-        case .some(let product) where product.isComplete:
-            result = .found(product)
-        case .some(let product):
-            result = .partial(name: product.name, brand: product.brand)
-        case .none:
-            // Definitive not-found only when a source actually answered
-            // "no product"; transient failures never look like misses.
-            if offResult.isFailure, usdaResult.product == nil, !usdaResult.notFound {
-                result = .failed(offResult.failure ?? .network)
-            } else if usdaResult.isFailure, offResult.product == nil, !offResult.notFound {
-                result = .failed(usdaResult.failure ?? .network)
-            } else if timedOut, offResult.isPending || usdaResult.isPending {
+        if let product = merged {
+            result = product.isComplete
+                ? .found(product)
+                : .partial(name: product.name, brand: product.brand)
+        } else {
+            let attempted = [answers.off, answers.usda].compactMap { $0 }
+            if !attempted.isEmpty, attempted.allSatisfy({ $0.notFound }) {
+                // Definitive not-found only when every enabled source
+                // actually answered "no product".
+                result = .notFound
+            } else if attempted.isEmpty, answers.timedOut {
                 result = .failed(.timeout)
             } else {
-                result = .notFound
+                result = .failed(Self.preferredFailure(attempted))
             }
         }
 
@@ -171,6 +176,201 @@ final class BarcodeLookupService: Sendable {
         return result
     }
 
+    // MARK: - Sources
+
+    private struct Answers {
+        var off: SourceResult?
+        var usda: SourceResult?
+        var timedOut = false
+    }
+
+    /// Open Food Facts first, USDA only when OFF cannot answer alone — with
+    /// one exception: North-American GTINs still run both in parallel,
+    /// because USDA is strong there.
+    private func answerFromSources(
+        gtin: String,
+        events: @escaping @Sendable (BarcodeLookupStage) -> Void
+    ) async -> Answers {
+        let offEnabled = FeatureFlags.openFoodFactsSource
+        let usdaConfigured = (usda as? USDABrandedSource)?.isConfigured ?? true
+        let hedged = offEnabled && usdaConfigured && Self.isNorthAmericanGTIN(gtin)
+        let box = CancelBox()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(9))
+
+        return await withTaskCancellationHandler {
+            let offTask: Task<SourceResult, Never>? = offEnabled
+                ? Task { await self.fetchResult(from: self.openFoodFacts, gtin: gtin) }
+                : nil
+            if let offTask { box.add { offTask.cancel() } }
+
+            let usdaTask: Task<SourceResult, Never>? = usdaConfigured
+                ? Task { await self.fetchResult(from: self.usda, gtin: gtin) }
+                : nil
+            if let usdaTask { box.add { usdaTask.cancel() } }
+
+            var answers = Answers()
+
+            if hedged, let offTask, let usdaTask {
+                events(.openFoodFacts)
+                events(.usda)
+                let both = await Self.awaitBoth(offTask, usdaTask, deadline: deadline)
+                answers.off = both.off
+                answers.usda = both.usda
+                answers.timedOut = both.timedOut
+            } else {
+                if let offTask {
+                    events(.openFoodFacts)
+                    answers.off = await Self.awaitSource(offTask, deadline: deadline)
+                    if answers.off == nil { answers.timedOut = true }
+                }
+                if let usdaTask {
+                    if Self.needsUSDA(after: answers.off) {
+                        events(.usda)
+                        answers.usda = await Self.awaitSource(usdaTask, deadline: deadline)
+                        if answers.usda == nil { answers.timedOut = true }
+                    } else {
+                        usdaTask.cancel()
+                    }
+                }
+            }
+
+            box.cancel()
+            return answers
+        } onCancel: {
+            box.cancel()
+        }
+    }
+
+    private static func isNorthAmericanGTIN(_ gtin: String) -> Bool {
+        guard let prefix = gtin.first?.wholeNumberValue else { return false }
+        return prefix == 0 || prefix == 1
+    }
+
+    /// USDA earns its quota only when OFF left a gap.
+    private static func needsUSDA(after off: SourceResult?) -> Bool {
+        guard let off else { return true }
+        if off.notFound || off.isFailure { return true }
+        return off.product?.isComplete != true
+    }
+
+    private static func preferredFailure(_ results: [SourceResult]) -> BarcodeLookupError {
+        let failures = results.compactMap { $0.failure }
+        for candidate in [BarcodeLookupError.rateLimited, .offline, .timeout, .network] {
+            if failures.contains(candidate) { return candidate }
+        }
+        return .network
+    }
+
+    /// Awaits one source, bounded by the shared deadline. nil = no answer.
+    private static func awaitSource(
+        _ task: Task<SourceResult, Never>,
+        deadline: ContinuousClock.Instant
+    ) async -> SourceResult? {
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        return await withTaskGroup(of: SourceResult?.self) { group in
+            group.addTask { await task.value }
+            group.addTask {
+                if remaining > .zero {
+                    try? await Task.sleep(for: remaining)
+                }
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+    }
+
+    private static func awaitBoth(
+        _ off: Task<SourceResult, Never>,
+        _ usda: Task<SourceResult, Never>,
+        deadline: ContinuousClock.Instant
+    ) async -> (off: SourceResult?, usda: SourceResult?, timedOut: Bool) {
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        return await withTaskGroup(of: (Int, SourceResult?).self) { group in
+            group.addTask { (1, Optional(await off.value)) }
+            group.addTask { (2, Optional(await usda.value)) }
+            group.addTask {
+                if remaining > .zero {
+                    try? await Task.sleep(for: remaining)
+                }
+                return (0, nil)
+            }
+            var offAnswer: SourceResult?
+            var usdaAnswer: SourceResult?
+            var timedOut = false
+            for await (index, result) in group {
+                switch index {
+                case 1: offAnswer = result
+                case 2: usdaAnswer = result
+                default: timedOut = true
+                }
+                if timedOut || (offAnswer != nil && usdaAnswer != nil) {
+                    group.cancelAll()
+                    break
+                }
+            }
+            group.cancelAll()
+            return (offAnswer, usdaAnswer, timedOut)
+        }
+    }
+
+    /// Cancels the in-flight sources the moment the caller's task is cancelled.
+    private final class CancelBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var actions: [() -> Void] = []
+        private var isCancelled = false
+
+        func add(_ action: @escaping () -> Void) {
+            lock.lock()
+            if isCancelled {
+                lock.unlock()
+                action()
+                return
+            }
+            actions.append(action)
+            lock.unlock()
+        }
+
+        func cancel() {
+            lock.lock()
+            isCancelled = true
+            let pending = actions
+            actions = []
+            lock.unlock()
+            for action in pending { action() }
+        }
+    }
+
+    /// The user's own entry for a code, as a product record.
+    private func savedProduct(for code: String) -> BarcodeProduct? {
+        guard let meal = BarcodeMemory.recall(code) else { return nil }
+        let gtin = GTINNormalizer.canonicalGTIN13(from: code) ?? code
+        return BarcodeProduct(
+            gtin: gtin,
+            name: meal.name,
+            brand: nil,
+            quantity: nil,
+            servingSizeDescription: nil,
+            servingQuantityGrams: meal.grams,
+            per100g: BarcodeNutrition(
+                kcal: meal.kcalPer100,
+                proteinGrams: meal.p,
+                carbohydrateGrams: meal.c,
+                fatGrams: meal.f,
+                fiberGrams: nil,
+                saltGrams: nil,
+                sodiumGrams: nil
+            ),
+            perServing: nil,
+            source: .userSaved,
+            fetchedAt: Date(),
+            lastModified: nil,
+            completeness: 1,
+            imageURL: nil
+        )
+    }
+
     private func fetchResult(
         from source: BarcodeSource,
         gtin: String
@@ -181,7 +381,7 @@ final class BarcodeLookupService: Sendable {
         } catch let error as BarcodeLookupError {
             return .failure(error)
         } catch {
-            return .failure(.network)
+            return .failure(BarcodeTransportErrors.failure(for: error) ?? .network)
         }
     }
 
@@ -278,9 +478,14 @@ final class BarcodeLookupService: Sendable {
             }
             let task = Task { await work() }
             inFlight[gtin] = task
-            let outcome = await task.value
-            inFlight[gtin] = nil
-            return outcome
+            // The in-flight entry always clears, cancelled or not, and a
+            // cancelled caller stops the work behind it.
+            defer { inFlight[gtin] = nil }
+            return await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                task.cancel()
+            }
         }
     }
 }
@@ -288,7 +493,7 @@ final class BarcodeLookupService: Sendable {
 
 extension BarcodeLookupService {
     /// Emits the total lookup duration for the performance budgets
-    /// (network p50 target < 800 ms, absolute ceiling 8 s).
+    /// (network p50 target < 800 ms, absolute ceiling 9 s).
     func signLookupDuration(from start: Date) {
         Self.signposter.emitEvent("lookup-total-ms", "\(Int(-start.timeIntervalSinceNow * 1000))")
     }

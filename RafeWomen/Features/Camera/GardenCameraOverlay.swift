@@ -182,7 +182,7 @@ struct GardenCameraOverlay: View {
             .buttonStyle(.plain)
             Spacer()
             if hasTorch {
-                Button(action: { onTorch(); UISelectionFeedbackGenerator().selectionChanged() }) {
+                Button(action: { onTorch(); RafeFeedback.haptic(.selection) }) {
                     Image(systemName: torchOn ? "flame.fill" : "flame")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(torchOn ? Color.rafeStroke : Color.rafeBrand)
@@ -261,7 +261,7 @@ struct GardenCameraOverlay: View {
     private func capture() {
         guard !isCapturing, grabImage() != nil else { return }
         isCapturing = true
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.4)
+        RafeFeedback.haptic(.rigid(0.4))
         if reduce {
             echoOn = false
             onShutter()

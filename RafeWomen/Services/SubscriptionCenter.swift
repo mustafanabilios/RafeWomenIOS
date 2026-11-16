@@ -27,6 +27,8 @@ final class SubscriptionCenter {
 
     private var servicePremium = false
     private var giftObserver: NSObjectProtocol?
+    private var hasConfiguredService = false
+    private var configurationTask: Task<Void, Never>?
 
     private init() {
         service = ApiKeyManager.shared.has(key: "REVENUECAT_API_KEY")
@@ -42,14 +44,30 @@ final class SubscriptionCenter {
     }
 
     /// Configures the underlying service once and refreshes premium state.
-    /// Safe to call repeatedly.
-    func configure() async {
-        do {
-            try await service.configure()
-        } catch {
-            // Missing or invalid key: the paywall explains what to do.
-            // The free experience stays fully available either way.
+    /// Concurrent callers share the in-flight configuration task.
+    func configureOnce() async {
+        if let configurationTask {
+            await configurationTask.value
+            return
         }
+        if hasConfiguredService {
+            await refresh()
+            return
+        }
+
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await self.service.configure()
+                self.hasConfiguredService = true
+            } catch {
+                // Missing or invalid key: the paywall explains what to do.
+                // The free experience stays fully available either way.
+            }
+        }
+        configurationTask = task
+        await task.value
+        configurationTask = nil
         await refresh()
     }
 

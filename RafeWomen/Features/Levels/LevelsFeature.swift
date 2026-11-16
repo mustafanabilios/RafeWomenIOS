@@ -291,6 +291,8 @@ final class LevelStore: ObservableObject {
         progress.highest > progress.celebrated ? progress.highest : nil
     }
 
+    var needsBackfill: Bool { !defaults.bool(forKey: "\(keyPrefix).backfillDone") }
+
     func recordMeal(id: String, day: Date) {
         guard !counted.contains(where: { $0.mealID == id }) else { return }
         let normalizedDay = Calendar.current.startOfDay(for: day)
@@ -395,7 +397,7 @@ final class LevelStore: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let subscriptions = SubscriptionCenter.shared
-            await subscriptions.configure()
+            await subscriptions.configureOnce()
             ProGiftStore.shared.evaluate(
                 mealCount: self.count,
                 paidSubscriptionActive: subscriptions.paidSubscriptionActive,
@@ -1258,7 +1260,7 @@ struct CelebrationView: View {
             } else {
                 appeared = true
             }
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            RafeFeedback.celebrate(.bloom, key: "levelUp")
         }
     }
 

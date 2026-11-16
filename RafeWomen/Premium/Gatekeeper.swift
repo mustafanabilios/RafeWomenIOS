@@ -23,7 +23,7 @@ struct GateSpec {
             value: "Three taste scans are yours free — after that, Premium sees every plate with you.")
         case .barcode:        return .init(icon: "barcode.viewfinder", title: "The scanner gate",
             value: "Point, beep, done — taste it three times, then it’s a Premium hand.")
-        case .savedMeals:     return .init(icon: "bookmark.fill", title: "Your ten are safe",
+        case .savedMeals:     return .init(icon: "bookmark.fill", title: "Your five are safe",
             value: "Unlimited saves live behind the gate. Nothing you saved is ever held hostage.")
         case .ceremony:       return .init(icon: "sun.max.fill", title: "The bloom ceremony",
             value: "Every morning, yesterday’s flower opens for you — a Premium ritual.")
@@ -62,16 +62,16 @@ final class Gatekeeper: ObservableObject {
     func refresh() async {
         let nowPremium = await PremiumStatus.isSubscribed()
         let changed = nowPremium != premium
-        premium = nowPremium
-        if changed || premium {
-            pendingGate = nil
-            pendingChip = nil
+        if changed { premium = nowPremium }
+        if changed || nowPremium {
+            if pendingGate != nil { pendingGate = nil }
+            if pendingChip != nil { pendingChip = nil }
         }
         var snapshot = RafeWidgetKit.load()
         let snapshotChanged = snapshot.premium != premium
         snapshot.premium = premium
-        if changed || snapshotChanged {
-            RafeWidgetKit.save(snapshot)
+        if changed || snapshotChanged, RafeWidgetKit.save(snapshot) {
+            RafePerf.event("Widget.reload")
             WidgetCenter.shared.reloadAllTimelines()
         }
         if changed {

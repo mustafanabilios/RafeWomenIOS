@@ -22,6 +22,24 @@ enum YouRoute: String, Identifiable {
     }
 }
 
+/// Shared detents for the You sheets. The card editor measures its own
+/// content and sets a `.height` detent, so it is left untouched here.
+private struct RouteDetents: ViewModifier {
+    let route: YouRoute?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        switch route {
+        case .premium:
+            content.presentationDetents([.large])
+        case .card:
+            content
+        default:
+            content.presentationDetents([.medium, .large])
+        }
+    }
+}
+
 struct YouView: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @EnvironmentObject private var paywall: PaywallCoordinator
@@ -51,6 +69,7 @@ struct YouView: View {
     @AppStorage("rafe.ai.consent.v1") private var aiConsentGranted = false
     @AppStorage("rafe.donate.consent") private var donationConsent = false
     @AppStorage("rafe.donate.optOut") private var donationOptOut = false
+    @AppStorage(RafeFeedback.enabledKey) private var feedbackEnabled = true
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -110,6 +129,10 @@ struct YouView: View {
                 data.showWindowRequested = false
                 openWidgetCard()
             }
+            if data.showLogWeightRequested {
+                data.showLogWeightRequested = false
+                openLogWeightFromControl()
+            }
             guard !appleIDMigrationDone else { return }
             if data.appleID == nil, let legacyID = AuthService.shared.session?.appleUserID {
                 data.appleID = legacyID
@@ -122,6 +145,11 @@ struct YouView: View {
             data.showWindowRequested = false
             openWidgetCard()
         }
+        .onChange(of: data.showLogWeightRequested) { _, requested in
+            guard requested else { return }
+            data.showLogWeightRequested = false
+            openLogWeightFromControl()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 refreshWidgetUsed()
@@ -129,7 +157,7 @@ struct YouView: View {
                 Task { await SubscriptionCenter.shared.refresh() }
             }
         }
-        .task { await SubscriptionCenter.shared.configure() }
+        .task { await SubscriptionCenter.shared.configureOnce() }
         .sheet(item: $route) { selectedRoute in
             Group {
                 switch selectedRoute {
@@ -148,7 +176,7 @@ struct YouView: View {
             }
             .rafeCenteredContent()
             .environmentObject(data)
-            .presentationDetents(selectedRoute == .premium ? [.large] : [.medium, .large])
+            .modifier(RouteDetents(route: selectedRoute))
             .presentationBackground(Color.rafeSurf)
         }
         .sheet(item: $shareURL) { item in
@@ -233,7 +261,13 @@ struct YouView: View {
                         .trim(from: 0, to: CGFloat(LevelEngine.litTicks(levelStore.count)) / 50)
                         .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                    avatar.frame(width: 104, height: 104)
+                    Button { route = .card } label: {
+                        ProfileAvatarView(size: 104)
+                            .overlay(Circle().strokeBorder(Color.rafeAccent,
+                                                           style: .init(lineWidth: 2, dash: [6, 8])))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Edit your picture and name")
                 }
                 .frame(width: 112, height: 112)
                 Button { route = .card } label: {
@@ -314,22 +348,6 @@ struct YouView: View {
         .padding(.top, 12)
     }
 
-    private var avatar: some View {
-        Group {
-            if let imageData = data.avatarData, let image = UIImage(data: imageData) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Text(String(YouLogic.displayName(data).prefix(1)))
-                    .font(.system(size: 44, weight: .heavy, design: .serif))
-                    .foregroundStyle(Color.rafeStroke)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.rafeAccentSoft)
-            }
-        }
-        .clipShape(Circle())
-        .overlay(Circle().strokeBorder(Color.rafeAccent, style: .init(lineWidth: 2, dash: [6, 8])))
-    }
-
     private var stageLabel: String {
         YouLogic.stageTitle(data.stage, week: data.week)
     }
@@ -379,14 +397,11 @@ struct YouView: View {
         celebrationLevel = pending
     }
 
-    private var loggedDayDates: [Date] { mealStore.map(\.createdAt) }
-
-    private var firstMealDate: Date? { mealStore.map(\.createdAt).min() }
-
     private var identityStats: IdentityStats {
-        IdentityStatsBuilder.build(
-            firstMealDate: firstMealDate,
-            loggedDayDates: loggedDayDates,
+        let mealStats = MealDayStats.calculate(meals: mealStore, includePantryTemplates: true)
+        return IdentityStatsBuilder.build(
+            firstMealDate: mealStats.firstMealDate,
+            loggedDayDates: mealStats.loggedDayDates,
             mealsCount: totalMealsCount
         )
     }
@@ -547,6 +562,23 @@ struct YouView: View {
             prow(.activity, "Activity", value: actName) { route = .activity }
             prow(.goal, "Goal", value: goalName) { route = .goal }
             prow(.reminders, "Meal reminders", value: data.remindersEnabled ? "On" : nil) { route = .reminders }
+            Toggle(isOn: $feedbackEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Haptics & sounds")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Color.rafeStroke)
+                    Text(feedbackEnabled
+                         ? "Gentle taps and soft chimes. Sounds follow your silent switch."
+                         : "Rafe stays silent and still.")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                }
+            }
+            .tint(Color.rafeBrand)
+            .padding(.vertical, 8)
+            .onChange(of: feedbackEnabled) { _, enabled in
+                if enabled { RafeFeedback.haptic(.light(1)) }
+            }
             Toggle(isOn: $aiConsentGranted) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("AI meal estimates (Google Gemini)")
@@ -602,6 +634,7 @@ struct YouView: View {
             prow(.account, "Account", value: data.appleID == nil ? nil : "Synced") { route = .account }
             legalLinkRow("Privacy Policy", symbol: "hand.raised", url: RafeLegal.privacyURL)
             legalLinkRow("Terms of Use", symbol: "doc.text", url: RafeLegal.termsURL)
+            legalLinkRow("Product data: Open Food Facts (ODbL)", symbol: "barcode", url: RafeLegal.openFoodFactsURL)
             prow(.widget, "Rafe on your Home Screen",
                  value: gk.premium ? (widgetUsed ? "On" : "3 taps") : "Premium") {
                 openWidgetCard()
@@ -813,6 +846,7 @@ struct YouView: View {
                 YouLogic.resetAll(data)
                 RootIndex.shared.clear()
                 BarcodeMemory.clear()
+                Task { await BarcodeLookupService.shared.clearCache() }
                 DonationService.clearPendingCandidate()
                 clearWidgetData()
                 NotificationCenter.default.post(name: .rafeMealsChanged, object: nil)
@@ -852,6 +886,7 @@ struct YouView: View {
             $0.hasPrefix("rafe.widget.") || $0.hasPrefix("rafe.water.")
         }
         keys.forEach { defaults.removeObject(forKey: $0) }
+        RafePerf.event("Widget.reload")
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -960,6 +995,16 @@ struct YouView: View {
     private func openWidgetCard() {
         if !gk.premium { _ = gk.knock(.window) }
         route = .window
+    }
+
+    /// Control Center "Log weight": the same sheet the weight journey opens.
+    private func openLogWeightFromControl() {
+        if route != nil {
+            route = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { route = .logWeight }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { route = .logWeight }
+        }
     }
 
     private func refreshWidgetUsed() {

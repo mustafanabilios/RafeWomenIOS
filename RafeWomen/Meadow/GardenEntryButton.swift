@@ -14,7 +14,7 @@ struct GardenEntryButton: View {
 
     var body: some View {
         Button {
-            UISelectionFeedbackGenerator().selectionChanged()
+            RafeFeedback.haptic(.selection)
             onTap()
         } label: {
             HStack(spacing: 11) {

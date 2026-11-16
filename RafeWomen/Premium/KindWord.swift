@@ -47,7 +47,7 @@ struct KindWordCard: View {
                 door("Leave a kind word", brand: true) { chooseStore() }
                 door("Tell Rafe privately", brand: false) {
                     RatingMoments.registerChoice("private")
-                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                    RafeFeedback.haptic(.soft())
                     withAnimation(.rafeFade) { panel = 2 }
                 }
                 Button { chooseLater() } label: {
@@ -74,7 +74,7 @@ struct KindWordCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.rafeSurf))
         .shadow(color: Color.rafeStroke.opacity(0.14), radius: 24, y: 10)
-        .onAppear { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+        .onAppear { RafeFeedback.haptic(.soft()) }
     }
     private func door(_ t: String, brand: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
@@ -85,7 +85,7 @@ struct KindWordCard: View {
         }.padding(.top, 12)
     }
     private func finish(_ line: String) {
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        RafeFeedback.haptic(.soft())
         withAnimation(.rafeFade) { echoLine = line }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { onDismiss() }
     }

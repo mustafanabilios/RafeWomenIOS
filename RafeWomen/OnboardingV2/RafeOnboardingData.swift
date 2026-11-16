@@ -36,7 +36,23 @@ final class RafeOnboardingData: ObservableObject {
     @Published var goal: Int? = nil
 
     // Settings-page storage, persisted with the onboarding snapshot.
-    @Published var avatarData: Data? = nil
+    @Published var avatarStyle: String? = nil
+    @Published var avatarData: Data? = nil {
+        didSet {
+            guard avatarData != oldValue else { return }
+            let updated = avatarData
+            Task { @MainActor in ProfileAvatarImageCache.shared.update(with: updated) }
+        }
+    }
+    /// The picture Home and You both draw: the chosen preset, the photo, or
+    /// the first preset for a user who has neither yet.
+    var resolvedAvatar: ProfileAvatarChoice {
+        if let raw = avatarStyle, let choice = ProfileAvatarChoice(rawValue: raw) {
+            if choice == .custom && avatarData == nil { return .fallbackPreset }
+            return choice
+        }
+        return avatarData != nil ? .custom : .fallbackPreset
+    }
     var legacyWeightsForMigration: [YouLogic.WeightEntry] = []
     @Published var clinicianTarget: Int? = nil
     @Published var remindersEnabled: Bool = false
@@ -47,6 +63,9 @@ final class RafeOnboardingData: ObservableObject {
     @Published var focusHomeRequested = false
     @Published var showWindowRequested = false
     @Published var focusYouRequested = false
+    /// Runtime-only Control Center requests: never persisted, never synced.
+    @Published var addOpenCameraRequested = false
+    @Published var showLogWeightRequested = false
 
     // Live estimate math (kcal/day). Educational only — never medical advice.
     var bmr: Double { 10 * weight + 6.25 * height - 5 * age - 161 }
@@ -79,6 +98,7 @@ final class RafeOnboardingData: ObservableObject {
                             cycleStart: cycleStart, week: week,
                             babyAge: babyAge, feed: feed,
                             avatarData: avatarData,
+                            avatarStyle: avatarStyle,
                             clinicianTarget: clinicianTarget,
                             remindersEnabled: remindersEnabled,
                             reminderTimes: reminderTimes, appleID: appleID)
@@ -95,23 +115,36 @@ final class RafeOnboardingData: ObservableObject {
     func restore() {
         guard let d = UserDefaults.standard.data(forKey: key),
               let snap = try? JSONDecoder().decode(Snapshot.self, from: d) else { return }
-        stage = RafeOnboardingData.Stage(rawValue: snap.stage)
-        name = snap.name; age = snap.age; height = snap.height; weight = snap.weight
-        activity = snap.activity; goal = snap.goal
-        cycleStart = snap.cycleStart; week = snap.week
-        babyAge = snap.babyAge; feed = snap.feed
-        avatarData = snap.avatarData
+        let restoredStage = RafeOnboardingData.Stage(rawValue: snap.stage)
+        if stage != restoredStage { stage = restoredStage }
+        if name != snap.name { name = snap.name }
+        if age != snap.age { age = snap.age }
+        if height != snap.height { height = snap.height }
+        if weight != snap.weight { weight = snap.weight }
+        if activity != snap.activity { activity = snap.activity }
+        if goal != snap.goal { goal = snap.goal }
+        if cycleStart != snap.cycleStart { cycleStart = snap.cycleStart }
+        if week != snap.week { week = snap.week }
+        if babyAge != snap.babyAge { babyAge = snap.babyAge }
+        if feed != snap.feed { feed = snap.feed }
+        if avatarData != snap.avatarData { avatarData = snap.avatarData }
+        if avatarStyle != snap.avatarStyle { avatarStyle = snap.avatarStyle }
         legacyWeightsForMigration = snap.weights ?? []
-        clinicianTarget = snap.clinicianTarget
-        remindersEnabled = snap.remindersEnabled ?? false
-        reminderTimes = snap.reminderTimes ?? []
-        appleID = snap.appleID
+        if clinicianTarget != snap.clinicianTarget { clinicianTarget = snap.clinicianTarget }
+        let restoredRemindersEnabled = snap.remindersEnabled ?? false
+        if remindersEnabled != restoredRemindersEnabled { remindersEnabled = restoredRemindersEnabled }
+        let restoredReminderTimes = snap.reminderTimes ?? []
+        if reminderTimes != restoredReminderTimes { reminderTimes = restoredReminderTimes }
+        if appleID != snap.appleID { appleID = snap.appleID }
+        let restoredAvatar = avatarData
+        Task { @MainActor in ProfileAvatarImageCache.shared.update(with: restoredAvatar) }
     }
     struct Snapshot: Codable {
         var stage: String; var name: String; var age: Double; var height: Double
         var weight: Double; var activity: Int; var goal: Int?
         var cycleStart: Date?; var week: Double; var babyAge: String; var feed: String
         var avatarData: Data? = nil
+        var avatarStyle: String? = nil
         var weights: [YouLogic.WeightEntry]? = nil
         var clinicianTarget: Int? = nil
         var remindersEnabled: Bool? = nil
