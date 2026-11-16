@@ -8,34 +8,46 @@ struct WhatsNewHighlight: Identifiable {
 }
 
 enum WhatsNewContent {
-    static let catalogID = "2026-11-15-icloud-sync"
+    static let catalogID = "2026-11-16-fresh-in-rafe"
 
     static var presentationID: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "15"
         return "\(catalogID)-\(build)"
     }
 
-    static let title = "Your garden, in iCloud"
-    static let subtitle = "A more private, dependable way to keep Rafe in sync."
+    static let title = "Fresh in Rafe"
+    static let subtitle = "A few little touches to make every day feel lighter."
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
-            id: "private-sync",
-            symbol: "icloud",
-            title: "Your garden travels with you",
-            detail: "Rafe now keeps your synced data in your private iCloud Drive."
+            id: "smoother",
+            symbol: "sparkles",
+            title: "Smoother everywhere",
+            detail: "Switching tabs, logging water and scanning now feel lighter and quicker."
         ),
         WhatsNewHighlight(
-            id: "sync-control",
-            symbol: "hand.raised",
-            title: "Your copy stays yours",
-            detail: "Pause syncing whenever you like. Your iCloud copy stays until you choose to delete it."
+            id: "barcodes",
+            symbol: "barcode.viewfinder",
+            title: "Barcodes from around the world",
+            detail: "Products are now found worldwide through Open Food Facts. No match? Snap the nutrition label and Rafe reads it for you."
         ),
         WhatsNewHighlight(
-            id: "sharing-paused",
-            symbol: "leaf",
-            title: "A quieter kind of sharing",
-            detail: "Anonymous meal-estimate donations are turned off for now."
+            id: "lock-screen",
+            symbol: "lock.iphone",
+            title: "Rafe on your Lock Screen",
+            detail: "Your calories as a petal ring and your water bottle, one glance away."
+        ),
+        WhatsNewHighlight(
+            id: "control-center",
+            symbol: "switch.2",
+            title: "One tap from Control Center",
+            detail: "Add water, log or snap a meal and log your weight without opening the app."
+        ),
+        WhatsNewHighlight(
+            id: "haptics-sounds",
+            symbol: "bell",
+            title: "Gentle haptics and little chimes",
+            detail: "Three soft chimes made just for Rafe. Turn them off anytime in You \u{2192} Haptics & sounds."
         )
     ]
 }
