@@ -5,49 +5,59 @@ struct MealTimelineRow: View {
     let index: Int
     let isLast: Bool
     var onTap: () -> Void
+    /// Opens the portion slider for this entry.
+    var onAdjustPortion: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
 
     var body: some View {
-        Button(action: onTap) {
-            HStack(alignment: .top, spacing: 8) {
-                Text(meal.createdAt.formatted(date: .omitted, time: .shortened))
-                    .font(.rafeSans(10, .medium).monospacedDigit())
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 58, alignment: .leading)
-                    .minimumScaleFactor(0.75)
-                    .lineLimit(1)
-                    .padding(.top, 1)
+        HStack(alignment: .top, spacing: 8) {
+            Text(meal.createdAt.formatted(date: .omitted, time: .shortened))
+                .font(.rafeSans(10, .medium).monospacedDigit())
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 58, alignment: .leading)
+                .minimumScaleFactor(0.75)
+                .lineLimit(1)
+                .padding(.top, 1)
 
-                timelineRail
-                    .frame(width: 10)
-                    .frame(minHeight: 58)
+            timelineRail
+                .frame(width: 10)
+                .frame(minHeight: 58)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(meal.title)
-                        .font(.rafeSans(12, .semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(meal.title)
+                    .font(.rafeSans(12, .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(accessibilityLabel)
+                    .accessibilityHint("Opens this meal for editing")
+                    .accessibilityAction { onTap() }
+
+                HStack(alignment: .top, spacing: 5) {
+                    PortionBadge(multiplier: meal.servingMultiplier,
+                                 gramsPerServing: meal.gramsPerServing,
+                                 onTap: onAdjustPortion,
+                                 font: .rafeSans(9.5, .medium))
                     Text(subtitle)
                         .font(.rafeSans(9.5, .medium))
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Text("\(meal.calories.formatted(.number.locale(Locale.current))) kcal")
-                    .font(.rafeSans(10, .semibold).monospacedDigit())
-                    .foregroundStyle(Theme.textPrimary)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.top, 1)
             }
-            .frame(minHeight: 58, alignment: .top)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text("\(meal.calories.formatted(.number.locale(Locale.current))) kcal")
+                .font(.rafeSans(10, .semibold).monospacedDigit())
+                .foregroundStyle(Theme.textPrimary)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.top, 1)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint("Opens this meal for editing")
+        .frame(minHeight: 58, alignment: .top)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("mealTimelineRow-\(meal.id.uuidString)")
         .opacity(appeared ? 1 : 0)
         .offset(y: reduceMotion || appeared ? 0 : 12)

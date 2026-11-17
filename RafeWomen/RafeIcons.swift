@@ -75,6 +75,38 @@ struct PersonShoulders: Shape {
     }
 }
 
+/// Two stacked chevrons in the app's monoline style, drawn on the same
+/// 24-point grid as the other Rafe icons. Points down; rotate it to point up.
+struct RafeDoubleChevron: Shape {
+    func path(in r: CGRect) -> Path {
+        let s = r.width / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { .init(x: r.minX + x*s, y: r.minY + y*s) }
+        var path = Path()
+        path.move(to: p(6.5, 6.2))
+        path.addLine(to: p(12, 11.7))
+        path.addLine(to: p(17.5, 6.2))
+        path.move(to: p(6.5, 12.8))
+        path.addLine(to: p(12, 18.3))
+        path.addLine(to: p(17.5, 12.8))
+        return path
+    }
+}
+
+/// A bowl seen from the side, drawn in the app's monoline style with the same
+/// geometry the serving-size card uses.
+struct RafeBowlShape: Shape {
+    func path(in r: CGRect) -> Path {
+        let s = r.width / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { .init(x: r.minX + x*s, y: r.minY + y*s) }
+        var path = Path()
+        path.addArc(center: p(12, 10.5), radius: 7.5 * s,
+                    startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
+        path.move(to: p(9, 19.6))
+        path.addLine(to: p(15, 19.6))
+        return path
+    }
+}
+
 struct RafeTabIcon: View {
     let tab: RafeTab
     let active: Bool

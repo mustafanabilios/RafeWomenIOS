@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import Charts
 import UIKit
@@ -139,27 +140,36 @@ private enum WeightJourneyRange: String, CaseIterable, Identifiable {
     }
 }
 
-private struct WeightProjection {
-    let current: WeightRecord
-    let projectedDate: Date
-    let projectedKilograms: Double
-
-    static func calculate(entries: [WeightRecord]) -> WeightProjection? {
-        let samples = Array(entries.suffix(30))
-        guard samples.count >= 2, let first = samples.first, let last = samples.last else { return nil }
-        let xValues = samples.map { $0.date.timeIntervalSince(first.date) / 86_400 }
-        let yValues = samples.map(\.kg)
+private enum WeightPace {
+    static func formattedPerWeek(for entries: [WeightRecord]) -> String? {
+        guard entries.count >= 3, let first = entries.first else { return nil }
+        let xValues = entries.map { $0.date.timeIntervalSince(first.date) / 86_400 }
+        let yValues = entries.map(\.kg)
         let meanX = xValues.reduce(0, +) / Double(xValues.count)
         let meanY = yValues.reduce(0, +) / Double(yValues.count)
         let denominator = xValues.reduce(0) { $0 + pow($1 - meanX, 2) }
         guard denominator > 0.01 else { return nil }
-        let slope = zip(xValues, yValues).reduce(0) { $0 + ($1.0 - meanX) * ($1.1 - meanY) } / denominator
-        let monthlyChange = min(max(slope * 30, -4.5), 4.5)
-        return WeightProjection(
-            current: last,
-            projectedDate: Calendar.current.date(byAdding: .day, value: 30, to: last.date) ?? last.date,
-            projectedKilograms: last.kg + monthlyChange
-        )
+        let slopePerDay = zip(xValues, yValues).reduce(0) {
+            $0 + ($1.0 - meanX) * ($1.1 - meanY)
+        } / denominator
+        let kilogramsPerWeek = slopePerDay * 7
+        guard kilogramsPerWeek.isFinite else { return nil }
+
+        let locale = Locale.current
+        let unit: UnitMass = switch locale.measurementSystem {
+        case .us: .pounds
+        case .uk: .stones
+        default: .kilograms
+        }
+        let measurement = Measurement(value: abs(kilogramsPerWeek), unit: UnitMass.kilograms).converted(to: unit)
+        let formatter = MeasurementFormatter()
+        formatter.locale = locale
+        formatter.unitStyle = .short
+        formatter.unitOptions = .providedUnit
+        formatter.numberFormatter.minimumFractionDigits = 1
+        formatter.numberFormatter.maximumFractionDigits = 1
+        let sign = kilogramsPerWeek > 0 ? "+" : (kilogramsPerWeek < 0 ? "−" : "")
+        return "\(sign)\(formatter.string(from: measurement))"
     }
 }
 
@@ -179,25 +189,19 @@ private struct WeightJourneyChart: View {
         return store.entries.filter { $0.date >= cutoff }
     }
 
-    private var projection: WeightProjection? {
-        WeightProjection.calculate(entries: store.entries)
-    }
-
     private var chartDomain: ClosedRange<Date> {
-        let latestDate = projection?.projectedDate ?? store.entries.last?.date ?? .now
+        let now = Date.now
         let startDate: Date
         if let days = range.days {
-            startDate = Calendar.current.date(byAdding: .day, value: -days, to: .now) ?? .now
+            startDate = Calendar.current.date(byAdding: .day, value: -days, to: now) ?? now
         } else {
-            startDate = store.entries.first?.date ?? Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .now
+            startDate = store.entries.first?.date ?? Calendar.current.date(byAdding: .day, value: -30, to: now) ?? now
         }
-        let endDate = max(latestDate, startDate.addingTimeInterval(86_400))
+        let endDate = max(now, startDate.addingTimeInterval(86_400))
         return startDate...endDate
     }
 
-    private var chartValues: [Double] {
-        visibleEntries.map(\.kg) + (projection.map { [$0.projectedKilograms] } ?? [])
-    }
+    private var chartValues: [Double] { visibleEntries.map(\.kg) }
 
     private var chartYDomain: ClosedRange<Double> {
         guard let minimum = chartValues.min(), let maximum = chartValues.max() else { return 50...70 }
@@ -221,6 +225,7 @@ private struct WeightJourneyChart: View {
                     )
                     .interpolationMethod(.catmullRom)
                     .lineStyle(StrokeStyle(lineWidth: compact ? 2.2 : 2.8, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(Color.rafeBrand)
                 }
             }
 
@@ -228,23 +233,6 @@ private struct WeightJourneyChart: View {
                 PointMark(x: .value("Date", entry.date), y: .value("Weight", entry.kg))
                     .symbolSize(entry.id == selectedEntryID ? 66 : (compact ? 15 : 25))
                     .foregroundStyle(Color.rafeBrand)
-            }
-
-            if let projection, store.entries.count >= 2 {
-                LineMark(
-                    x: .value("Date", projection.current.date),
-                    y: .value("Weight", projection.current.kg),
-                    series: .value("Line", "Projection")
-                )
-                LineMark(
-                    x: .value("Date", projection.projectedDate),
-                    y: .value("Weight", projection.projectedKilograms),
-                    series: .value("Line", "Projection")
-                )
-                .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [5, 4]))
-                PointMark(x: .value("Date", projection.projectedDate), y: .value("Weight", projection.projectedKilograms))
-                    .symbolSize(28)
-                    .foregroundStyle(Color.rafeAccent)
             }
 
             if let selectedEntry, !compact {
@@ -263,8 +251,6 @@ private struct WeightJourneyChart: View {
         }
         .chartXScale(domain: chartDomain)
         .chartYScale(domain: chartYDomain)
-        .chartForegroundStyleScale(["Recorded": Color.rafeBrand, "Projection": Color.rafeAccent])
-        .chartLegend(.hidden)
         .chartXAxis {
             if !compact {
                 AxisMarks(values: .automatic(desiredCount: 4)) { _ in
@@ -497,7 +483,13 @@ private struct WeightJourneyPage: View {
         return latest.kg - earlier.kg
     }
 
-    private var projection: WeightProjection? { WeightProjection.calculate(entries: store.entries) }
+    private var selectedRangeEntries: [WeightRecord] {
+        guard let days = range.days,
+              let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: .now) else {
+            return store.entries
+        }
+        return store.entries.filter { $0.date >= cutoff }
+    }
 
     private var goalProgress: Double {
         guard let goal = store.goalKilograms, let start = store.entries.first?.kg else { return 0 }
@@ -524,7 +516,6 @@ private struct WeightJourneyPage: View {
                 heroCard
                 goalCard
                 chartCard
-                projectionCard
                 factsCard
                 milestonesCard
                 Text("The scale is one small note—not the whole story.")
@@ -724,47 +715,25 @@ private struct WeightJourneyPage: View {
                 Circle().fill(Color.rafeBrand).frame(width: 7, height: 7)
                 Text("Your notes")
                 Spacer()
-                Circle().fill(Color.rafeAccent).frame(width: 7, height: 7)
-                Text("30-day projection")
             }
             .font(.system(size: 9.5, weight: .medium))
             .foregroundStyle(Color.rafeSub)
-        }
-        .padding(15)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.rafeOat))
-    }
-
-    private var projectionCard: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "arrow.trendline.forward")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.rafeBrand)
-                .frame(width: 36, height: 36)
-                .background(Circle().fill(Color.rafeLinen))
-            VStack(alignment: .leading, spacing: 4) {
-                Text("A gentle look ahead")
-                    .font(.themeSerif(size: 15, weight: .bold))
-                    .foregroundStyle(Color.rafeStroke)
-                if let projection {
-                    Text("If your recent pattern continued, the line would reach about \(projection.projectedKilograms.formatted(.number.precision(.fractionLength(1)))) kg in 30 days.")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(Color.rafeSub)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("A few check-ins over time will make this simple projection more useful.")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(Color.rafeSub)
-                        .fixedSize(horizontal: false, vertical: true)
+            if let pace = WeightPace.formattedPerWeek(for: selectedRangeEntries) {
+                HStack {
+                    Text("Trend pace")
+                    Spacer()
+                    Text("\(pace)/week")
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.rafeBrand)
                 }
-                Text("A pattern, not a promise.")
-                    .font(.themeSerif(size: 10.5, weight: .semibold).italic())
-                    .foregroundStyle(Color.rafeBrand)
-                    .padding(.top, 2)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Color.rafeSub)
+                .accessibilityElement(children: .combine)
             }
         }
         .padding(15)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.rafeSurf))
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.rafeOat))
     }
 
     private var factsCard: some View {

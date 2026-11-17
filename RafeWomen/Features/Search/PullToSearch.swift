@@ -227,8 +227,14 @@ struct HistoryEntry: Identifiable {
     let f: Double
     let fiber: Double?
     let grams: Double?
-    let portionLabel: String
+    let multiplier: Double
     let notes: String?
+
+    /// The entry's calories for one reference serving, recovered from the
+    /// amount it was logged with.
+    var baseKcal: Int {
+        Int((kcal / Swift.max(multiplier, 0.25)).rounded())
+    }
 }
 
 private struct PetalBurst: View {
@@ -277,6 +283,11 @@ struct HistoryPanel: View {
     @State private var plantedKeys: Set<String> = []
     @State private var burstingKeys: Set<String> = []
     @State private var rowsAppeared = false
+    @State private var choosing: HistoryEntry? = nil
+    @State private var holdingKey: String? = nil
+    @State private var didTriggerHold = false
+    @State private var hintKey: String? = nil
+    @AppStorage("rafe.relog.holdHintShown") private var holdHintShown = false
 
     static func byHour() -> MealType {
         switch Calendar.current.component(.hour, from: .now) {
@@ -297,19 +308,18 @@ struct HistoryPanel: View {
             guard !key.isEmpty, !seen.contains(key) else { continue }
             seen.insert(key)
             let notes = meal.notes?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let grams = RootNorm.grams(in: notes ?? "") ?? RootNorm.grams(in: meal.title)
-            let portionLabel = notes ?? grams.map { "\(Int($0.rounded())) g" } ?? ""
+            let grams = meal.portionGramsPerServing
             output.append(HistoryEntry(
                 id: meal.id,
                 name: meal.title,
-                when: "\(Self.dateFormatter.string(from: effectiveDate(meal))) · \(meal.mealType.title) · \(Int(meal.calories.rounded())) kcal",
+                when: "\(Self.dateFormatter.string(from: effectiveDate(meal))) · \(meal.mealType.title)",
                 kcal: meal.calories,
                 p: meal.proteinGrams,
                 c: meal.carbohydrateGrams,
                 f: meal.fatGrams,
                 fiber: meal.fiberGrams,
                 grams: grams,
-                portionLabel: portionLabel,
+                multiplier: meal.portionMultiplier,
                 notes: notes
             ))
             if output.count >= 100 { break }
@@ -378,6 +388,18 @@ struct HistoryPanel: View {
                 rowsAppeared = true
             } else {
                 withAnimation(PullMotion.anim(PullMotion.bloom)) { rowsAppeared = true }
+            }
+        }
+        .sheet(item: $choosing) { entry in
+            PortionPickerSheet(
+                title: "How much did you eat?",
+                subtitle: "One serving is \(entry.baseKcal) kcal — slide to match your plate.",
+                baseKcal: entry.baseKcal,
+                initialMultiplier: entry.multiplier,
+                confirmTitle: "Add to \(period.title)",
+                confirmDisabledWhenUnchanged: false
+            ) { multiplier in
+                plant(entry, amount: multiplier)
             }
         }
     }
@@ -458,21 +480,62 @@ struct HistoryPanel: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.rafeStroke)
                     .lineLimit(1)
-                Text(entry.when + (entry.portionLabel.isEmpty ? "" : " · \(entry.portionLabel)"))
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.rafeSub)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(entry.when)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                        .lineLimit(1)
+                    PortionBadge(multiplier: entry.multiplier, gramsPerServing: entry.grams)
+                    Text("\(Int(entry.kcal.rounded())) kcal")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                        .fixedSize()
+                }
+                if hintKey == key {
+                    Text("Hold + to choose the amount")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(Color.rafeBrand)
+                        .transition(.opacity)
+                }
             }
             Spacer(minLength: 0)
-            Button { plant(entry) } label: {
-                Image(systemName: isPlanted ? "checkmark" : "plus")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(isPlanted ? Color.rafeOnBrand : Color.rafeStroke)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(isPlanted ? Color.rafeBrand : Color.rafeAccentSoft))
+            plusButton(entry, key: key, isPlanted: isPlanted)
+        }
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.rafeTrack.opacity(0.5)).frame(height: 1)
+        }
+    }
+
+    /// A tap re-logs the food with its original amount; holding it opens the
+    /// slider so another amount can be chosen.
+    private func plusButton(_ entry: HistoryEntry, key: String, isPlanted: Bool) -> some View {
+        let held = holdingKey == key
+        return Image(systemName: isPlanted ? "checkmark" : "plus")
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(isPlanted ? Color.rafeOnBrand : Color.rafeStroke)
+            .frame(width: 32, height: 32)
+            .background(Circle().fill(isPlanted ? Color.rafeBrand : Color.rafeAccentSoft))
+            .scaleEffect(held ? 0.88 : 1)
+            .animation(.easeOut(duration: 0.18), value: held)
+            .contentShape(Circle())
+            .onLongPressGesture(
+                minimumDuration: 0.4,
+                maximumDistance: 24,
+                perform: { chooseAmount(for: entry) },
+                onPressingChanged: { isPressing in
+                    if isPressing {
+                        didTriggerHold = false
+                        holdingKey = key
+                    } else if holdingKey == key {
+                        holdingKey = nil
+                    }
+                }
+            )
+            .onTapGesture {
+                guard !didTriggerHold else { return }
+                plant(entry)
             }
-            .buttonStyle(.plain)
-            .disabled(burstingKeys.contains(key))
             .overlay {
                 if burstingKeys.contains(key), !reduce {
                     PetalBurst {
@@ -484,31 +547,61 @@ struct HistoryPanel: View {
                     .allowsHitTesting(false)
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel(isPlanted ? "Already replanted" : "Replant \(entry.name) into \(period.title)")
-        }
-        .padding(.vertical, 12)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.rafeTrack.opacity(0.5)).frame(height: 1)
+            .accessibilityAction {
+                guard !isPlanted else { return }
+                plant(entry)
+            }
+            .accessibilityAction(named: Text("Choose amount")) {
+                chooseAmount(for: entry)
+            }
+    }
+
+    /// Opens the slider for a past entry. That entry itself never changes.
+    private func chooseAmount(for entry: HistoryEntry) {
+        let key = RootNorm.key(entry.name)
+        guard !plantedKeys.contains(key), !burstingKeys.contains(key) else { return }
+        didTriggerHold = true
+        holdingKey = nil
+        holdHintShown = true
+        RafeFeedback.haptic(.light(0.6))
+        choosing = entry
+    }
+
+    /// One quiet nudge, on the first plain + tap, that a hold picks an amount.
+    private func showHoldHint(for key: String) {
+        guard !holdHintShown else { return }
+        holdHintShown = true
+        withAnimation(PullMotion.anim(PullMotion.bloom)) { hintKey = key }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            withAnimation(.easeOut(duration: 0.35)) { hintKey = nil }
         }
     }
 
-    private func plant(_ entry: HistoryEntry) {
+    private func plant(_ entry: HistoryEntry, amount: Double? = nil) {
         let key = RootNorm.key(entry.name)
         guard !plantedKeys.contains(key), !burstingKeys.contains(key) else { return }
+        let base = Swift.max(entry.multiplier, 0.25)
+        let multiplier = amount.map { ServingMath.steps[ServingMath.index($0)] } ?? base
+        let scale = multiplier / base
         let meal = Meal(
             createdAt: .now,
             mealType: period,
             title: entry.name,
-            calories: entry.kcal,
-            proteinGrams: entry.p,
-            carbohydrateGrams: entry.c,
-            fatGrams: entry.f,
-            fiberGrams: entry.fiber,
-            notes: entry.notes
+            calories: scale == 1 ? entry.kcal : (entry.kcal * scale).rounded(),
+            proteinGrams: scale == 1 ? entry.p : (entry.p * scale).rounded(),
+            carbohydrateGrams: scale == 1 ? entry.c : (entry.c * scale).rounded(),
+            fatGrams: scale == 1 ? entry.f : (entry.f * scale).rounded(),
+            fiberGrams: entry.fiber.map { scale == 1 ? $0 : ($0 * scale).rounded() },
+            notes: entry.notes,
+            servingMultiplier: multiplier
         )
         do {
             try MealRepository(modelContext: ctx).add(meal)
             RafeFeedback.moment(.light(0.8), .save)
+            if amount == nil { showHoldHint(for: key) }
             let line = "planted “\(entry.name)” into \(period.title.lowercased()) 🌿"
             if reduce {
                 plantedKeys.insert(key)

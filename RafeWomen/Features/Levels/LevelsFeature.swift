@@ -623,6 +623,7 @@ private struct LevelRewardTile: View {
     let selected: Bool
     let statusText: String?
     let price: String
+    var isPurchasing = false
     let onUse: () -> Void
     let onBuy: () -> Void
 
@@ -676,18 +677,12 @@ private struct LevelRewardTile: View {
             }
             if !unlocked, case .theme = reward.kind {
                 HStack {
-                    Button(action: onBuy) {
-                        HStack(spacing: 5) {
-                            LevelGlyphView(glyph: .sparkles, color: Theme.accentRose).frame(width: 15, height: 15)
-                            Text(price.isEmpty ? "See plans" : "Buy now · \(price)")
-                        }
-                        .font(.levelsBody(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Theme.accentRose)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Capsule().fill(Theme.accentRose.opacity(0.10)))
-                    }
-                    .buttonStyle(.plain)
+                    ThemePurchaseCapsule(
+                        title: price.isEmpty ? "See plans" : "Buy now · \(price)",
+                        isBusy: isPurchasing,
+                        font: .levelsBody(size: 10.5, weight: .semibold),
+                        action: onBuy
+                    )
                     Spacer(minLength: 0)
                 }
             }
@@ -1065,6 +1060,7 @@ struct LevelsView: View {
             selected: selected,
             statusText: statusText,
             price: themeID.map { themePurchases.price(for: $0) } ?? "",
+            isPurchasing: themePurchases.isBusy,
             onUse: { useTheme(themeID) },
             onBuy: { buyTheme(themeID) }
         )

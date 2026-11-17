@@ -188,11 +188,16 @@ struct DaySummaryView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.meadowInk)
                     .lineLimit(1)
-                Text(itemLine(for: meal))
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(Theme.meadowSub)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: 5) {
+                    PortionBadge(multiplier: meal.portionMultiplier,
+                                 gramsPerServing: meal.portionGramsPerServing,
+                                 font: .system(size: 11, weight: .regular))
+                    Text(itemLine(for: meal))
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(Theme.meadowSub)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

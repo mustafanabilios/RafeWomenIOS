@@ -104,7 +104,10 @@ struct HomeDashboardView: View {
 
     @State private var isExplanationPresented = false
     @State private var editingMeal: Meal?
-    @State private var expandedPeriod: MealType? = nil
+    @State private var expandedPeriods: Set<MealType> = []
+    @State private var plotCascadeToken = UUID()
+    @State private var portionMeal: Meal?
+    @AppStorage("rafe.portion.hintShown") private var portionHintShown = false
     @State private var breakdown: MealMemory? = nil
     @State private var homeEcho: String? = nil
     @State private var showHistory = false
@@ -440,9 +443,12 @@ struct HomeDashboardView: View {
                             .padding(.top, 16)
                             .transition(.opacity)
 
-                        mealPlots(for: mealsForDay)
-                            .padding(.top, 24)
-                            .transition(.opacity)
+                        VStack(alignment: .leading, spacing: 4) {
+                            mealListControl(for: mealsForDay)
+                            mealPlots(for: mealsForDay)
+                        }
+                        .padding(.top, 12)
+                        .transition(.opacity)
                     }
                 }
                 .overlay(alignment: .top) {
@@ -578,6 +584,15 @@ struct HomeDashboardView: View {
                 try? MealRepository(modelContext: modelContext).update(meal)
             }
             .rafeCenteredContent()
+        }
+        .sheet(item: $portionMeal) { meal in
+            PortionAdjustSheet(meal: meal)
+                .rafeCenteredContent()
+        }
+        .task(id: portionHintType) {
+            guard portionHintType != nil else { return }
+            try? await Task.sleep(for: .seconds(6))
+            portionHintShown = true
         }
         .task(id: profile?.updatedAt) {
             if WaterGate.enabled, waterEnabled {
@@ -770,15 +785,91 @@ struct HomeDashboardView: View {
         }
     }
 
+    /// Quiet section label with the pill that opens or closes every plot.
+    private func mealListControl(for meals: [Meal]) -> some View {
+        let open = plotsAllExpanded(in: meals)
+        return HStack(alignment: .center, spacing: 8) {
+            Text("Meals")
+                .rafeEyebrow()
+                .foregroundStyle(Theme.textSecondary)
+
+            Spacer(minLength: 8)
+
+            Button { setAllPlots(open: !open) } label: {
+                HStack(spacing: 6) {
+                    RafeDoubleChevron()
+                        .stroke(Theme.accent,
+                                style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+                        .frame(width: 13, height: 13)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                        .animation(reduceMotion ? nil
+                                   : .spring(response: 0.35, dampingFraction: 0.72), value: open)
+                        .accessibilityHidden(true)
+
+                    Text(open ? "Collapse all" : "Expand all")
+                        .font(.rafeSans(11.5, .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .contentTransition(.interpolate)
+                        .animation(.easeInOut(duration: 0.18), value: open)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Capsule().fill(Theme.surfaceInset))
+                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                .frame(height: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RafePillButtonStyle())
+            .accessibilityLabel(Text(open ? "Collapse all meals" : "Expand all meals"))
+        }
+    }
+
+    /// True once every plot that has something logged is open.
+    private func plotsAllExpanded(in meals: [Meal]) -> Bool {
+        let logged = Set(meals.map(\.mealType))
+        return !logged.isEmpty && logged.isSubset(of: expandedPeriods)
+    }
+
+    /// Opens or closes all four plots, cascading gently top to bottom.
+    private func setAllPlots(open: Bool) {
+        RafeFeedback.haptic(.light(0.7))
+        guard !reduceMotion else {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                expandedPeriods = open ? Set(MealType.allCases) : []
+            }
+            return
+        }
+        let token = UUID()
+        plotCascadeToken = token
+        for (index, type) in MealType.allCases.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(index) * 0.04) {
+                guard plotCascadeToken == token else { return }
+                withAnimation(.rafeSpring) {
+                    if open {
+                        expandedPeriods.insert(type)
+                    } else {
+                        expandedPeriods.remove(type)
+                    }
+                }
+            }
+        }
+    }
+
     private func plotCard(for type: MealType, from meals: [Meal]) -> some View {
         PlotCard(
             title: type == .snack ? "Snacks" : type.title,
             mealType: type,
             meals: entries(from: meals),
-            expanded: expandedPeriod == type,
+            expanded: expandedPeriods.contains(type),
             onToggle: {
-                let next = expandedPeriod == type ? nil : type
-                withAnimation(reduceMotion ? nil : .rafeSpring) { expandedPeriod = next }
+                RafeFeedback.haptic(.light(0.7))
+                withAnimation(reduceMotion ? nil : .rafeSpring) {
+                    if expandedPeriods.contains(type) {
+                        expandedPeriods.remove(type)
+                    } else {
+                        expandedPeriods.insert(type)
+                    }
+                }
             },
             onEdit: { entry in
                 if let meal = storedMeal(for: entry) { editingMeal = meal }
@@ -791,11 +882,23 @@ struct HomeDashboardView: View {
                 echo("the stem returns to soil — totals updated")
             },
             onOpen: { entry in breakdown = memory(for: entry) },
+            onAdjustPortion: { entry in
+                guard let meal = storedMeal(for: entry) else { return }
+                portionHintShown = true
+                portionMeal = meal
+            },
             onPlant: {
                 data.addPresetType = type
                 onAddMeal()
-            }
+            },
+            showsPortionHint: portionHintType == type
         )
+    }
+
+    /// The first open plot, while the one-time portion hint is still unread.
+    private var portionHintType: MealType? {
+        guard !portionHintShown else { return nil }
+        return MealType.allCases.first { expandedPeriods.contains($0) }
     }
 
     private static let hhmm: DateFormatter = {
@@ -818,6 +921,7 @@ struct HomeDashboardView: View {
                     c: meal.carbohydrateGrams,
                     f: meal.fatGrams,
                     grams: grams,
+                    multiplier: meal.portionMultiplier,
                     portionLabel: grams.map { "\(Int($0)) g" } ?? "",
                     date: meal.createdAt
                 )

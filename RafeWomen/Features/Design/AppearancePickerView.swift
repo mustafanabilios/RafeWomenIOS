@@ -234,18 +234,12 @@ struct AppearancePickerView: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    Button {
-                        buyTheme(theme)
-                    } label: {
-                        Text(themePurchases.isBusy ? "Please wait…" : "Buy")
-                            .font(.rafeFootnote.weight(.bold))
-                            .foregroundStyle(Theme.onPrimary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 9)
-                            .background(Capsule().fill(Theme.primaryFill))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(themePurchases.isBusy)
+                    ThemePurchaseCapsule(
+                        title: "Buy",
+                        isBusy: themePurchases.isBusy,
+                        font: .rafeFootnote.weight(.bold),
+                        action: { buyTheme(theme) }
+                    )
                 }
                 .padding(.horizontal, 15)
                 .padding(.bottom, 10)

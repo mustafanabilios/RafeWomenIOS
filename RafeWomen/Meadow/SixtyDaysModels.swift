@@ -74,6 +74,10 @@ struct SixtyDaysMealEntry: Identifiable, Equatable {
     var calories: Int
     var slot: MealSlot
     var macros: MealMacroValues?
+    /// How much of the reference serving this entry was logged with.
+    var servingMultiplier: Double = 1
+    /// Grams in one reference serving, when the logged meal knows its weight.
+    var gramsPerServing: Double? = nil
 
     init(
         id: UUID,
@@ -81,7 +85,9 @@ struct SixtyDaysMealEntry: Identifiable, Equatable {
         title: String,
         calories: Int,
         slot: MealSlot,
-        macros: MealMacroValues? = nil
+        macros: MealMacroValues? = nil,
+        servingMultiplier: Double = 1,
+        gramsPerServing: Double? = nil
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -89,6 +95,8 @@ struct SixtyDaysMealEntry: Identifiable, Equatable {
         self.calories = calories
         self.slot = slot
         self.macros = macros
+        self.servingMultiplier = servingMultiplier
+        self.gramsPerServing = gramsPerServing
     }
 }
 

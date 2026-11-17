@@ -117,7 +117,9 @@ struct SwiftDataSixtyDaysProvider: SixtyDaysProvider {
                         at: meal.createdAt,
                         calendar: calendar
                     ),
-                    macros: macros
+                    macros: macros,
+                    servingMultiplier: meal.portionMultiplier,
+                    gramsPerServing: meal.portionGramsPerServing
                 )
             }
             let water = (waterByDay[day] ?? []).reduce(0.0) { total, log in
