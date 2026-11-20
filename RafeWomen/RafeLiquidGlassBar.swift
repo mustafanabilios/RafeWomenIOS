@@ -33,6 +33,7 @@ extension View {
 struct LiquidGlassBar: View {
     @Binding var selection: RafeTab
     var onAdd: () -> Void
+    var onTalk: () -> Void = {}
     var mealsToday: Int = 0
 
     var body: some View {
@@ -71,24 +72,40 @@ struct LiquidGlassBar: View {
             .frame(height: 64)
             .rafeGlassCapsule()
 
-            Button(action: onAdd) {
-                Image(systemName: "plus")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(Color.rafeOnBrand)
-                    .frame(width: 64, height: 64)
-                    .overlay(alignment: .topTrailing) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(Color.rafeAccent))
-                            .overlay(Circle().stroke(Color.rafeLinen, lineWidth: 2))
-                            .offset(x: 4, y: -4)
-                    }
-            }
-            .rafeGlassCircle(tint: Color.rafeBrand)
-            .overlay(Circle().strokeBorder(Color.rafeOnBrand.opacity(0.24), lineWidth: 1))
-            .shadow(color: Color.rafeBrand.opacity(0.28), radius: 10, y: 4)
+            Image(systemName: "plus")
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(Color.rafeOnBrand)
+                .frame(width: 64, height: 64)
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(Color.rafeAccent))
+                        .overlay(Circle().stroke(Color.rafeLinen, lineWidth: 2))
+                        .offset(x: 4, y: -4)
+                }
+                .rafeGlassCircle(tint: Color.rafeBrand)
+                .overlay(Circle().strokeBorder(Color.rafeOnBrand.opacity(0.24), lineWidth: 1))
+                .shadow(color: Color.rafeBrand.opacity(0.28), radius: 10, y: 4)
+                .contentShape(Circle())
+                .gesture(
+                    LongPressGesture(minimumDuration: 0.48)
+                        .exclusively(before: TapGesture())
+                        .onEnded { value in
+                            switch value {
+                            case .first(true): onTalk()
+                            case .second(()): onAdd()
+                            default: break
+                            }
+                        }
+                )
+                .accessibilityElement()
+                .accessibilityLabel(Text("Add meal"))
+                .accessibilityHint(Text("Tap to add a meal. Touch and hold to talk to log."))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onAdd() }
+                .accessibilityAction(named: Text("Talk to log")) { onTalk() }
         }
         .padding(.horizontal, 20)
     }

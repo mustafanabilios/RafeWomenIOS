@@ -44,6 +44,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Rafe uses the camera when you choose to photograph a meal or scan a barcode. Meal photos you choose are sent to Google's Gemini AI service to estimate nutrition. Barcodes are looked up in food databases. Nutrition labels you photograph are read on your device and are not uploaded.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Rafe uses the microphone when you choose Talk to log, so you can describe a meal out loud. Your voice is streamed to Google's Gemini AI service only to estimate the meal, and Rafe does not keep the audio.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Rafe reads your period dates from Apple Health so you don't have to enter them twice. They are used only in your cycle card on this device and are never uploaded to iCloud or any server.</string>
 	<key>NSHealthUpdateUsageDescription</key>

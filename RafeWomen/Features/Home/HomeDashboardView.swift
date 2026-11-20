@@ -434,7 +434,8 @@ struct HomeDashboardView: View {
                             target: target,
                             onInfo: { isExplanationPresented = true },
                             isInfoEnabled: target != nil,
-                            hasMeals: !mealsForDay.isEmpty
+                            hasMeals: !mealsForDay.isEmpty,
+                            growthMeals: allMeals
                         )
                         .padding(.top, 18)
                         .transition(.opacity)
@@ -1506,8 +1507,14 @@ struct DailySummaryCard: View {
     let onInfo: () -> Void
     var isInfoEnabled = true
     var hasMeals = false
+    /// The journal, handed in by Home so the first-meal plant can remember
+    /// itself without this card ever touching the model context.
+    var growthMeals: [Meal] = []
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(GrowthPlantStore.Key.enabled) private var gardenEnabled = true
+    @State private var growthStore = GrowthPlantStore.shared
+    @State private var isPlantCardPresented = false
 
     private var percent: Int {
         HomePresenter.percentLogged(totals, target: target)
@@ -1522,6 +1529,38 @@ struct DailySummaryCard: View {
     }
 
     var body: some View {
+        ZStack(alignment: .growthPlant) {
+            summaryContent
+
+            growthPlant
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.summaryCardCornerRadius)
+                .fill(Theme.surface)
+                .shadow(color: Theme.shadow, radius: 14, y: 6)
+        }
+        .overlay(alignment: Alignment(horizontal: .leading, vertical: .growthBandTop)) {
+            growthToast
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: gardenEnabled)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: growthStore.toastVisible)
+        .task(id: gardenEnabled) {
+            guard gardenEnabled else { return }
+            growthStore.sync(meals: growthMeals)
+        }
+        .onChange(of: growthMeals.count) { _, _ in
+            guard gardenEnabled else { return }
+            growthStore.sync(meals: growthMeals)
+        }
+        .fullScreenCover(isPresented: $isPlantCardPresented) {
+            plantCard
+        }
+    }
+
+    /// The daily numbers, still read as one element by VoiceOver.
+    private var summaryContent: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 HStack(spacing: 8) {
@@ -1577,7 +1616,15 @@ struct DailySummaryCard: View {
 
                     remainingChip
                 }
+                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: gardenEnabled ? GrowthPlantMetrics.bandHeight : nil)
+            .background {
+                if gardenEnabled { HomeMeadowBackdrop() }
+            }
+            .alignmentGuide(.growthBandBottom) { $0[.bottom] }
+            .alignmentGuide(.growthBandTop) { $0[.top] }
 
             SectionDivider(variant: .summary)
 
@@ -1600,15 +1647,59 @@ struct DailySummaryCard: View {
                 }
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: Theme.summaryCardCornerRadius)
-                .fill(Theme.surface)
-                .shadow(color: Theme.shadow, radius: 14, y: 6)
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilitySummary))
+    }
+
+    // MARK: - First-meal plant
+
+    /// Rendered only while the Garden switch is on and a first meal has
+    /// been remembered: no placeholder, no tap target, nothing.
+    @ViewBuilder
+    private var growthPlant: some View {
+        if gardenEnabled, growthStore.isPlanted {
+            GrowthPlantView(
+                stage: growthStore.stage,
+                reduceMotion: reduceMotion,
+                isDropping: growthStore.pendingDrop,
+                accessibilityText: growthStore.accessibilityLabelText,
+                onLanded: { growthStore.completeDrop() },
+                onTap: { isPlantCardPresented = true }
+            )
+            .frame(width: GrowthPlantMetrics.width, height: GrowthPlantMetrics.height)
+            .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    private var growthToast: some View {
+        if gardenEnabled, growthStore.toastVisible {
+            Text("Your first seed is planted")
+                .font(.themeSerif(size: 13, weight: .semibold, italic: true))
+                .foregroundStyle(Theme.textPrimary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(Theme.surface))
+                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.8))
+                .shadow(color: Theme.shadow, radius: 10, y: 4)
+                .padding(.leading, 2)
+                .padding(.top, 4)
+                .transition(.opacity.combined(with: .offset(y: -6)))
+        }
+    }
+
+    @ViewBuilder
+    private var plantCard: some View {
+        if let plantedAt = growthStore.plantedAt {
+            GrowthPlantCard(
+                plantedAt: plantedAt,
+                firstMealTitle: growthStore.firstMealTitle,
+                ageText: growthStore.ageText,
+                stage: growthStore.stage,
+                onClose: { isPlantCardPresented = false }
+            )
+            .presentationBackground(.clear)
+        }
     }
 
     private var ringFraction: Double {

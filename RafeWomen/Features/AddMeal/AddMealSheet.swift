@@ -31,6 +31,7 @@ struct AddMealSheet: View {
     var initialMealType: MealType?
     /// The day this entry belongs to. nil means "now" (today).
     var entryDate: Date?
+    var onTalk: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -58,6 +59,10 @@ struct AddMealSheet: View {
     @State private var chipPulse = 0
     /// When the current analysis started — drives the fill-up button.
     @State private var analysisStartedAt: Date?
+    @State private var wordsToFoodText: String?
+    @State private var analysisHandoffDraft: MealDraft?
+    @State private var analysisTask: Task<Void, Never>?
+    @State private var isComposerVisible = false
     /// Forces a re-render on the light busy-hour poll so the waiting
     /// notice appears and disappears with the analyzer's real signals.
     @State private var busyPoll = 0
@@ -75,9 +80,10 @@ struct AddMealSheet: View {
 
     private let analysisService: AIService = AIServiceFactory.makeDefault()
 
-    init(initialMealType: MealType? = nil, entryDate: Date? = nil) {
+    init(initialMealType: MealType? = nil, entryDate: Date? = nil, onTalk: @escaping () -> Void = {}) {
         self.initialMealType = initialMealType
         self.entryDate = entryDate
+        self.onTalk = onTalk
         _allMeals = Query()
     }
 
@@ -237,13 +243,15 @@ struct AddMealSheet: View {
                 if isAnalyzing { busyPoll += 1 }
             }
             .onReceive(analysisProgressTimer) { _ in
-                guard isAnalyzing else { return }
+                guard isAnalyzing, wordsToFoodText == nil else { return }
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
                     analysisMessageIndex = (analysisMessageIndex + 1) % analysisProgressMessages.count
                     sproutPulse.toggle()
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
+                analysisTask?.cancel()
+                analysisTask = nil
                 withAnimation(.easeInOut(duration: 0.25)) {
                     showWeeklyWhisper = true
                     errorText = nil
@@ -251,8 +259,11 @@ struct AddMealSheet: View {
                 }
                 isAnalyzing = false
                 analysisStartedAt = nil
+                analysisHandoffDraft = nil
+                wordsToFoodText = nil
             }
             .onAppear {
+                isComposerVisible = true
                 analysisService.prepareForAnalysis()
                 rebuildRootIndex()
                 if let presetType = data.addPresetType {
@@ -270,6 +281,15 @@ struct AddMealSheet: View {
                     }
                 }
                 openCameraIfRequested()
+            }
+            .onDisappear {
+                isComposerVisible = false
+                analysisTask?.cancel()
+                analysisTask = nil
+                isAnalyzing = false
+                analysisStartedAt = nil
+                analysisHandoffDraft = nil
+                wordsToFoodText = nil
             }
             .onChange(of: data.addOpenCameraRequested) { _, requested in
                 if requested { openCameraIfRequested() }
@@ -352,6 +372,7 @@ struct AddMealSheet: View {
                     gk.gated(.barcode) { openBarcode() }
                 },
                 onSavedMeals: { path.append(.savedMeals) },
+                onTalk: onTalk,
                 rootPanel: showRoots ? RootResultsPanel(
                     roots: rootIndex.search(debounced),
                     pantry: pantryMatches,
@@ -368,10 +389,13 @@ struct AddMealSheet: View {
                         pushReview(MealDraft(from: meal))
                     },
                     onForget: { rootIndex.forget($0) }
-                ) : nil
+                ) : nil,
+                loadingText: isAnalyzing && pendingBarcodeCode == nil ? wordsToFoodText : nil,
+                loadingFinished: analysisHandoffDraft != nil,
+                onLoadingComplete: finishAnalysisHandoff
             )
 
-            if isAnalyzing {
+            if isAnalyzing && wordsToFoodText == nil {
                 analysisProgressLine
                     .transition(.opacity)
             }
@@ -458,6 +482,7 @@ struct AddMealSheet: View {
         BottomActions(
             canAnalyze: canAnalyze,
             isAnalyzing: isAnalyzing,
+            isWordsToFoodLoading: isAnalyzing && wordsToFoodText != nil,
             analysisStartedAt: analysisStartedAt,
             reduceTransparency: reduceTransparency,
             reduceMotion: reduceMotion,
@@ -476,19 +501,30 @@ struct AddMealSheet: View {
             showAIConsent = true
             return
         }
+
+        let text = query
+        let slot = selectedMealType
+        let barcodeCode = pendingBarcodeCode
+        let usesWordsAnimation = barcodeCode == nil
+
+        isInputFocused = false
         isAnalyzing = true
-        RafeFeedback.haptic(.soft(0.7))
+        wordsToFoodText = usesWordsAnimation ? text : nil
+        analysisHandoffDraft = nil
+        if !usesWordsAnimation {
+            RafeFeedback.haptic(.soft(0.7))
+        }
         analysisMessageIndex = 0
         sproutPulse = false
         errorText = nil
         showWeeklyWhisper = false
         analysisStartedAt = Date()
-        let text = query
-        let slot = selectedMealType
-        let barcodeCode = pendingBarcodeCode
-        Task {
+
+        analysisTask = Task {
             do {
                 let result = try await analysisService.analyzeMealText(text)
+                guard !Task.isCancelled, isComposerVisible else { return }
+
                 var draft = MealDraft(analysis: result, source: barcodeCode == nil ? .text : .barcode)
                 draft.mealType = slot
                 if let barcodeCode {
@@ -500,11 +536,18 @@ struct AddMealSheet: View {
                     draft.barcodeGrams = totalItemGrams > 0 ? totalItemGrams : RootNorm.grams(in: text)
                     pendingBarcodeCode = nil
                 }
-                isAnalyzing = false
-                analysisStartedAt = nil
-                RafeFeedback.haptic(.success)
-                pushReview(draft)
+
+                analysisTask = nil
+                if usesWordsAnimation {
+                    analysisHandoffDraft = draft
+                } else {
+                    isAnalyzing = false
+                    analysisStartedAt = nil
+                    RafeFeedback.haptic(.success)
+                    pushReview(draft)
+                }
             } catch {
+                guard !Task.isCancelled, isComposerVisible else { return }
                 if !(error is WeeklyModelAnalysisLimitReached) {
                     RafeFeedback.haptic(.warning)
                     withAnimation(.easeInOut(duration: 0.25)) {
@@ -513,8 +556,20 @@ struct AddMealSheet: View {
                 }
                 isAnalyzing = false
                 analysisStartedAt = nil
+                analysisHandoffDraft = nil
+                wordsToFoodText = nil
+                analysisTask = nil
             }
         }
+    }
+
+    private func finishAnalysisHandoff() {
+        guard isComposerVisible, let draft = analysisHandoffDraft else { return }
+        analysisHandoffDraft = nil
+        wordsToFoodText = nil
+        isAnalyzing = false
+        analysisStartedAt = nil
+        pushReview(draft)
     }
 
     // MARK: - Permission-gated entry points
@@ -673,28 +728,67 @@ struct MealInputCard: View {
     var onCamera: () -> Void
     var onBarcode: () -> Void
     var onSavedMeals: () -> Void
+    var onTalk: () -> Void = {}
     var rootPanel: RootResultsPanel? = nil
+    var loadingText: String? = nil
+    var loadingFinished = false
+    var onLoadingComplete: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("rafe.addmeal.headerHintShown") private var headerHintShown = false
+    @State private var showHeaderHint = false
     @ObservedObject private var gk = Gatekeeper.shared
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 8) {
-                TextField("Type a meal naturally…", text: $text, axis: .vertical)
-                    .font(.title3.weight(.medium))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(3...6)
-                    .focused(focus)
-                    .padding(.leading, 18)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
-                    .accessibilityLabel(Text("Describe your meal"))
+            ZStack {
+                HStack(alignment: .top, spacing: 8) {
+                    TextField("Type a meal naturally…", text: $text, axis: .vertical)
+                        .font(.title3.weight(.medium))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(3...6)
+                        .focused(focus)
+                        .padding(.leading, 18)
+                        .padding(.top, 16)
+                        .padding(.bottom, 8)
+                        .accessibilityLabel(Text("Describe your meal"))
 
-                recentsButton
+                    HStack(spacing: 0) {
+                        savedMealsButton
+                        recentsButton
+                    }
                     .padding(.trailing, 8)
                     .padding(.top, 10)
+                }
+                .opacity(loadingText == nil ? 1 : 0)
+                .accessibilityHidden(loadingText != nil)
+                .disabled(loadingText != nil)
+
+                if let loadingText {
+                    WordsToFoodLoadingView(
+                        text: loadingText,
+                        isFinished: loadingFinished,
+                        onHandOffComplete: onLoadingComplete
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                Text("Saved · Recent")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Theme.surfaceInset))
+                    .overlay(Capsule().stroke(Theme.hairline, lineWidth: 0.8))
+                    .padding(.trailing, 12)
+                    .padding(.top, 54)
+                    .opacity(showHeaderHint && loadingText == nil ? 1 : 0)
+                    .accessibilityHidden(!showHeaderHint)
+                    .allowsHitTesting(false)
             }
             .frame(minHeight: 124, alignment: .top)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: loadingText != nil)
 
             if let rootPanel {
                 rootPanel
@@ -721,7 +815,7 @@ struct MealInputCard: View {
             HStack(spacing: 8) {
                 scanActionButton(title: "Camera", icon: "camera", id: .camera, action: onCamera)
                 scanActionButton(title: "Barcode", icon: "barcode.viewfinder", id: .barcode, action: onBarcode)
-                actionButton(title: "Saved meal", icon: "bookmark", action: onSavedMeals)
+                scanActionButton(title: "Talk", icon: "waveform", id: .voice, action: onTalk)
             }
             .frame(height: 72)
             .padding(.horizontal, 8)
@@ -749,6 +843,38 @@ struct MealInputCard: View {
                         lineWidth: focus.wrappedValue ? 1.5 : 1)
         )
         .animation(.easeInOut(duration: 0.2), value: focus.wrappedValue)
+        .disabled(loadingText != nil)
+        .task {
+            guard !headerHintShown else { return }
+            headerHintShown = true
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                showHeaderHint = true
+            }
+            do {
+                try await Task.sleep(nanoseconds: 2_500_000_000)
+            } catch {
+                return
+            }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                showHeaderHint = false
+            }
+        }
+    }
+
+    private var savedMealsButton: some View {
+        Button(action: onSavedMeals) {
+            Image(systemName: "bookmark")
+                .font(.system(size: 15, weight: .regular))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Theme.surfaceInset))
+                .overlay(Circle().stroke(Theme.hairline, lineWidth: 0.8))
+                .contentShape(Circle())
+        }
+        .frame(width: 44, height: 44)
+        .buttonStyle(HeaderIconPressStyle(reduceMotion: reduceMotion))
+        .accessibilityLabel(Text("Saved meals"))
+        .help("Open saved meals")
     }
 
     private var recentsButton: some View {
@@ -758,15 +884,18 @@ struct MealInputCard: View {
             }
         } label: {
             Image(systemName: "clock")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 15, weight: .regular))
                 .foregroundStyle(isRecentsOpen ? Theme.onPetal : Theme.textSecondary)
                 .frame(width: 34, height: 34)
                 .background(Circle().fill(isRecentsOpen ? Theme.petal : Theme.surfaceInset))
+                .overlay(Circle().stroke(isRecentsOpen ? Theme.petal : Theme.hairline, lineWidth: 0.8))
                 .contentShape(Circle())
         }
         .frame(width: 44, height: 44)
+        .buttonStyle(HeaderIconPressStyle(reduceMotion: reduceMotion))
         .accessibilityLabel(Text("Recent meals"))
         .accessibilityAddTraits(isRecentsOpen ? [.isSelected] : [])
+        .help("View recent meals")
     }
 
     private func scanActionButton(title: String, icon: String, id: GateID,
@@ -793,38 +922,31 @@ struct MealInputCard: View {
             TasteLockBadge(id: id)
                 .allowsHitTesting(false)
         }
-        .accessibilityLabel(Text(scanAccessibilityLabel(title: title, id: id)))
+        .accessibilityLabel(Text(scanAccessibilityLabel(title: id == .voice ? "Talk to log" : title, id: id)))
     }
 
     private func scanAccessibilityLabel(title: String, id: GateID) -> String {
+        let allowance = id == .voice ? "free voice logs" : "taste scans"
         switch gk.state(id) {
         case .tasteLeft(let remaining):
-            return "\(title), \(remaining) taste scans left"
+            return "\(title), \(remaining) \(allowance) left"
         case .locked:
-            return "\(title), 0 taste scans left, locked"
+            return "\(title), 0 \(allowance) left, locked"
         default:
             return title
         }
     }
 
-    private func actionButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.title3)
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .foregroundStyle(Theme.accent)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RafeAdaptiveTileShape().fill(Theme.surfaceInset))
-            .overlay(RafeAdaptiveTileShape().stroke(Theme.hairline, lineWidth: 0.8))
-            .contentShape(RafeAdaptiveTileShape())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(title))
+}
+
+private struct HeaderIconPressStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
+            .opacity(configuration.isPressed ? 0.76 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }
 
@@ -1025,6 +1147,7 @@ private struct RecentRow: View {
 struct BottomActions: View {
     var canAnalyze: Bool
     var isAnalyzing: Bool
+    var isWordsToFoodLoading = false
     var analysisStartedAt: Date? = nil
     var reduceTransparency: Bool
     var reduceMotion: Bool
@@ -1072,7 +1195,9 @@ struct BottomActions: View {
         if canAnalyze || isAnalyzing {
             if isAnalyzing {
                 HStack(spacing: 10) {
-                    RafeLogoAnimated(size: 44, autoPlay: .spinner)
+                    if !isWordsToFoodLoading {
+                        RafeLogoAnimated(size: 44, autoPlay: .spinner)
+                    }
                     Text("Analyzing…")
                         .font(.title3.weight(.bold))
                         .foregroundStyle(Theme.onPrimary)
@@ -1123,6 +1248,7 @@ struct BottomActions: View {
             .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
             .accessibilityLabel(Text("Add manually instead"))
             .help("Add manually instead")
+            .disabled(isWordsToFoodLoading)
         } else {
             Button(action: onManual) {
                 circle
@@ -1130,6 +1256,7 @@ struct BottomActions: View {
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(Text("Add manually instead"))
             .help("Add manually instead")
+            .disabled(isWordsToFoodLoading)
         }
     }
 }

@@ -73,6 +73,13 @@ struct MealDraft: Hashable {
         )
     }
 
+    /// An empty draft for an input method that builds it item by item, such
+    /// as Talk to log, where no single analysis produced the whole meal.
+    init(source: MealSource) {
+        self.init()
+        self.source = source
+    }
+
     /// Pre-fills the review from an analysis result.
     init(analysis: MealAnalysisResult, source: MealSource, imageLocalIdentifier: String? = nil) {
         self.init()

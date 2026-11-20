@@ -10,6 +10,13 @@ import Testing
 
 struct RafeWomenTests {
 
+    /// Runs the app-target Talk to log suites (nutrition, tools, gate and a
+    /// session over a fake wire) so they execute with the rest of the tests.
+    @Test @MainActor func talkToLogEnginePassesItsSuites() async {
+        let failures = await TalkToLogTests.runAll()
+        #expect(failures.isEmpty, "Talk to log: \(failures.joined(separator: "; "))")
+    }
+
     @Test func pipelinePreservesReviewShapeAcrossTenDescriptions() async throws {
         let samples = [
             "moonberry custard", "cloudberry cream tart", "buckwheat crepe pear jam",

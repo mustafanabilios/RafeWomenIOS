@@ -3,7 +3,7 @@ import StoreKit
 import WidgetKit
 
 enum GateID: String, CaseIterable, Codable, Identifiable {
-    case camera, barcode, savedMeals, ceremony, gardenerNotes, herbariumShare, tideInsights, bloomNotify, window
+    case camera, barcode, savedMeals, ceremony, gardenerNotes, herbariumShare, tideInsights, bloomNotify, window, voice
     var id: String { rawValue }
 }
 
@@ -37,6 +37,8 @@ struct GateSpec {
             value: "One gentle note when yesterday’s flower opens — Premium mornings.")
         case .window:         return .init(icon: "square.on.square.squared", title: "The home-screen window",
             value: "Your whole garden on your home screen — a Premium room.")
+        case .voice:          return .init(icon: "mic.fill", title: "The voice gate",
+            value: "You’ve used your 3 free voice logs. Talk to log is part of Pro.")
         }
     }
 }
@@ -87,7 +89,7 @@ final class Gatekeeper: ObservableObject {
     func state(_ id: GateID) -> GateState {
         if premium { return .open }
         switch id {
-        case .camera, .barcode:
+        case .camera, .barcode, .voice:
             let left = GateConfig.tasteScans - used(id)
             return left > 0 ? .tasteLeft(left) : .locked
         case .savedMeals:

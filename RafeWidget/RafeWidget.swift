@@ -243,6 +243,7 @@ struct RafeWidgetBundle: WidgetBundle {
         RafeAddMealControl()
         RafeCameraMealControl()
         RafeLogWeightControl()
+        RafeTalkToLogControl()
     }
 }
 

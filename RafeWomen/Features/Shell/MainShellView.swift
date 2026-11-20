@@ -25,6 +25,7 @@ struct MainShellView: View {
 
     @State private var selection: Destination = .home
     @State private var isAddMealPresented = false
+    @State private var isTalkToLogPresented = false
     @State private var waterExperiencePresented = false
     @EnvironmentObject private var settingsData: RafeOnboardingData
     @EnvironmentObject private var paywallCoordinator: PaywallCoordinator
@@ -102,6 +103,10 @@ struct MainShellView: View {
             settingsData.showAddRequested = false
             isAddMealPresented = true
         }
+        .onChange(of: settingsData.showTalkRequested) { _, requested in
+            guard requested else { return }
+            handleTalkRequest()
+        }
         .onChange(of: settingsData.focusHomeRequested) { _, requested in
             guard requested else { return }
             settingsData.focusHomeRequested = false
@@ -157,6 +162,7 @@ struct MainShellView: View {
                 LiquidGlassBar(
                     selection: rafeTabBinding,
                     onAdd: { isAddMealPresented = true },
+                    onTalk: requestTalkToLog,
                     mealsToday: mealStats.todayCount
                 )
                 .padding(.bottom, 6)
@@ -168,7 +174,8 @@ struct MainShellView: View {
             // day the user is looking at (nil = now for Today).
             AddMealSheet(
                 initialMealType: MealDraft.guessedMealType(),
-                entryDate: addMealEntryDate
+                entryDate: addMealEntryDate,
+                onTalk: openTalkFromAddMeal
             )
             .rafeCenteredContent()
         }
@@ -181,6 +188,10 @@ struct MainShellView: View {
                 )
                 .rafeCenteredContent()
             }
+        }
+        .fullScreenCover(isPresented: $isTalkToLogPresented) {
+            TalkToLogView(entryDate: addMealEntryDate)
+                .rafeCenteredContent()
         }
         // A tapped life-stage notification lands on Home with the
         // life-stage tab selected (only when a stage is actually active).
@@ -224,6 +235,33 @@ struct MainShellView: View {
         if settingsData.showAddRequested {
             settingsData.showAddRequested = false
             isAddMealPresented = true
+        }
+        if settingsData.showTalkRequested {
+            handleTalkRequest()
+        }
+    }
+
+    @MainActor
+    private func requestTalkToLog() {
+        guard TalkToLogGate.open() else { return }
+        isTalkToLogPresented = true
+    }
+
+    @MainActor
+    private func openTalkFromAddMeal() {
+        isAddMealPresented = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            requestTalkToLog()
+        }
+    }
+
+    @MainActor
+    private func handleTalkRequest() {
+        settingsData.showTalkRequested = false
+        if isAddMealPresented {
+            openTalkFromAddMeal()
+        } else {
+            requestTalkToLog()
         }
     }
 

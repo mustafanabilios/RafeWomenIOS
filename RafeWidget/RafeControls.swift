@@ -82,3 +82,16 @@ struct RafeLogWeightControl: ControlWidget {
         .description("Opens Rafe straight on Log weight.")
     }
 }
+
+struct RafeTalkToLogControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: RafeControlKind.talkToLog) {
+            ControlWidgetButton(action: RafeOpenScreenIntent(.talkToLog)) {
+                Label("Rafe · Talk to log", systemImage: "waveform")
+            }
+            .tint(RafeControlTint.pine)
+        }
+        .displayName("Talk to log")
+        .description("Opens Rafe ready to listen to your meal.")
+    }
+}

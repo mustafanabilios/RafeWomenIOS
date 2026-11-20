@@ -38,6 +38,9 @@ enum MealSource: String, Codable {
     case camera
     case barcode
     case saved
+    /// Logged by speaking to the companion. The raw value is stored in
+    /// `sourceRaw`, so this adds no property and no schema change.
+    case voice
 }
 
 /// Lifecycle of an AI meal analysis. Analysis is optional and always

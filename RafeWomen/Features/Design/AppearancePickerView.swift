@@ -9,6 +9,7 @@ struct AppearancePickerView: View {
     @ObservedObject private var themePurchases = ThemePurchaseStore.shared
     @State private var purchaseMessage: String?
     @AppStorage("appearance") private var appearanceRaw = AppearanceOption.system.rawValue
+    @AppStorage(GrowthPlantStore.Key.enabled) private var gardenEnabled = true
 
     private let themes: [RafeThemeID] = [.meadowLinen, .pearlPeony, .velvetVerdigris, .ivoryOnyx]
 
@@ -46,6 +47,7 @@ struct AppearancePickerView: View {
                         }
                         .disabled(themePurchases.isBusy)
                     }
+                    gardenSection
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 12)
@@ -128,6 +130,26 @@ struct AppearancePickerView: View {
             .pickerStyle(.segmented)
             .accessibilityLabel("Color mode")
         }
+    }
+
+    /// The one switch for the first-meal plant on Home. Off, the summary
+    /// card is exactly what it was before the plant existed.
+    private var gardenSection: some View {
+        Toggle(isOn: $gardenEnabled) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Garden")
+                    .font(.rafeHeadline)
+                    .foregroundStyle(Theme.textPrimary)
+                Text("Show your plant growing on Home since your first meal.")
+                    .font(.rafeFootnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .tint(Theme.accent)
+        .padding(.top, 4)
+        .accessibilityLabel(Text("Garden"))
+        .accessibilityHint(Text("Show your plant growing on Home since your first meal."))
     }
 
     private func lockedLevelLabel(_ theme: RafeThemeID) -> String {

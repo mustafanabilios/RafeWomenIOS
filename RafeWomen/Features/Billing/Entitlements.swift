@@ -5,7 +5,7 @@ import Combine
 /// point is the ENTIRE cost of shipping a new Pro feature. Only features the
 /// app actually gates belong here — the paywall reads this list verbatim.
 enum ProFeature: String, CaseIterable, Identifiable {
-    case unlimitedAnalyses, premiumThemes, diaryExport, fullHistory
+    case unlimitedAnalyses, premiumThemes, diaryExport, fullHistory, talkToLog
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -13,6 +13,7 @@ enum ProFeature: String, CaseIterable, Identifiable {
         case .premiumThemes: "All premium themes"
         case .diaryExport: "Diary export, anytime"
         case .fullHistory: "Every bloom since day one"
+        case .talkToLog: "Talk to log, anytime"
         }
     }
     var whisper: String {
@@ -21,6 +22,7 @@ enum ProFeature: String, CaseIterable, Identifiable {
         case .premiumThemes: "Pearl, Ivory and Velvet, all yours."
         case .diaryExport: "A tidy PDF for you or your doctor."
         case .fullHistory: "Older blooms stay open for you."
+        case .talkToLog: "Speak every meal with your companion."
         }
     }
 }

@@ -63,9 +63,10 @@ final class RafeOnboardingData: ObservableObject {
     @Published var focusHomeRequested = false
     @Published var showWindowRequested = false
     @Published var focusYouRequested = false
-    /// Runtime-only Control Center requests: never persisted, never synced.
+    /// Runtime-only widget and Control Center requests: never persisted, never synced.
     @Published var addOpenCameraRequested = false
     @Published var showLogWeightRequested = false
+    @Published var showTalkRequested = false
 
     // Live estimate math (kcal/day). Educational only — never medical advice.
     var bmr: Double { 10 * weight + 6.25 * height - 5 * age - 161 }

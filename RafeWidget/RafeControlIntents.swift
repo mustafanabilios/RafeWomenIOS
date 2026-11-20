@@ -10,6 +10,7 @@ enum RafeControlKind {
     static let addMeal = "com.mustafanabil.rafe.control.addMeal"
     static let cameraMeal = "com.mustafanabil.rafe.control.cameraMeal"
     static let logWeight = "com.mustafanabil.rafe.control.logWeight"
+    static let talkToLog = "com.mustafanabil.rafe.control.talkToLog"
 }
 
 extension Notification.Name {
@@ -164,13 +165,14 @@ struct RafeAddWaterIntent: AppIntent {
 }
 
 enum RafeScreen: String, AppEnum {
-    case addMeal, cameraMeal, logWeight
+    case addMeal, cameraMeal, logWeight, talkToLog
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Rafe screen"
     static let caseDisplayRepresentations: [RafeScreen: DisplayRepresentation] = [
         .addMeal: "Add meal",
         .cameraMeal: "Add meal by camera",
-        .logWeight: "Log weight"
+        .logWeight: "Log weight",
+        .talkToLog: "Talk to log"
     ]
 
     var route: URL {
@@ -179,6 +181,7 @@ enum RafeScreen: String, AppEnum {
         case .addMeal: raw = "rafe://meal/add"
         case .cameraMeal: raw = "rafe://meal/add?camera=1"
         case .logWeight: raw = "rafe://weight/log"
+        case .talkToLog: raw = "rafe://meal/add?talk=1"
         }
         return URL(string: raw) ?? URL(fileURLWithPath: "/")
     }
@@ -187,7 +190,7 @@ enum RafeScreen: String, AppEnum {
 /// Opens the app (OpenIntent), so perform() runs in the app process.
 struct RafeOpenScreenIntent: OpenIntent {
     static let title: LocalizedStringResource = "Open in Rafe"
-    static let description = IntentDescription("Opens Rafe on Add meal, the meal camera or Log weight.")
+    static let description = IntentDescription("Opens Rafe on Add meal, Talk to log, the meal camera or Log weight.")
 
     @Parameter(title: "Screen")
     var target: RafeScreen

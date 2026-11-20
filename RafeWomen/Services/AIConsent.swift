@@ -31,6 +31,14 @@ struct AIConsentSheet: View {
                     .foregroundStyle(Color.rafeSub)
                     .multilineTextAlignment(.center)
                     .lineSpacing(3)
+                // The public privacy page must carry the same fact: live
+                // voice is streamed to Gemini only to estimate the meal and
+                // is not stored by Rafe. Update it when that page moves.
+                Text("If you talk to log, your voice is streamed to the same service only to estimate the meal. Rafe never keeps the audio or a transcript.")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
                 Link("Privacy Policy", destination: RafeLegal.privacyURL)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.rafeBrand)

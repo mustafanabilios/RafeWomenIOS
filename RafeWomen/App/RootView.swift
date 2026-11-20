@@ -286,11 +286,15 @@ struct RootView: View {
                 NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
             }
         case "add", "meal":
-            let rawType = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "type" })?.value
+            let queryItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            if queryItems.contains(where: { $0.name == "talk" && $0.value == "1" }) {
+                guard hasOnboarded else { return }
+                onboardingData.showTalkRequested = true
+                return
+            }
+            let rawType = queryItems.first(where: { $0.name == "type" })?.value
             onboardingData.addPresetType = widgetMealType(rawType)
-            onboardingData.addOpenCameraRequested = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "camera" })?.value == "1"
+            onboardingData.addOpenCameraRequested = queryItems.first(where: { $0.name == "camera" })?.value == "1"
             onboardingData.showAddRequested = true
         case "weight":
             onboardingData.focusYouRequested = true

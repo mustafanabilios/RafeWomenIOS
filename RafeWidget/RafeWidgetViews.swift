@@ -143,6 +143,10 @@ struct RafeWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var talkToLogURL: URL {
+        URL(string: "rafe://meal/add?talk=1") ?? RafeWidgetRoute.addMeal
+    }
+
     private var macroColumn: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
@@ -161,17 +165,29 @@ struct RafeWidgetView: View {
             MacroRow(name: "Carbs", value: s.carbs, goal: s.carbsGoal, color: p.amber, p: p)
             MacroRow(name: "Fat", value: s.fat, goal: s.fatGoal, color: p.periwinkle, p: p)
 
-            Link(destination: RafeWidgetRoute.addMeal) {
-                HStack(spacing: 4) {
-                    PlusGlyph(color: p.cream).frame(width: 9, height: 9)
-                    Text("Log meal").font(.system(size: 10.5, weight: .bold))
+            HStack(spacing: 5) {
+                Link(destination: talkToLogURL) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "waveform").font(.system(size: 8, weight: .bold))
+                        Text("Talk").font(.system(size: 9.5, weight: .bold))
+                    }
+                    .lineLimit(1)
+                    .foregroundStyle(p.green)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 30)
+                    .background(Capsule().fill(p.green.opacity(0.12)))
                 }
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .foregroundStyle(p.cream)
-                .frame(maxWidth: .infinity)
-                .frame(height: 30)
-                .background(Capsule().fill(p.green))
+                Link(destination: RafeWidgetRoute.addMeal) {
+                    HStack(spacing: 3) {
+                        PlusGlyph(color: p.cream).frame(width: 8, height: 8)
+                        Text("Log").font(.system(size: 9.5, weight: .bold))
+                    }
+                    .lineLimit(1)
+                    .foregroundStyle(p.cream)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 30)
+                    .background(Capsule().fill(p.green))
+                }
             }
         }
         .frame(maxWidth: .infinity)

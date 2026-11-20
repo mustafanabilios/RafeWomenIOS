@@ -67,6 +67,7 @@ struct YouView: View {
     @State private var widgetUsed = false
     @AppStorage("rafe.you.appleIDMigration.v1") private var appleIDMigrationDone = false
     @AppStorage("rafe.ai.consent.v1") private var aiConsentGranted = false
+    @AppStorage(TalkToLogSettings.companionVoiceKey) private var companionVoiceEnabled = true
     @AppStorage("rafe.donate.consent") private var donationConsent = false
     @AppStorage("rafe.donate.optOut") private var donationOptOut = false
     @AppStorage(RafeFeedback.enabledKey) private var feedbackEnabled = true
@@ -587,6 +588,20 @@ struct YouView: View {
                     Text(aiConsentGranted
                          ? "Meal details may be sent to Google to estimate nutrition."
                          : "Gemini estimates are off until you allow them.")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                }
+            }
+            .tint(Color.rafeBrand)
+            .padding(.vertical, 8)
+            Toggle(isOn: $companionVoiceEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Rafe speaks back")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Color.rafeStroke)
+                    Text(companionVoiceEnabled
+                         ? "Hear the companion's voice during Talk to log."
+                         : "Read Rafe's short replies instead of hearing them.")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(Color.rafeSub)
                 }

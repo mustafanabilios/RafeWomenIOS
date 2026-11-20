@@ -8,46 +8,34 @@ struct WhatsNewHighlight: Identifiable {
 }
 
 enum WhatsNewContent {
-    static let catalogID = "2026-11-16-fresh-in-rafe"
+    static let catalogID = "2026-11-20-garden-talk"
 
     static var presentationID: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "15"
         return "\(catalogID)-\(build)"
     }
 
-    static let title = "Fresh in Rafe"
-    static let subtitle = "A few little touches to make every day feel lighter."
+    static let title = "Something new is growing"
+    static let subtitle = "A little garden of your own, and a softer way to log."
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
-            id: "smoother",
+            id: "garden",
+            symbol: "leaf",
+            title: "A seed of your own",
+            detail: "A little seed is planted on Home. Keep logging and it grows with you, into a tree over the year. Prefer it hidden? You \u{2192} Appearance \u{2192} Garden."
+        ),
+        WhatsNewHighlight(
+            id: "talk-to-log",
+            symbol: "waveform",
+            title: "Talk to log",
+            detail: "Just tell Rafe what you ate, like talking to a friend, in your own words and dialect. It asks if something is unclear, you can correct it by voice, then it logs it."
+        ),
+        WhatsNewHighlight(
+            id: "talk-free",
             symbol: "sparkles",
-            title: "Smoother everywhere",
-            detail: "Switching tabs, logging water and scanning now feel lighter and quicker."
-        ),
-        WhatsNewHighlight(
-            id: "barcodes",
-            symbol: "barcode.viewfinder",
-            title: "Barcodes from around the world",
-            detail: "Products are now found worldwide through Open Food Facts. No match? Snap the nutrition label and Rafe reads it for you."
-        ),
-        WhatsNewHighlight(
-            id: "lock-screen",
-            symbol: "lock.iphone",
-            title: "Rafe on your Lock Screen",
-            detail: "Your calories as a petal ring and your water bottle, one glance away."
-        ),
-        WhatsNewHighlight(
-            id: "control-center",
-            symbol: "switch.2",
-            title: "One tap from Control Center",
-            detail: "Add water, log or snap a meal and log your weight without opening the app."
-        ),
-        WhatsNewHighlight(
-            id: "haptics-sounds",
-            symbol: "bell",
-            title: "Gentle haptics and little chimes",
-            detail: "Three soft chimes made just for Rafe. Turn them off anytime in You \u{2192} Haptics & sounds."
+            title: "Three free talks",
+            detail: "Your first 3 voice logs are on us. After that, Talk to log is part of Pro."
         )
     ]
 }

@@ -66,6 +66,22 @@
           }
         }
       }
+    },
+    "Preparing your meal…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing your meal…"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عم نجهّز وجبتك…"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
