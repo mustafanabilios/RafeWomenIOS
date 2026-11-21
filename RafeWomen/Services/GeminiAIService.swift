@@ -578,6 +578,33 @@ struct GeminiAIService: AIService {
         isPermanentInputIssue(error) || isInvalidKeyError(error)
     }
 
+    // MARK: - Live model discovery
+
+    static func discoverLiveModels(apiKey: String) async -> [String]? {
+        var request = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")!)
+        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
+        request.timeoutInterval = 4
+
+        struct LiveModelList: Decodable {
+            struct Entry: Decodable {
+                var name: String
+                var supportedGenerationMethods: [String]?
+            }
+            var models: [Entry]?
+        }
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+            let decoded = try JSONDecoder().decode(LiveModelList.self, from: data)
+            return (decoded.models ?? [])
+                .filter { ($0.supportedGenerationMethods ?? []).contains("bidiGenerateContent") }
+                .map { $0.name.replacingOccurrences(of: "models/", with: "") }
+        } catch {
+            return nil
+        }
+    }
+
     // MARK: - Model discovery
 
     private static let discoveryLock = NSLock()
@@ -887,13 +914,17 @@ struct GeminiAIService: AIService {
 // MARK: - Factory
 
 enum AIServiceFactory {
-    static func makeDefault() -> AIService {
+    static func makePipeline() -> AnalysisPipeline {
         #if DEBUG
         guard ApiKeyManager.shared.has(key: GeminiAIService.keyName) else {
             return AnalysisPipeline(modelService: MockAIService())
         }
         #endif
         return AnalysisPipeline(modelService: GeminiAIService())
+    }
+
+    static func makeDefault() -> AIService {
+        makePipeline()
     }
 }
 

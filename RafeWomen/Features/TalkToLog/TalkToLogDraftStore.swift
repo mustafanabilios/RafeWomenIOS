@@ -2,15 +2,41 @@
 //  TalkToLogDraftStore.swift
 //  RafeWomen
 //
-//  The live meal she is building by talking. Tools mutate this store; the
-//  sheet in PART 2 observes it. Totals are always the sum of the resolved
-//  items, and an item Rafe cannot resolve is kept but never given invented
-//  numbers — it blocks the save until the companion sorts it out.
+//  A live plate of independently resolving foods. Every item uses the same
+//  text analyzer as typed meals; failed items stay visible but never block a save.
 //
 
 import Foundation
 import SwiftData
 import SwiftUI
+
+struct TalkItem: Identifiable, Equatable {
+    enum State: Equatable {
+        case analyzing
+        case ready(TalkToLogAnalysis.Source)
+        case manual
+        case failed
+    }
+
+    let id: UUID
+    var name: String
+    var portion: String?
+    var food: FoodItem?
+    var previous: FoodItem?
+    var grams: Double?
+    var multiplier: Double = 1
+    var state: State
+    var generation: Int = 0
+    var addedAt: Date
+
+    var statusDescription: String {
+        switch state {
+        case .analyzing: "analyzing"
+        case .ready, .manual: "ready"
+        case .failed: "failed"
+        }
+    }
+}
 
 @MainActor
 final class TalkToLogDraftStore: ObservableObject {
@@ -18,65 +44,71 @@ final class TalkToLogDraftStore: ObservableObject {
     enum Phase: Equatable {
         case idle
         case listening
+        case thinking
         case speaking
+        case paused
         case failed(String)
         case saved
     }
 
-    /// What one tool call did to the draft.
     struct ItemChange: Equatable {
-        var resolved: Bool
         var itemID: UUID?
         var itemCount: Int
+        var status: String
     }
 
     struct ConfirmResult: Equatable {
         enum Status: Equatable {
             case saved
-            case needsResolution
             case empty
             case saveFailed
         }
         var status: Status
         var mealID: UUID?
-        var unresolved: [String]
+        var excluded: [String]
+    }
+
+    struct Clarification: Equatable {
+        var prompt: String
+        var options: [String]
+        var itemID: UUID?
+    }
+
+    struct RemovedItem: Equatable {
+        var item: TalkItem
+        var index: Int
     }
 
     typealias Saver = (Meal) throws -> Void
 
     @Published private(set) var draft: MealDraft
+    @Published private(set) var items: [TalkItem] = []
     @Published private(set) var caption: String = ""
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var inputLevel: Double = 0
     @Published private(set) var outputLevel: Double = 0
-    /// Items Rafe could not resolve. They are shown, never numbered.
-    @Published private(set) var unresolvedItemIDs: Set<UUID> = []
+    @Published private(set) var clarification: Clarification?
+    @Published private(set) var lastRemoved: RemovedItem?
+    @Published private(set) var draftStartedAt: Date?
 
+    private let analyzer: TalkToLogAnalyzing
     private let saver: Saver
-    private let pantryProvider: () -> [Meal]
     private let entryDate: Date?
-    private var itemSources: [UUID: TalkToLogNutritionSource] = [:]
+    private var analysisTasks: [UUID: Task<Void, Never>] = [:]
+    private var undoTask: Task<Void, Never>?
 
-    init(
-        entryDate: Date? = nil,
-        pantryProvider: @escaping () -> [Meal] = { [] },
-        saver: @escaping Saver
-    ) {
+    init(analyzer: TalkToLogAnalyzing, entryDate: Date? = nil, saver: @escaping Saver) {
+        self.analyzer = analyzer
         self.entryDate = entryDate
-        self.pantryProvider = pantryProvider
         self.saver = saver
         self.draft = MealDraft(source: .voice)
         self.draft.entryDate = entryDate
     }
 
-    /// The real saver: the same repository call and the same meal-logged
-    /// notification the review screen posts.
     static func live(modelContext: ModelContext, entryDate: Date? = nil) -> TalkToLogDraftStore {
         TalkToLogDraftStore(
+            analyzer: TalkToLogLiveAnalyzer(pipeline: AIServiceFactory.makePipeline()),
             entryDate: entryDate,
-            pantryProvider: {
-                (try? MealRepository(modelContext: modelContext).savedMeals()) ?? []
-            },
             saver: { meal in
                 try MealReviewView.log(meal, in: modelContext)
             }
@@ -85,16 +117,21 @@ final class TalkToLogDraftStore: ObservableObject {
 
     // MARK: - Lifecycle
 
-    /// A fresh conversation. Nothing is carried over from an earlier one.
     func begin() {
+        analysisTasks.values.forEach { $0.cancel() }
+        analysisTasks.removeAll()
+        undoTask?.cancel()
+        undoTask = nil
         draft = MealDraft(source: .voice)
         draft.entryDate = entryDate
-        itemSources = [:]
-        unresolvedItemIDs = []
+        items = []
         caption = ""
         inputLevel = 0
         outputLevel = 0
-        phase = .listening
+        clarification = nil
+        lastRemoved = nil
+        draftStartedAt = nil
+        phase = .idle
     }
 
     func setCaption(_ text: String) {
@@ -102,130 +139,191 @@ final class TalkToLogDraftStore: ObservableObject {
     }
 
     func appendCaption(_ delta: String) {
-        let combined = caption + delta
-        caption = String(combined.suffix(220))
+        caption = String((caption + delta).suffix(220))
     }
 
-    func setPhase(_ newValue: Phase) {
-        phase = newValue
+    func setClarification(_ value: Clarification?) {
+        clarification = value
+        if let value { setCaption(value.prompt) }
     }
+
+    func setPhase(_ newValue: Phase) { phase = newValue }
+
+    func pause() { phase = .paused }
+    func resume() { phase = .listening }
 
     func setLevels(input: Double? = nil, output: Double? = nil) {
         if let input { inputLevel = min(max(input, 0), 1) }
         if let output { outputLevel = min(max(output, 0), 1) }
     }
 
-    var hasItems: Bool { !draft.items.isEmpty }
-    var hasUnresolvedItems: Bool { !unresolvedItemIDs.isEmpty }
+    var hasItems: Bool { !items.isEmpty }
+    var isAddingUp: Bool { items.contains { $0.state == .analyzing } }
+    var excludedCount: Int { items.filter { $0.state == .failed }.count }
 
-    // MARK: - Tools
+    var savableItems: [FoodItem] {
+        items.compactMap { item in
+            switch item.state {
+            case .ready, .manual: item.food
+            case .analyzing, .failed: nil
+            }
+        }
+    }
 
+    // MARK: - Items
+
+    @discardableResult
     func addItem(name: String, portion: String?) -> ItemChange {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return ItemChange(resolved: false, itemID: nil, itemCount: draft.items.count)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else {
+            return ItemChange(itemID: nil, itemCount: items.count, status: "failed")
         }
-        let spokenPortion = portion?.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if let resolved = TalkToLogNutrition.resolve(
-            name: trimmed,
-            portion: spokenPortion,
-            pantry: pantryProvider()
-        ) {
-            draft.items.append(resolved.item)
-            itemSources[resolved.item.id] = resolved.source
-            recomputeTotals()
-            return ItemChange(resolved: true, itemID: resolved.item.id, itemCount: draft.items.count)
-        }
-
-        let placeholder = FoodItem(
-            name: trimmed,
-            portionDescription: spokenPortion,
-            calories: 0,
-            proteinGrams: 0,
-            carbohydrateGrams: 0,
-            fatGrams: 0
+        let trimmedPortion = cleanedPortion(portion)
+        let item = TalkItem(
+            id: UUID(), name: trimmedName, portion: trimmedPortion,
+            food: nil, previous: nil, grams: nil, state: .analyzing, addedAt: .now
         )
-        draft.items.append(placeholder)
-        unresolvedItemIDs.insert(placeholder.id)
+        if draftStartedAt == nil { draftStartedAt = item.addedAt }
+        items.append(item)
         recomputeTotals()
-        return ItemChange(resolved: false, itemID: placeholder.id, itemCount: draft.items.count)
+        resolve(item.id)
+        return ItemChange(itemID: item.id, itemCount: items.count, status: "analyzing")
     }
 
     @discardableResult
     func updateItem(id: String? = nil, name: String? = nil, portion: String? = nil) -> ItemChange {
         guard let index = indexOfItem(id: id, name: name) else {
-            return ItemChange(resolved: false, itemID: nil, itemCount: draft.items.count)
+            return ItemChange(itemID: nil, itemCount: items.count, status: "failed")
         }
-        let current = draft.items[index]
-        let spokenName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let newName = (spokenName?.isEmpty == false ? spokenName! : current.name)
-        let spokenPortion = portion?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let newPortion = spokenPortion?.isEmpty == false ? spokenPortion : current.portionDescription
-
+        let itemID = items[index].id
+        if let name {
+            let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleaned.isEmpty { items[index].name = cleaned }
+        }
+        if let portion { items[index].portion = cleanedPortion(portion) }
+        items[index].previous = items[index].food ?? items[index].previous
+        items[index].food = nil
+        items[index].state = .analyzing
         draft.userEditedAfterAnalysis = true
-
-        if let resolved = TalkToLogNutrition.resolve(
-            name: newName,
-            portion: newPortion,
-            pantry: pantryProvider()
-        ) {
-            var item = resolved.item
-            item.id = current.id
-            draft.items[index] = item
-            itemSources[current.id] = resolved.source
-            unresolvedItemIDs.remove(current.id)
-        } else {
-            var item = current
-            item.name = newName
-            item.portionDescription = newPortion
-            item.calories = 0
-            item.proteinGrams = 0
-            item.carbohydrateGrams = 0
-            item.fatGrams = 0
-            item.fiberGrams = nil
-            draft.items[index] = item
-            itemSources[current.id] = nil
-            unresolvedItemIDs.insert(current.id)
-        }
-
+        resolve(itemID)
         recomputeTotals()
-        return ItemChange(
-            resolved: !unresolvedItemIDs.contains(current.id),
-            itemID: current.id,
-            itemCount: draft.items.count
+        return ItemChange(itemID: itemID, itemCount: items.count, status: "analyzing")
+    }
+
+    func reanalyze(id: UUID, text: String, multiplier: Double) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        let parts = text.split(maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: { $0 == "," || $0 == "،" })
+        let name = parts.first.map(String.init)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !name.isEmpty else { return }
+        let portion: String?
+        if parts.count > 1 {
+            portion = cleanedPortion(String(parts[1]))
+        } else {
+            portion = nil
+        }
+        items[index].name = name
+        items[index].portion = portion
+        items[index].multiplier = [0.5, 1, 2, 3].contains(multiplier) ? multiplier : 1
+        items[index].previous = items[index].food ?? items[index].previous
+        items[index].food = nil
+        items[index].state = .analyzing
+        draft.userEditedAfterAnalysis = true
+        resolve(id)
+        recomputeTotals()
+    }
+
+    func setManualCalories(id: UUID, kcal: Double) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        analysisTasks[id]?.cancel()
+        analysisTasks[id] = nil
+        items[index].generation += 1
+        let old = items[index].food ?? items[index].previous
+        let oldCalories = old?.calories ?? 0
+        let calories = max(0, kcal)
+        let scale = oldCalories > 0 ? calories / oldCalories : 0
+        items[index].food = FoodItem(
+            id: old?.id ?? UUID(),
+            name: items[index].name,
+            portionDescription: items[index].portion ?? old?.portionDescription,
+            calories: calories,
+            proteinGrams: (old?.proteinGrams ?? 0) * scale,
+            carbohydrateGrams: (old?.carbohydrateGrams ?? 0) * scale,
+            fatGrams: (old?.fatGrams ?? 0) * scale,
+            fiberGrams: old?.fiberGrams.map { $0 * scale }
         )
+        items[index].previous = nil
+        items[index].state = .manual
+        draft.userEditedAfterAnalysis = true
+        recomputeTotals()
     }
 
     @discardableResult
     func removeItem(id: String? = nil, name: String? = nil) -> ItemChange {
         guard let index = indexOfItem(id: id, name: name) else {
-            return ItemChange(resolved: true, itemID: nil, itemCount: draft.items.count)
+            return ItemChange(itemID: nil, itemCount: items.count, status: "removed")
         }
-        let removed = draft.items.remove(at: index)
-        itemSources[removed.id] = nil
-        unresolvedItemIDs.remove(removed.id)
+        undoTask?.cancel()
+        lastRemoved = nil
+        var removed = items[index]
+        removed.generation += 1
+        analysisTasks[removed.id]?.cancel()
+        analysisTasks[removed.id] = nil
+        items.remove(at: index)
+        lastRemoved = RemovedItem(item: removed, index: index)
         draft.userEditedAfterAnalysis = true
         recomputeTotals()
-        return ItemChange(resolved: true, itemID: removed.id, itemCount: draft.items.count)
+
+        let removedID = removed.id
+        undoTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, let self, self.lastRemoved?.item.id == removedID else { return }
+            self.lastRemoved = nil
+        }
+        return ItemChange(itemID: removed.id, itemCount: items.count, status: "removed")
     }
 
-    /// Builds and stores the meal. Only a fully resolved draft may save, so a
-    /// meal can never be stored with invented or missing numbers.
-    func confirm(mealType: MealType? = nil) -> ConfirmResult {
-        guard !draft.items.isEmpty else {
-            return ConfirmResult(status: .empty, mealID: nil, unresolved: [])
+    @discardableResult
+    func undoRemove() -> Bool {
+        guard let removed = lastRemoved else { return false }
+        undoTask?.cancel()
+        undoTask = nil
+        lastRemoved = nil
+        let index = min(max(removed.index, 0), items.count)
+        items.insert(removed.item, at: index)
+        if removed.item.state == .analyzing {
+            resolve(removed.item.id)
         }
-        let unresolved = draft.items
-            .filter { unresolvedItemIDs.contains($0.id) }
-            .map(\.name)
-        guard unresolved.isEmpty else {
-            return ConfirmResult(status: .needsResolution, mealID: nil, unresolved: unresolved)
+        recomputeTotals()
+        return true
+    }
+
+    func retry(id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].state == .failed else { return }
+        items[index].previous = items[index].food ?? items[index].previous
+        items[index].food = nil
+        items[index].state = .analyzing
+        recomputeTotals()
+        resolve(id)
+    }
+
+    // MARK: - Confirmation
+
+    func confirm(mealType: MealType? = nil) async -> ConfirmResult {
+        let deadline = Date().addingTimeInterval(4)
+        while isAddingUp && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        let excluded = items.filter { $0.state == .failed }.map(\.name)
+        let foods = savableItems
+        guard !foods.isEmpty else {
+            return ConfirmResult(status: .empty, mealID: nil, excluded: excluded)
         }
 
         recomputeTotals()
+        draft.items = foods
         draft.mealType = mealType ?? MealDraft.guessedMealType(for: entryDate ?? .now)
-        draft.title = Self.title(for: draft.items, mealType: draft.mealType)
+        draft.title = Self.title(for: foods, mealType: draft.mealType)
         draft.entryDate = entryDate
         draft.source = .voice
         draft.analysisStatus = analysisStatus
@@ -234,22 +332,73 @@ final class TalkToLogDraftStore: ObservableObject {
             let meal = draft.makeMeal()
             try saver(meal)
             phase = .saved
-            return ConfirmResult(status: .saved, mealID: meal.id, unresolved: [])
+            return ConfirmResult(status: .saved, mealID: meal.id, excluded: excluded)
         } catch {
-            return ConfirmResult(status: .saveFailed, mealID: nil, unresolved: [])
+            return ConfirmResult(status: .saveFailed, mealID: nil, excluded: excluded)
         }
     }
 
-    // MARK: - Internals
+    // MARK: - Resolution
 
-    /// Honest status: a meal built from her own saved servings was never
-    /// analysed by a model, so it is not marked analyzed.
+    private func resolve(_ id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        analysisTasks[id]?.cancel()
+        items[index].generation += 1
+        let generation = items[index].generation
+        let name = items[index].name
+        let portion = items[index].portion
+        let multiplier = items[index].multiplier
+        let analyzer = self.analyzer
+
+        analysisTasks[id] = Task { [weak self, analyzer] in
+            var resolved: TalkToLogAnalysis?
+            for attempt in 0..<2 {
+                do {
+                    resolved = try await analyzer.analyze(name: name, portion: portion)
+                    break
+                } catch {
+                    guard attempt == 0 else { break }
+                    do {
+                        try await Task.sleep(nanoseconds: 1_200_000_000)
+                    } catch {
+                        return
+                    }
+                }
+            }
+            guard !Task.isCancelled, let self,
+                  let currentIndex = self.items.firstIndex(where: { $0.id == id }),
+                  self.items[currentIndex].generation == generation else { return }
+            self.analysisTasks[id] = nil
+            if let resolved {
+                self.items[currentIndex].food = Self.scaled(resolved.item, by: multiplier)
+                self.items[currentIndex].grams = resolved.grams.map { $0 * multiplier }
+                self.items[currentIndex].previous = nil
+                self.items[currentIndex].state = .ready(resolved.source)
+            } else {
+                self.items[currentIndex].state = .failed
+            }
+            self.recomputeTotals()
+        }
+    }
+
     private var analysisStatus: AnalysisStatus {
-        itemSources.values.contains(.localMatch) ? .analyzed : .notAnalyzed
+        items.contains { item in
+            if case .ready(.model) = item.state { return true }
+            if case .ready(.cache) = item.state { return true }
+            return false
+        } ? .analyzed : .notAnalyzed
     }
 
     private func recomputeTotals() {
-        let totals = TalkToLogNutrition.totals(of: draft.items)
+        let counted = items.compactMap { item -> FoodItem? in
+            switch item.state {
+            case .ready, .manual: item.food
+            case .analyzing: item.previous
+            case .failed: nil
+            }
+        }
+        draft.items = counted
+        let totals = TalkToLogNutrition.totals(of: counted)
         draft.calories = totals.calories
         draft.proteinGrams = totals.protein
         draft.carbohydrateGrams = totals.carbohydrates
@@ -259,20 +408,32 @@ final class TalkToLogDraftStore: ObservableObject {
 
     private func indexOfItem(id: String?, name: String?) -> Int? {
         if let id, let uuid = UUID(uuidString: id),
-           let index = draft.items.firstIndex(where: { $0.id == uuid }) {
+           let index = items.firstIndex(where: { $0.id == uuid }) {
             return index
         }
         guard let name else { return nil }
         let key = RootNorm.key(name)
-        guard key.count >= 2 else { return nil }
-        if let index = draft.items.firstIndex(where: { RootNorm.key($0.name) == key }) {
-            return index
-        }
-        return draft.items.firstIndex { item in
-            let itemKey = RootNorm.key(item.name)
-            guard itemKey.count >= 3 else { return false }
-            return itemKey.contains(key) || key.contains(itemKey)
-        }
+        guard !key.isEmpty else { return nil }
+        return items.firstIndex { RootNorm.key($0.name) == key }
+    }
+
+    private func cleanedPortion(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
+    private static func scaled(_ food: FoodItem, by multiplier: Double) -> FoodItem {
+        FoodItem(
+            id: food.id,
+            name: food.name,
+            portionDescription: food.portionDescription,
+            calories: food.calories * multiplier,
+            proteinGrams: food.proteinGrams * multiplier,
+            carbohydrateGrams: food.carbohydrateGrams * multiplier,
+            fatGrams: food.fatGrams * multiplier,
+            fiberGrams: food.fiberGrams.map { $0 * multiplier }
+        )
     }
 
     static func title(for items: [FoodItem], mealType: MealType) -> String {

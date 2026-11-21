@@ -14,15 +14,30 @@ enum TalkToLogSettings {
     static let companionVoiceKey = "rafe.talk.companionVoice"
     static let holdTipKey = "rafe.talk.holdTipRemaining"
     static let sawFirstSessionKey = "rafe.talk.sawFirstSession"
+    static let liveModelsKey = "rafe.talk.liveModels"
+    private static let liveModelsCacheDuration: TimeInterval = 24 * 60 * 60
 
     /// The session is a conversation, not a background recorder.
-    static let maximumSessionDuration: TimeInterval = 120
+    static let maximumSessionDuration: TimeInterval = 180
+    static let pausedSocketGrace: TimeInterval = 60
     /// Quiet for this long and the session ends on its own.
     static let silenceTimeout: TimeInterval = 13
     /// The hold tip speaks up for the first few sessions, then rests.
     static let startingHoldTips = 3
 
     private static var defaults: UserDefaults { .standard }
+
+    static func cachedLiveModels(now: Date = .now) -> [String]? {
+        guard let entry = defaults.dictionary(forKey: liveModelsKey),
+              let savedAt = entry["savedAt"] as? Date,
+              now.timeIntervalSince(savedAt) < liveModelsCacheDuration,
+              let models = entry["models"] as? [String] else { return nil }
+        return models
+    }
+
+    static func cacheLiveModels(_ models: [String], at date: Date = .now) {
+        defaults.set(["models": models, "savedAt": date], forKey: liveModelsKey)
+    }
 
     /// On by default: the companion speaks until she turns it off.
     static var companionVoiceEnabled: Bool {

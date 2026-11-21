@@ -9,6 +9,17 @@ struct AnalysisRefinement: Sendable {
     let analysis: MealAnalysisResult
 }
 
+struct AnalysisOptions: Sendable, Equatable {
+    /// False means this call never reserves or spends a free weekly analysis.
+    var countsTowardWeeklyLimit: Bool = true
+    /// False makes model failures throw instead of returning an offline estimate.
+    var returnsOfflineFallback: Bool = true
+
+    static let standard = AnalysisOptions()
+    /// Talk has its own gate and spends it once on save.
+    static let talkToLog = AnalysisOptions(countsTowardWeeklyLimit: false, returnsOfflineFallback: false)
+}
+
 final class AnalysisRefinementStore: @unchecked Sendable {
     static let shared = AnalysisRefinementStore()
 
@@ -216,6 +227,9 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         var imgModel: String?
         var thinkingOff: Bool?
         var escalated: Bool?
+        #if DEBUG
+        var weeklyCounted: Bool?
+        #endif
         let timestamp: Date
 
         var prettyJSON: String {
@@ -264,9 +278,13 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
     }
 
     func analyzeMealText(_ text: String) async throws -> MealAnalysisResult {
+        try await analyzeMealText(text, options: .standard)
+    }
+
+    func analyzeMealText(_ text: String, options: AnalysisOptions) async throws -> MealAnalysisResult {
         let normalized = RootNorm.key(text)
         let key = normalized.count >= 3 ? Self.textCacheKey(normalized) : nil
-        return try await analyze(.text(text), key: key)
+        return try await analyze(.text(text), key: key, options: options)
     }
 
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
@@ -274,19 +292,22 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             throw MealImageNormalizationFailure()
         }
         let digest = SHA256.hash(data: normalized).map { String(format: "%02x", $0) }.joined()
-        return try await analyze(.image(normalized), key: "img:" + digest)
+        return try await analyze(.image(normalized), key: "img:" + digest, options: .standard)
     }
 
     private static func textCacheKey(_ normalizedText: String) -> String {
         SHA256.hash(data: Data(normalizedText.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    private func analyze(_ input: Input, key: String?) async throws -> MealAnalysisResult {
+    private func analyze(_ input: Input, key: String?, options: AnalysisOptions) async throws -> MealAnalysisResult {
         let totalStart = Date()
         var route = RoutingTrace(
             cacheKeyPrefix8: key.map { String($0.prefix(8)) } ?? "skipped-short",
             timestamp: .now
         )
+        #if DEBUG
+        route.weeklyCounted = options.countsTowardWeeklyLimit
+        #endif
         if case .image(let imageData) = input {
             route.imgBytes = imageData.count
             route.thinkingOff = true
@@ -298,7 +319,8 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             let localStart = Date()
             if case .text(let text) = input,
                let local = LocalPantryDB.match(text, minimumCoverage: 1.0, confidence: 0.8,
-                                               note: "Estimated from familiar pantry foods — review portions and adjust what feels right.") {
+                                               note: "Estimated from familiar pantry foods — review portions and adjust what feels right.",
+                                               allowsFuzzy: false) {
                 route.localMatch = LocalMatchRoute(name: local.name, score: local.score)
                 route.finalSource = "local"
                 let result = Self.reconcile(local.analysis)
@@ -330,7 +352,8 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         let localStart = Date()
         if case .text(let text) = input,
            let local = LocalPantryDB.match(text, minimumCoverage: 1.0, confidence: 0.8,
-                                           note: "Estimated from familiar pantry foods — review portions and adjust what feels right.") {
+                                           note: "Estimated from familiar pantry foods — review portions and adjust what feels right.",
+                                           allowsFuzzy: false) {
             route.localMatch = LocalMatchRoute(name: local.name, score: local.score)
             route.finalSource = "local"
             let result = Self.reconcile(local.analysis)
@@ -351,7 +374,9 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                      total: Date().timeIntervalSince(totalStart))
             return fallback
         }
-        let modelReservation = try WeeklyModelAnalysisLimit.shared.reserve(isPro: isPro)
+        let modelReservation = options.countsTowardWeeklyLimit
+            ? try WeeklyModelAnalysisLimit.shared.reserve(isPro: isPro)
+            : nil
         do {
             let raw = try await Self.request(input, using: model.service)
             var result = Self.reconcile(raw)
@@ -419,6 +444,12 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                 route.imgModel = (error as? Layer3FailureDetails)?.modelName ?? fallbackModel
                 route.thinkingOff = true
                 route.escalated = model.service is GeminiAIService
+            }
+            guard options.returnsOfflineFallback else {
+                route.finalSource = "error"
+                Self.log(cache: cacheTime, local: localTime, net: Date().timeIntervalSince(netStart),
+                         total: Date().timeIntervalSince(totalStart))
+                throw error
             }
             let localFallback = input.textValue.flatMap {
                 LocalPantryDB.match($0, minimumCoverage: 0, confidence: 0.4, note: Self.offlineNote)?.analysis
@@ -617,22 +648,40 @@ enum LocalPantryDB {
         private let lock = NSLock()
         private var remoteFoods: [Food] = []
         private var version: String?
+        private var revision = 0
 
-        func snapshot() -> ([Food], String?) {
+        func snapshot() -> (foods: [Food], version: String?, revision: Int) {
             lock.lock()
             defer { lock.unlock() }
-            return (remoteFoods, version)
+            return (remoteFoods, version, revision)
         }
 
         func replace(_ foods: [Food], version: String?) {
             lock.lock()
             remoteFoods = foods
             self.version = version
+            revision += 1
             lock.unlock()
         }
     }
 
+    private final class AliasTokenCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var revision: Int?
+        private var tokens = Set<String>()
+
+        func value(for revision: Int, build: () -> Set<String>) -> Set<String> {
+            lock.lock()
+            defer { lock.unlock() }
+            guard self.revision != revision else { return tokens }
+            tokens = build()
+            self.revision = revision
+            return tokens
+        }
+    }
+
     private static let remoteStore = RemoteStore()
+    private static let aliasTokenCache = AliasTokenCache()
 
     private struct Candidate {
         let food: Food
@@ -666,7 +715,7 @@ enum LocalPantryDB {
       {"n":"white rice","al":["رز","أرز"],"k":130,"p":3,"c":28,"f":0},
       {"n":"bulgur","al":["برغل"],"k":83,"p":3,"c":19,"f":0},
       {"n":"freekeh","al":["فريكة"],"k":341,"p":13,"c":72,"f":2},
-      {"n":"pita bread","al":["خبز","pite"],"k":275,"p":9,"c":56,"f":1},
+      {"n":"pita bread","al":["خبز","pite","pita","بيتا","خبز بيتا","خبز عربي","رغيف","رغيف خبز","رغيف خبز بيتا"],"k":275,"p":9,"c":56,"f":1,"piece":60},
       {"n":"labneh","al":["لبنة"],"k":180,"p":9,"c":6,"f":14},
       {"n":"yogurt","al":["لبن","زبادي"],"k":61,"p":4,"c":5,"f":3},
       {"n":"halloumi","al":["حلوم"],"k":320,"p":21,"c":2,"f":26},
@@ -784,7 +833,7 @@ enum LocalPantryDB {
       {"n":"greek salad","al":["سلطة يونانية"],"k":95,"p":3,"c":6,"f":7,"piece":200},
       {"n":"caesar salad","al":["سلطة سيزر","caesar"],"k":135,"p":6,"c":9,"f":9,"piece":200},
       {"n":"cucumber","al":["خيار","cucumber"],"k":16,"p":1,"c":4,"f":0,"piece":100},
-      {"n":"tomato","al":["طماطم","bandora"],"k":18,"p":1,"c":4,"f":0,"piece":120},
+      {"n":"tomato","al":["طماطم","bandora","بندورة","بندوره","بندورا","tomato"],"k":18,"p":1,"c":4,"f":0,"piece":120},
       {"n":"lettuce","al":["خس","khas"],"k":15,"p":1,"c":3,"f":0,"piece":60},
       {"n":"carrot","al":["جزر","carrot"],"k":41,"p":1,"c":10,"f":0,"piece":75},
       {"n":"bell pepper","al":["فلفل","felfel"],"k":31,"p":1,"c":6,"f":0,"piece":120},
@@ -887,20 +936,35 @@ enum LocalPantryDB {
 
     private static let bundledFoods: [Food] = (try? JSONDecoder().decode([Food].self, from: Data(data.utf8))) ?? []
 
-    private static var foods: [Food] {
+    private static func mergedFoods(remote: [Food]) -> [Food] {
         var merged = bundledFoods
-        for remote in remoteStore.snapshot().0 {
-            let key = RootNorm.key(remote.n)
+        for food in remote {
+            let key = RootNorm.key(food.n)
             if let index = merged.firstIndex(where: { RootNorm.key($0.n) == key }) {
-                merged[index] = remote
+                merged[index] = food
             } else {
-                merged.append(remote)
+                merged.append(food)
             }
         }
         return merged
     }
 
-    static var databaseVersion: String { remoteStore.snapshot().1 ?? "bundle" }
+    private static var foods: [Food] {
+        mergedFoods(remote: remoteStore.snapshot().foods)
+    }
+
+    private static var exactAliasTokens: Set<String> {
+        let snapshot = remoteStore.snapshot()
+        return aliasTokenCache.value(for: snapshot.revision) {
+            Set(mergedFoods(remote: snapshot.foods).flatMap { food in
+                ([food.n] + food.al).flatMap { alias in
+                    tokens(in: RootNorm.key(alias))
+                }
+            })
+        }
+    }
+
+    static var databaseVersion: String { remoteStore.snapshot().version ?? "bundle" }
 
     static func clearRemote() {
         remoteStore.replace([], version: nil)
@@ -926,7 +990,8 @@ enum LocalPantryDB {
         match(text, minimumCoverage: minimumCoverage, confidence: confidence, note: note)?.analysis
     }
 
-    static func match(_ text: String, minimumCoverage: Double, confidence: Double, note: String) -> Match? {
+    static func match(_ text: String, minimumCoverage: Double, confidence: Double, note: String,
+                      allowsFuzzy: Bool = true) -> Match? {
         let words = tokens(in: RootNorm.key(text)).filter { !stopWords.contains($0) && !$0.allSatisfy(\.isNumber) }
         guard !words.isEmpty else { return nil }
 
@@ -936,9 +1001,9 @@ enum LocalPantryDB {
             for alias in [food.n] + food.al {
                 let aliasWords = tokens(in: RootNorm.key(alias)).filter { !stopWords.contains($0) }
                 guard !aliasWords.isEmpty else { continue }
-                let contiguous = contiguousMatch(aliasWords, in: words)
+                let contiguous = contiguousMatch(aliasWords, in: words, allowsFuzzy: allowsFuzzy)
                 let indices = contiguous ?? words.indices.filter { index in
-                    aliasWords.contains { tokensMatch(words[index], $0) }
+                    aliasWords.contains { tokensMatch(words[index], $0, allowsFuzzy: allowsFuzzy) }
                 }
                 guard !indices.isEmpty else { continue }
                 let candidate = Candidate(food: food, inputIndices: indices, exactPhrase: contiguous != nil, order: order)
@@ -961,7 +1026,7 @@ enum LocalPantryDB {
             let newIndices = Set(candidate.inputIndices).subtracting(covered)
             guard !newIndices.isEmpty else { continue }
             covered.formUnion(newIndices)
-            let context = context(for: candidate.food, in: text)
+            let context = context(for: candidate.food, in: text, allowsFuzzy: allowsFuzzy)
             selected.append((candidate.food, portionGrams(in: context, pieceGrams: candidate.food.piece)))
         }
         let coverage = Double(covered.count) / Double(words.count)
@@ -1005,7 +1070,7 @@ enum LocalPantryDB {
         return 100
     }
 
-    private static func context(for food: Food, in text: String) -> String {
+    private static func context(for food: Food, in text: String, allowsFuzzy: Bool) -> String {
         let separators = [",", "،", ";", " and ", " with ", " plus ", " و ", " مع "]
         var separated = text
         for separator in separators {
@@ -1017,8 +1082,10 @@ enum LocalPantryDB {
             let aliases = [food.n] + food.al
             if aliases.contains(where: { alias in
                 let aliasWords = tokens(in: RootNorm.key(alias)).filter { !stopWords.contains($0) }
-                return contiguousMatch(aliasWords, in: clauseWords) != nil
-                    || clauseWords.contains(where: { word in aliasWords.contains { tokensMatch(word, $0) } })
+                return contiguousMatch(aliasWords, in: clauseWords, allowsFuzzy: allowsFuzzy) != nil
+                    || clauseWords.contains(where: { word in
+                        aliasWords.contains { tokensMatch(word, $0, allowsFuzzy: allowsFuzzy) }
+                    })
             }) {
                 return clause
             }
@@ -1039,17 +1106,22 @@ enum LocalPantryDB {
         value.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
     }
 
-    private static func contiguousMatch(_ alias: [String], in words: [String]) -> [Int]? {
+    private static func contiguousMatch(_ alias: [String], in words: [String], allowsFuzzy: Bool) -> [Int]? {
         guard alias.count <= words.count else { return nil }
         for start in 0...(words.count - alias.count) {
-            let matched = alias.indices.allSatisfy { tokensMatch(words[start + $0], alias[$0]) }
+            let matched = alias.indices.allSatisfy {
+                tokensMatch(words[start + $0], alias[$0], allowsFuzzy: allowsFuzzy)
+            }
             if matched { return Array(start..<(start + alias.count)) }
         }
         return nil
     }
 
-    private static func tokensMatch(_ lhs: String, _ rhs: String) -> Bool {
+    private static func tokensMatch(_ lhs: String, _ rhs: String, allowsFuzzy: Bool) -> Bool {
         if lhs == rhs { return true }
+        guard allowsFuzzy else { return false }
+        let aliases = exactAliasTokens
+        guard !(aliases.contains(lhs) && aliases.contains(rhs)) else { return false }
         let shorter = min(lhs.count, rhs.count)
         guard shorter >= 4 else { return false }
         return levenshtein(lhs, rhs) <= 1
