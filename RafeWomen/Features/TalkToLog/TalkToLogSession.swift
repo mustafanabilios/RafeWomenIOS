@@ -6,6 +6,7 @@
 //  are never transcribed or stored; only the companion's own reply can appear.
 //
 
+import AVFoundation
 import Foundation
 import SwiftData
 import SwiftUI
@@ -21,9 +22,9 @@ enum TalkToLogSessionError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .offline, .missingKey:
-            "I can't hear you right now. Try again in a moment, or type the meal instead."
+            "Rafe can't connect right now. Check your internet, then tap the mic to try again."
         case .noAudio:
-            "Rafe couldn't start listening. Try again, or type the meal instead."
+            "Rafe couldn't start the microphone. Tap the mic to try again."
         }
     }
 }
@@ -89,6 +90,7 @@ final class TalkToLogSession {
     private var pausedSocketTask: Task<Void, Never>?
     private var audioSendTail: Task<Void, Never>?
     private var backgroundObserver: NSObjectProtocol?
+    private var audioObservers: [NSObjectProtocol] = []
     private var setupFailures: [String: Error] = [:]
     private var modelsWithoutThinking: Set<String> = []
 
@@ -577,7 +579,13 @@ final class TalkToLogSession {
         }
         let wasActive = activeConnectionID == connectionID
         closeConnection(connectionID)
-        if wasActive, !isEnded, !isPaused {
+        guard wasActive, !isEnded, !isPaused else { return }
+        if store.hasItems {
+            // Never throw away a plate because the network blinked: pause, keep the
+            // items, and let her tap the mic to reconnect (or just tap Save).
+            pause(reason: .failure, closeSocket: true, stopAudio: true)
+            store.setCaption("Connection dropped. Your plate is safe. Tap the mic to keep going.")
+        } else {
             fail(with: TalkToLogSessionError.offline)
         }
     }
@@ -630,7 +638,8 @@ final class TalkToLogSession {
         guard now.timeIntervalSince(startedAt) >= config.maximumDuration else {
             if now.timeIntervalSince(lastActivityAt) >= config.silenceTimeout {
                 if store.hasItems {
-                    pause(reason: .silence, closeSocket: false, stopAudio: false)
+                    // Stop the mic too: no orange mic dot while nothing is listening.
+                    pause(reason: .silence, closeSocket: false, stopAudio: true)
                 } else {
                     end(reason: .silence)
                 }
@@ -641,7 +650,7 @@ final class TalkToLogSession {
     }
 
     func pause() {
-        pause(reason: nil, closeSocket: false, stopAudio: false)
+        pause(reason: nil, closeSocket: false, stopAudio: true)
     }
 
     private func pause(reason: EndReason?, closeSocket: Bool, stopAudio: Bool) {
@@ -687,9 +696,15 @@ final class TalkToLogSession {
         isPaused = false
         startedAt = .now
         lastActivityAt = .now
-        if !audioRunning, !startAudio() {
-            isPaused = true
-            store.pause()
+        // Always restart audio: a route change (AirPods) or interruption can leave the
+        // engine stopped even though we think it runs, which means a dead mic.
+        if audioRunning {
+            audio.stop()
+            audioRunning = false
+        }
+        if !startAudio() {
+            // startAudio() already ended the session with a clear message; don't
+            // overwrite it with .paused (that left a mic button that did nothing).
             return false
         }
         if isReady, activeConnection != nil {
@@ -701,18 +716,27 @@ final class TalkToLogSession {
             store.pause()
             return false
         }
+        // The new connection has no memory of the plate. Tell it what is already there,
+        // with ids, and say plainly not to add it again. The store also ignores any
+        // addItem for these foods for a short while (replay guard).
         let foods = store.items.map { item in
-            item.portion.map { "\(item.name) (\($0))" } ?? item.name
+            let label = item.portion.map { "\(item.name) (\($0))" } ?? item.name
+            return "id \(item.id.uuidString): \(label)"
         }
         if !foods.isEmpty {
+            store.beginReplayGuard()
+            let text = "Already on her plate (do NOT call addItem for these; use updateItem or removeItem with the id if she changes them): "
+                + foods.joined(separator: "; ")
+                + ". Only add foods she mentions from now on."
             let message: [String: Any] = [
                 "clientContent": [
-                    "turns": [["role": "user", "parts": [["text": "The meal so far: \(foods.joined(separator: "; ")). Continue from here."]]]],
+                    "turns": [["role": "user", "parts": [["text": text]]]],
                     "turnComplete": false
                 ]
             ]
             await send(message)
         }
+        store.setCaption("")
         store.resume()
         return true
     }
@@ -747,6 +771,8 @@ final class TalkToLogSession {
             NotificationCenter.default.removeObserver(backgroundObserver)
             self.backgroundObserver = nil
         }
+        audioObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        audioObservers.removeAll()
         audio.onCapture = nil
         audio.onInputLevel = nil
         audio.onOutputLevel = nil
@@ -769,6 +795,21 @@ final class TalkToLogSession {
     }
 
     private func observeBackgrounding() {
+        if let backgroundObserver { NotificationCenter.default.removeObserver(backgroundObserver) }
+        audioObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        audioObservers.removeAll()
+        // A phone call or Siri stops the audio engine behind our back. Pause and stop
+        // audio so the next mic tap restarts it cleanly.
+        let center = NotificationCenter.default
+        audioObservers.append(center.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
+            Task { @MainActor in
+                self?.pause(reason: .appMovedToBackground, closeSocket: false, stopAudio: true)
+            }
+        })
         backgroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didEnterBackgroundNotification,
             object: nil,

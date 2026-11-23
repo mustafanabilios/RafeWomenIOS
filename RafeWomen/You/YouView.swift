@@ -22,6 +22,12 @@ enum YouRoute: String, Identifiable {
     }
 }
 
+/// The level a celebration sheet is showing.
+private struct LevelCelebration: Identifiable {
+    let level: Int
+    var id: Int { level }
+}
+
 /// Shared detents for the You sheets. The card editor measures its own
 /// content and sets a `.height` detent, so it is left untouched here.
 private struct RouteDetents: ViewModifier {
@@ -209,15 +215,22 @@ struct YouView: View {
             )
             .rafeCenteredContent()
         }
-        .overlay {
-            if let celebrationLevel {
-                CelebrationView(level: celebrationLevel) {
-                    levelStore.markCelebrated(celebrationLevel)
-                    self.celebrationLevel = nil
-                }
-                .zIndex(5)
+        // Level-up is a Rafe bottom sheet (DesignSystem/RafeSheet.swift).
+        // Swiping it down counts as Continue: the level is marked celebrated.
+        .rafeSheet(item: Binding<LevelCelebration?>(
+            get: { celebrationLevel.map(LevelCelebration.init(level:)) },
+            set: { if $0 == nil { finishLevelCelebration() } }
+        )) { celebration in
+            CelebrationView(level: celebration.level) {
+                finishLevelCelebration()
             }
         }
+    }
+
+    private func finishLevelCelebration() {
+        guard let level = celebrationLevel else { return }
+        levelStore.markCelebrated(level)
+        celebrationLevel = nil
     }
 
     private var proGiftAnnouncement: some View {

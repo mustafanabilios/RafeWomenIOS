@@ -52,9 +52,9 @@ struct HomeDashboardView: View {
         let store: WaterStore
         let celebrateToken: Int
         let glowToken: Int
-        let namespace: Namespace.ID
         let isSource: Bool
-        let heroLinked: Bool
+        let heroAtScreen: Bool
+        let heroNamespace: Namespace.ID
         let onOpen: () -> Void
         let onAdd: (Int) -> Void
         let onSqueeze: () -> Void
@@ -66,9 +66,9 @@ struct HomeDashboardView: View {
                 visualLevel: store.visualLevel,
                 celebrateToken: celebrateToken,
                 glowToken: glowToken,
-                namespace: namespace,
                 isSource: isSource,
-                heroLinked: heroLinked,
+                heroAtScreen: heroAtScreen,
+                heroNamespace: heroNamespace,
                 onOpen: onOpen,
                 onAdd: onAdd,
                 onSqueeze: onSqueeze
@@ -112,11 +112,9 @@ struct HomeDashboardView: View {
     @State private var homeEcho: String? = nil
     @State private var showHistory = false
     @AppStorage(WaterGate.key) private var waterEnabled = true
-    @AppStorage(WaterDiagnostics.matchedGeometryKey) private var waterMatchedGeometryEnabled = true
+    @Namespace private var waterHeroNamespace
     @State private var waterStore: WaterStore?
-    @Namespace private var waterNamespace
-    @State private var waterHeroLinked = false
-    @State private var waterHeroToken = UUID()
+    @State private var heroAtScreen = false
     @State private var waterCelebrateToken = 0
     @State private var waterGlowToken = 0
     @State private var waterToast: String?
@@ -472,9 +470,9 @@ struct HomeDashboardView: View {
                         store: waterStore,
                         celebrateToken: waterCelebrateToken,
                         glowToken: waterGlowToken,
-                        namespace: waterNamespace,
-                        isSource: !waterExperiencePresented,
-                        heroLinked: waterHeroLinked,
+                        isSource: !heroAtScreen,
+                        heroAtScreen: heroAtScreen,
+                        heroNamespace: waterHeroNamespace,
                         onOpen: openWaterExperience,
                         onAdd: { _ = addWater($0) },
                         onSqueeze: squeezeWaterBottle
@@ -494,10 +492,10 @@ struct HomeDashboardView: View {
         if WaterGate.enabled, waterEnabled, let waterStore, waterExperiencePresented {
             WaterExperienceView(
                 store: waterStore,
-                namespace: waterNamespace,
-                showWater: waterExperiencePresented,
                 celebrateToken: waterCelebrateToken,
                 glowToken: waterGlowToken,
+                heroAtScreen: heroAtScreen,
+                heroNamespace: waterHeroNamespace,
                 onClose: closeWaterExperience,
                 onAddWater: addWater,
                 onUndoWater: undoLastWater,
@@ -505,7 +503,7 @@ struct HomeDashboardView: View {
                 showUndo: $showWaterUndo
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .transition(waterMatchedGeometryEnabled ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
+            .transition(.opacity)
             .zIndex(40)
         }
 
@@ -533,7 +531,9 @@ struct HomeDashboardView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeWidgetRepublish)) { _ in
             refreshWidgetSnapshot()
         }
-        .fullScreenCover(isPresented: $showHarvest) {
+        // The kind word is a bottom sheet now, so it is asked only after the
+        // harvest cover has fully gone (a sheet cannot open mid-dismissal).
+        .fullScreenCover(isPresented: $showHarvest, onDismiss: presentPendingHarvestKindWord) {
             HarvestMomentView(
                 days: min(gk.seedDay, 21),
                 flowers: seedFlowerCount,
@@ -604,8 +604,11 @@ struct HomeDashboardView: View {
             refreshWidgetSnapshot()
         }
         .onChange(of: waterExperiencePresented) { _, presented in
-            if !presented {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { settleWaterHero() }
+            guard !presented, heroAtScreen else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                heroAtScreen = false
             }
         }
         .onChange(of: waterEnabled) { _, enabled in
@@ -614,6 +617,7 @@ struct HomeDashboardView: View {
                 connectWaterStore()
             } else {
                 waterExperiencePresented = false
+                heroAtScreen = false
                 waterStore = nil
                 waterToast = nil
                 showWaterUndo = false
@@ -649,23 +653,20 @@ struct HomeDashboardView: View {
         }
         .onChange(of: currentCycleDay) { _, _ in refreshWidgetSnapshot() }
         .onAppear {
-            if !waterExperiencePresented { settleWaterHero() }
+            snapWaterHero()
             RafePerf.event("Home.appear")
             evaluateHarvestState()
             evaluateSeedMilestone()
             presentPendingHarvestKindWord()
             refreshWidgetSnapshot()
         }
-        .onChange(of: showHarvest) { _, isPresented in
-            if !isPresented { presentPendingHarvestKindWord() }
-        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                if !waterExperiencePresented { settleWaterHero() }
                 evaluateHarvestState()
                 evaluateSeedMilestone()
                 refreshWidgetSnapshot()
             } else if phase == .background {
+                snapWaterHero()
                 WaterDiagnostics.clearHomeRendered()
             }
         }
@@ -1228,19 +1229,13 @@ struct HomeDashboardView: View {
 
     private func openWaterExperience() {
         guard WaterGate.enabled, waterEnabled, !waterExperiencePresented else { return }
-        waterHeroToken = UUID()
-        if waterHeroLinked {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.62, dampingFraction: 0.82)) {
-                waterExperiencePresented = true
-            }
-            return
-        }
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { waterHeroLinked = true }
+        // Start the hero on the next run loop, outside the tap/long-press
+        // gesture transaction, so the spring is not merged with the
+        // squeeze release and the card bottle's last frame is committed.
         DispatchQueue.main.async {
             guard WaterGate.enabled, waterEnabled, !waterExperiencePresented else { return }
-            withAnimation(reduceMotion ? nil : .spring(response: 0.62, dampingFraction: 0.82)) {
+            withAnimation(WaterHero.animation(reduceMotion: reduceMotion)) {
+                heroAtScreen = true
                 waterExperiencePresented = true
             }
         }
@@ -1248,23 +1243,19 @@ struct HomeDashboardView: View {
 
     private func closeWaterExperience() {
         guard waterExperiencePresented else { return }
-        let token = UUID()
-        waterHeroToken = token
-        withAnimation(reduceMotion ? nil : .spring(response: 0.62, dampingFraction: 0.82)) {
+        withAnimation(WaterHero.animation(reduceMotion: reduceMotion)) {
+            heroAtScreen = false
             waterExperiencePresented = false
-        } completion: {
-            settleWaterHero(token)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { settleWaterHero(token) }
     }
 
-    /// Unlinks the card bottle once Water is closed, so it is always drawn in its own slot.
-    private func settleWaterHero(_ token: UUID? = nil) {
-        if let token, token != waterHeroToken { return }
-        guard !waterExperiencePresented, waterHeroLinked else { return }
+    private func snapWaterHero() {
+        guard heroAtScreen != waterExperiencePresented else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { waterHeroLinked = false }
+        withTransaction(transaction) {
+            heroAtScreen = waterExperiencePresented
+        }
     }
 
     private func squeezeWaterBottle() {
@@ -1554,7 +1545,9 @@ struct DailySummaryCard: View {
             guard gardenEnabled else { return }
             growthStore.sync(meals: growthMeals)
         }
-        .fullScreenCover(isPresented: $isPlantCardPresented) {
+        // A Rafe bottom sheet (DesignSystem/RafeSheet.swift); swipe down or
+        // tap above it closes it, like the old scrim tap did.
+        .rafeSheet(isPresented: $isPlantCardPresented) {
             plantCard
         }
     }
@@ -1698,7 +1691,6 @@ struct DailySummaryCard: View {
                 stage: growthStore.stage,
                 onClose: { isPlantCardPresented = false }
             )
-            .presentationBackground(.clear)
         }
     }
 

@@ -17,6 +17,7 @@ struct TalkToLogView: View {
     @State private var didCheckEntry = false
     @State private var isStarting = false
     @State private var showsHoldTip = false
+    @State private var confirmDiscard = false
 
     init(entryDate: Date? = nil) {
         self.entryDate = entryDate
@@ -45,6 +46,12 @@ struct TalkToLogView: View {
             AIConsentSheet(onAllow: startListening)
         }
         .onDisappear { session?.end(reason: .userEnded) }
+        .confirmationDialog("Discard this meal?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button("Discard", role: .destructive) { closeNow() }
+            Button("Keep logging", role: .cancel) {}
+        } message: {
+            Text("The foods on your plate haven't been saved yet.")
+        }
         .interactiveDismissDisabled()
         .presentationBackground(Theme.background)
     }
@@ -102,6 +109,15 @@ struct TalkToLogView: View {
     }
 
     private func close() {
+        // Closing with unsaved foods used to drop them silently.
+        if let store, store.hasItems, store.phase != .saved {
+            confirmDiscard = true
+            return
+        }
+        closeNow()
+    }
+
+    private func closeNow() {
         session?.end(reason: .userEnded)
         dismiss()
     }
@@ -207,6 +223,8 @@ private struct TalkToLogConversationView: View {
     @State private var savedItemCount = 0
     @State private var savedExcludedCount = 0
     @State private var freeLogsAfterSave: Int?
+    @State private var isSaving = false
+    @State private var awaitingResultID: UUID?
 
     private var isCompact: Bool { store.hasItems }
     private var layoutAnimation: Animation { reduceMotion ? .linear(duration: 0.01) : .timingCurve(0.22, 1, 0.36, 1, duration: 0.7) }
@@ -242,27 +260,37 @@ private struct TalkToLogConversationView: View {
                     scrollContent
                 }
 
-                if store.hasItems && !showSavedBloom {
-                    TalkPlateFooter(
-                        store: store,
-                        mealType: $selectedMealType,
-                        excludedCount: store.excludedCount,
-                        isAddingUp: store.isAddingUp,
-                        isSaving: store.isAddingUp,
-                        saveMessage: saveMessage,
-                        reduceMotion: reduceMotion,
-                        onSave: saveMeal
-                    )
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .zIndex(1)
+                // Footer and toast each animate in their own small container.
+                ZStack(alignment: .bottom) {
+                    if store.hasItems && !showSavedBloom {
+                        TalkPlateFooter(
+                            store: store,
+                            mealType: $selectedMealType,
+                            excludedCount: store.excludedCount,
+                            isAddingUp: store.isAddingUp,
+                            isSaving: store.isAddingUp || isSaving,
+                            saveMessage: saveMessage,
+                            reduceMotion: reduceMotion,
+                            onSave: saveMeal
+                        )
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
+                .animation(layoutAnimation, value: store.hasItems)
+                // The keyboard (editing a food) slides over the footer instead of
+                // pushing it up on top of the editor's Re-analyze button.
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+                .zIndex(1)
 
-                if let removed = store.lastRemoved, !showSavedBloom {
-                    TalkUndoToast(name: removed.item.name, onUndo: undoRemoved)
-                        .padding(.bottom, geometry.safeAreaInsets.bottom + 190)
-                        .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
-                        .zIndex(2)
+                ZStack(alignment: .bottom) {
+                    if let removed = store.lastRemoved, !showSavedBloom {
+                        TalkUndoToast(name: removed.item.name, onUndo: undoRemoved)
+                            .padding(.bottom, geometry.safeAreaInsets.bottom + 190)
+                            .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+                    }
                 }
+                .animation(reduceMotion ? .linear(duration: 0.01) : .spring(response: 0.45, dampingFraction: 0.78), value: store.lastRemoved?.item.id)
+                .zIndex(2)
 
                 if showSavedBloom {
                     TalkSavedBloom(
@@ -279,23 +307,37 @@ private struct TalkToLogConversationView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(layoutAnimation, value: isCompact)
-            .animation(reduceMotion ? .linear(duration: 0.01) : .spring(response: 0.45, dampingFraction: 0.78), value: store.lastRemoved?.item.id)
             .onChange(of: store.clarification?.prompt) { _, prompt in
                 showClarification(after: prompt)
             }
             .onChange(of: store.phase) { _, phase in
                 if phase == .saved { presentSavedBloom() }
             }
+            .onChange(of: selectedMealType) { _, type in store.setPreferredMealType(type) }
             .onChange(of: store.items) { _, items in
-                guard let openItemID,
-                      let item = items.first(where: { $0.id == openItemID }) else { return }
-                if case .ready = item.state {
-                    withAnimation(layoutAnimation) { self.openItemID = nil }
+                // Close the editor only when the Re-analyze she tapped finishes. The old
+                // code closed any open editor whenever *any* item changed, and the row
+                // toggled it again on top, so the editor flickered shut / reopened.
+                guard let id = awaitingResultID else { return }
+                guard let item = items.first(where: { $0.id == id }) else {
+                    awaitingResultID = nil
+                    return
+                }
+                switch item.state {
+                case .analyzing:
+                    break
+                case .ready, .manual:
+                    awaitingResultID = nil
+                    if openItemID == id { withAnimation(layoutAnimation) { openItemID = nil } }
+                case .failed:
+                    // Keep the editor open so she sees "Couldn't reach Rafe" and can retry.
+                    awaitingResultID = nil
                 }
             }
         }
         .background(Theme.background)
         .onAppear {
+            store.setPreferredMealType(selectedMealType)
             if let prompt = store.clarification?.prompt { showClarification(after: prompt) }
         }
     }
@@ -409,6 +451,7 @@ private struct TalkToLogConversationView: View {
                 guard let id else { return }
                 withAnimation(layoutAnimation) { proxy.scrollTo(id, anchor: .center) }
             }
+            .scrollDismissesKeyboard(.interactively)
         }
     }
 
@@ -438,7 +481,7 @@ private struct TalkToLogConversationView: View {
 
             if isFailed {
                 TalkCaptionView(
-                    text: "I can't hear you right now. Tap the mic to try again, or type the meal instead.",
+                    text: failureMessage,
                     compact: isCompact,
                     reduceMotion: reduceMotion
                 )
@@ -539,6 +582,7 @@ private struct TalkToLogConversationView: View {
                             onAnalyze: { text in
                                 // The field includes the chosen household quantity, so the
                                 // analyzer estimates that amount directly rather than scaling it twice.
+                                awaitingResultID = item.id
                                 store.reanalyze(id: item.id, text: text, multiplier: 1)
                             },
                             onManualCalories: { calories in
@@ -589,6 +633,14 @@ private struct TalkToLogConversationView: View {
     private var isFailed: Bool {
         if case .failed = store.phase { return true }
         return false
+    }
+
+    /// The real reason (microphone denied vs. offline), not one generic line.
+    private var failureMessage: String {
+        guard case .failed(let message) = store.phase, !message.isEmpty else {
+            return "I can't hear you right now. Tap the mic to try again."
+        }
+        return message
     }
 
     private var failureNeedsSettings: Bool {
@@ -677,12 +729,14 @@ private struct TalkToLogConversationView: View {
     }
 
     private func saveMeal() {
-        guard !store.isAddingUp, !store.savableItems.isEmpty else { return }
+        guard !isSaving, !store.isAddingUp, !store.savableItems.isEmpty else { return }
+        isSaving = true
         saveMessage = nil
         Task { @MainActor in
             let result = await store.confirm(mealType: selectedMealType)
+            isSaving = false
             switch result.status {
-            case .saved:
+            case .saved, .alreadySaved:
                 presentSavedBloom()
             case .empty:
                 saveMessage = "Nothing was ready to save yet. You can retry an item or keep talking."
@@ -1197,7 +1251,6 @@ private struct TalkItemRow: View {
     @State private var swipeOffset: CGFloat = 0
     @State private var dragStartOffset: CGFloat = 0
     @State private var horizontalDrag = false
-    @State private var verticalDrag = false
     @State private var editorText = ""
     @State private var multiplier = 1.0
     @State private var isEnteringCalories = false
@@ -1215,9 +1268,14 @@ private struct TalkItemRow: View {
             ZStack(alignment: .trailing) {
                 deletePanel
                 rowContent
-                    .offset(x: swipeOffset)
+                    // contentShape must come BEFORE offset. After offset it kept covering
+                    // the row's original frame, including the revealed red Delete area,
+                    // so tapping Delete hit this row's tap (which just closed the swipe).
                     .contentShape(Rectangle())
-                    .gesture(swipeGesture)
+                    .offset(x: swipeOffset)
+                    // A UIKit pan that only starts on a sideways move. A SwiftUI DragGesture
+                    // inside this ScrollView fights the scroll on iOS 18 (one of them loses).
+                    .gesture(swipePan)
                     .onTapGesture {
                         if swipeOffset < -1 {
                             withAnimation(reduceMotion ? .linear(duration: 0.01) : .spring(response: 0.45, dampingFraction: 0.78)) { swipeOffset = 0 }
@@ -1262,10 +1320,9 @@ private struct TalkItemRow: View {
             else { isEnteringCalories = false }
         }
         .onChange(of: item.state) { oldState, newState in
-            if case .ready = newState {
-                if case .analyzing = oldState { animateResolution() }
-                if isExpanded { onEdit() }
-            }
+            // Only the glow here. Closing the editor is the parent's job (it toggled
+            // twice when both did it).
+            if case .ready = newState, case .analyzing = oldState { animateResolution() }
         }
         .onChange(of: calories) { _, value in
             if !caloriesText.isEmpty && !isEnteringCalories { caloriesText = String(Int(value.rounded())) }
@@ -1419,43 +1476,49 @@ private struct TalkItemRow: View {
                     .font(.themeSans(size: 14, weight: .medium))
             }
             .foregroundStyle(Theme.onPrimary)
-            .frame(width: 96, height: 68)
+            .frame(width: max(96, -swipeOffset), height: 68)
             .background(Theme.berryAlert)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Delete \(item.name)"))
     }
 
-    private var swipeGesture: some Gesture {
-        DragGesture(minimumDistance: 8)
-            .onChanged { value in
-                let dx = value.translation.width
-                let dy = value.translation.height
-                if !horizontalDrag && !verticalDrag {
-                    if abs(dx) > abs(dy) {
-                        horizontalDrag = true
-                        dragStartOffset = swipeOffset
-                        onInteraction()
-                    } else if abs(dy) > abs(dx) {
-                        verticalDrag = true
-                    }
+    private var swipePan: TalkHorizontalPan {
+        TalkHorizontalPan(
+            onChanged: { dx in
+                if !horizontalDrag {
+                    horizontalDrag = true
+                    dragStartOffset = swipeOffset
+                    onInteraction()
                 }
+                swipeOffset = min(0, max(-240, dragStartOffset + dx))
+            },
+            onEnded: { dx, velocity in
                 guard horizontalDrag else { return }
-                swipeOffset = min(0, max(-130, dragStartOffset + dx))
-            }
-            .onEnded { _ in
-                defer {
-                    horizontalDrag = false
-                    verticalDrag = false
-                }
-                guard horizontalDrag else { return }
-                if swipeOffset < -48 {
-                    withAnimation(reduceMotion ? .linear(duration: 0.01) : .spring(response: 0.45, dampingFraction: 0.78)) { swipeOffset = -96 }
+                horizontalDrag = false
+                let predicted = dragStartOffset + dx + velocity * 0.25
+                if swipeOffset < -150 || predicted < -320 {
+                    // Full swipe deletes, like Mail. No snap-back: the row collapses away.
+                    onDelete()
+                } else if swipeOffset < -48 {
+                    settle(-96)
                     RafeFeedback.haptic(.light())
                 } else {
-                    withAnimation(reduceMotion ? .linear(duration: 0.01) : .spring(response: 0.45, dampingFraction: 0.78)) { swipeOffset = 0 }
+                    settle(0)
                 }
+            },
+            onCancelled: {
+                // Cancelled (e.g. the scroll took over): settle, never stay half open.
+                horizontalDrag = false
+                settle(swipeOffset < -48 ? -96 : 0)
             }
+        )
+    }
+
+    private func settle(_ offset: CGFloat) {
+        withAnimation(reduceMotion ? .linear(duration: 0.01) : .spring(response: 0.45, dampingFraction: 0.78)) {
+            swipeOffset = offset
+        }
     }
 
     private func loadEditor() {
@@ -1521,7 +1584,8 @@ private struct TalkItemEditor: View {
                     .environment(\.layoutDirection, TalkTextDirection.containsArabic(text) ? .rightToLeft : .leftToRight)
                     .focused($fieldFocused)
                     .submitLabel(.done)
-                    .onSubmit { fieldFocused = false }
+                    // Keyboard Done re-analyzes, the same as the button.
+                    .onSubmit { analyze() }
                     .accessibilityLabel(Text("Food and portion"))
             }
             .padding(.horizontal, 14)
@@ -1625,7 +1689,13 @@ private struct TalkItemEditor: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 0)
         .onChange(of: isAnalyzing) { _, analyzing in
-            guard analyzing, !reduceMotion else { return }
+            guard analyzing, !reduceMotion else {
+                // Stop the repeatForever pulse; otherwise it keeps redrawing after the result.
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { sparkle = false }
+                return
+            }
             sparkle = false
             withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) { sparkle = true }
         }
@@ -1725,35 +1795,27 @@ private struct TalkShimmer: View {
     }
 }
 
+/// Rolls digits with .numericText. The old TimelineView version could keep ticking
+/// at 30 fps per row forever, because its `paused` flag was only re-read on redraw.
 private struct TalkKcalCounter: View {
     let value: Double
     let reduceMotion: Bool
-    @State private var fromValue = 0.0
-    @State private var startDate = Date()
-    @State private var didAppear = false
+    @State private var shown = 0.0
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || !didAppear || Date.now.timeIntervalSince(startDate) >= 0.75)) { context in
-            let progress = reduceMotion ? 1 : min(1, max(0, context.date.timeIntervalSince(startDate) / 0.75))
-            let eased = 1 - pow(1 - progress, 3)
-            let shown = fromValue + (value - fromValue) * eased
-            Text("\(Int(shown.rounded()))")
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .accessibilityLabel(Text("\(Int(value.rounded())) kilocalories"))
-        }
-        .onAppear {
-            fromValue = 0
-            startDate = .now
-            didAppear = true
-        }
-        .onChange(of: value) { oldValue, newValue in
-            let elapsed = Date.now.timeIntervalSince(startDate)
-            let progress = min(1, max(0, elapsed / 0.75))
-            let eased = 1 - pow(1 - progress, 3)
-            fromValue = fromValue + (oldValue - fromValue) * eased
-            startDate = .now
-            if reduceMotion { fromValue = newValue }
+        Text("\(Int(shown.rounded()))")
+            .monospacedDigit()
+            .contentTransition(.numericText(value: shown))
+            .accessibilityLabel(Text("\(Int(value.rounded())) kilocalories"))
+            .onAppear { show(value) }
+            .onChange(of: value) { _, newValue in show(newValue) }
+    }
+
+    private func show(_ newValue: Double) {
+        if reduceMotion {
+            shown = newValue
+        } else {
+            withAnimation(.easeOut(duration: 0.75)) { shown = newValue }
         }
     }
 }
@@ -2146,4 +2208,46 @@ private struct TalkThinkingRing: View {
 
 private struct TalkFoodRowSpacer: View {
     var body: some View { Color.clear.frame(width: 0, height: 0) }
+}
+
+/// Horizontal-only pan for the swipe-to-delete row. It refuses to begin on a vertical
+/// move, so the plate's ScrollView keeps scrolling and the swipe always wins sideways.
+private struct TalkHorizontalPan: UIGestureRecognizerRepresentable {
+    var onChanged: (CGFloat) -> Void
+    var onEnded: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
+    var onCancelled: () -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let translation = recognizer.translation(in: recognizer.view).x
+        switch recognizer.state {
+        case .began, .changed:
+            onChanged(translation)
+        case .ended:
+            onEnded(translation, recognizer.velocity(in: recognizer.view).x)
+        case .cancelled, .failed:
+            onCancelled()
+        default:
+            break
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y) * 1.2
+        }
+    }
 }

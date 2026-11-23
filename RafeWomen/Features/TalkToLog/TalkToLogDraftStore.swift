@@ -62,6 +62,7 @@ final class TalkToLogDraftStore: ObservableObject {
             case saved
             case empty
             case saveFailed
+            case alreadySaved
         }
         var status: Status
         var mealID: UUID?
@@ -96,6 +97,15 @@ final class TalkToLogDraftStore: ObservableObject {
     private let entryDate: Date?
     private var analysisTasks: [UUID: Task<Void, Never>] = [:]
     private var undoTask: Task<Void, Never>?
+    /// Set while a save is running or done, so Save + "خلص" can never store the meal twice.
+    private var isConfirming = false
+    /// After a reconnect the companion is re-told the plate; any addItem for a food
+    /// already on it during this window is treated as a replay, not a new food.
+    private var replayGuardUntil: Date?
+    /// The slot she picked in the footer; used when the companion saves by voice.
+    private var preferredMealType: MealType?
+    /// Same food added again this soon is the model repeating itself, not a second serving.
+    static let duplicateWindow: TimeInterval = 30
 
     init(analyzer: TalkToLogAnalyzing, entryDate: Date? = nil, saver: @escaping Saver) {
         self.analyzer = analyzer
@@ -131,7 +141,18 @@ final class TalkToLogDraftStore: ObservableObject {
         clarification = nil
         lastRemoved = nil
         draftStartedAt = nil
+        isConfirming = false
+        replayGuardUntil = nil
         phase = .idle
+    }
+
+    /// Called by the session right after it reconnects and re-sends the plate.
+    func beginReplayGuard(seconds: TimeInterval = 25) {
+        replayGuardUntil = Date().addingTimeInterval(seconds)
+    }
+
+    func setPreferredMealType(_ type: MealType) {
+        preferredMealType = type
     }
 
     func setCaption(_ text: String) {
@@ -153,8 +174,15 @@ final class TalkToLogDraftStore: ObservableObject {
     func resume() { phase = .listening }
 
     func setLevels(input: Double? = nil, output: Double? = nil) {
-        if let input { inputLevel = min(max(input, 0), 1) }
-        if let output { outputLevel = min(max(output, 0), 1) }
+        // Small changes are not published: every publish re-renders the whole screen.
+        if let input {
+            let value = min(max(input, 0), 1)
+            if value == 0 || abs(value - inputLevel) >= 0.03 { inputLevel = value }
+        }
+        if let output {
+            let value = min(max(output, 0), 1)
+            if value == 0 || abs(value - outputLevel) >= 0.03 { outputLevel = value }
+        }
     }
 
     var hasItems: Bool { !items.isEmpty }
@@ -179,6 +207,23 @@ final class TalkToLogDraftStore: ObservableObject {
             return ItemChange(itemID: nil, itemCount: items.count, status: "failed")
         }
         let trimmedPortion = cleanedPortion(portion)
+        // Duplicate guard: the live model can repeat a call (interruptions, reconnects).
+        let key = RootNorm.key(trimmedName)
+        if !key.isEmpty, let index = items.firstIndex(where: { RootNorm.key($0.name) == key }) {
+            let existing = items[index]
+            let now = Date()
+            let isReplay = replayGuardUntil.map { now < $0 } ?? false
+            let isRepeat = now.timeIntervalSince(existing.addedAt) < Self.duplicateWindow
+            if isReplay || isRepeat {
+                let samePortion = trimmedPortion == nil
+                    || RootNorm.key(trimmedPortion ?? "") == RootNorm.key(existing.portion ?? "")
+                if samePortion || isReplay {
+                    return ItemChange(itemID: existing.id, itemCount: items.count, status: "already_added")
+                }
+                // Same food, new amount, seconds later: she is correcting it.
+                return updateItem(id: existing.id.uuidString, portion: trimmedPortion)
+            }
+        }
         let item = TalkItem(
             id: UUID(), name: trimmedName, portion: trimmedPortion,
             food: nil, previous: nil, grams: nil, state: .analyzing, addedAt: .now
@@ -228,7 +273,7 @@ final class TalkToLogDraftStore: ObservableObject {
         items[index].food = nil
         items[index].state = .analyzing
         draft.userEditedAfterAnalysis = true
-        resolve(id)
+        resolve(id, fresh: true)
         recomputeTotals()
     }
 
@@ -309,6 +354,11 @@ final class TalkToLogDraftStore: ObservableObject {
     // MARK: - Confirmation
 
     func confirm(mealType: MealType? = nil) async -> ConfirmResult {
+        // One meal per session: Save tapped twice, or Save + the companion's confirmMeal.
+        guard !isConfirming, phase != .saved else {
+            return ConfirmResult(status: .alreadySaved, mealID: nil, excluded: [])
+        }
+        isConfirming = true
         let deadline = Date().addingTimeInterval(4)
         while isAddingUp && Date() < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
@@ -317,12 +367,20 @@ final class TalkToLogDraftStore: ObservableObject {
         let excluded = items.filter { $0.state == .failed }.map(\.name)
         let foods = savableItems
         guard !foods.isEmpty else {
+            isConfirming = false
             return ConfirmResult(status: .empty, mealID: nil, excluded: excluded)
         }
 
-        recomputeTotals()
+        // Totals come only from what is saved. recomputeTotals() also counts the old
+        // numbers of items still re-analyzing, which would not match the saved items.
+        let totals = TalkToLogNutrition.totals(of: foods)
         draft.items = foods
-        draft.mealType = mealType ?? MealDraft.guessedMealType(for: entryDate ?? .now)
+        draft.calories = totals.calories
+        draft.proteinGrams = totals.protein
+        draft.carbohydrateGrams = totals.carbohydrates
+        draft.fatGrams = totals.fat
+        draft.fiberGrams = totals.fiber
+        draft.mealType = mealType ?? preferredMealType ?? MealDraft.guessedMealType(for: entryDate ?? .now)
         draft.title = Self.title(for: foods, mealType: draft.mealType)
         draft.entryDate = entryDate
         draft.source = .voice
@@ -334,13 +392,14 @@ final class TalkToLogDraftStore: ObservableObject {
             phase = .saved
             return ConfirmResult(status: .saved, mealID: meal.id, excluded: excluded)
         } catch {
+            isConfirming = false
             return ConfirmResult(status: .saveFailed, mealID: nil, excluded: excluded)
         }
     }
 
     // MARK: - Resolution
 
-    private func resolve(_ id: UUID) {
+    private func resolve(_ id: UUID, fresh: Bool = false) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         analysisTasks[id]?.cancel()
         items[index].generation += 1
@@ -354,7 +413,9 @@ final class TalkToLogDraftStore: ObservableObject {
             var resolved: TalkToLogAnalysis?
             for attempt in 0..<2 {
                 do {
-                    resolved = try await analyzer.analyze(name: name, portion: portion)
+                    // A fresh first attempt; the retry may use the cache/pantry so an
+                    // offline Re-analyze still lands on a number instead of failing.
+                    resolved = try await analyzer.analyze(name: name, portion: portion, fresh: fresh && attempt == 0)
                     break
                 } catch {
                     guard attempt == 0 else { break }

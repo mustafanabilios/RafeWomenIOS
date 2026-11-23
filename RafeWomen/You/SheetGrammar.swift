@@ -32,15 +32,12 @@ struct SheetGrammar<Options: View>: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
-                Capsule().fill(Color.rafeTrack).frame(width: 44, height: 5).padding(.top, 12)
+                // Shared with every Rafe popup — see DesignSystem/RafeSheet.swift.
+                RafeSheetGrabber()
                 SheetMarkView(mark: mark, reduceMotion: reduceMotion, walkTrigger: walkTrigger)
                     .frame(height: 56)
                     .padding(.top, 10)
-                Text(question)
-                    .font(.themeSerif(size: 19, weight: .semibold).italic())
-                    .foregroundStyle(Color.rafeStroke)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                RafeSheetTitle(verbatim: question)
                     .padding(.top, 4)
                 options(confirm)
                     .padding(.top, 14)
@@ -61,7 +58,7 @@ struct SheetGrammar<Options: View>: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(Color.rafeSurf))
+        .rafeSheetSurface()
     }
 
     private func confirm(_ line: String) {

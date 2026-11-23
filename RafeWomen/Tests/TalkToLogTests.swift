@@ -357,6 +357,41 @@ enum TalkToLogTests {
         expect(prompt.contains("confirmMeal"), "instructions: the finish tool stays")
         expect(!prompt.contains("recent meals"), "privacy: recent meal titles are absent from context")
 
+        // MARK: - Bug fixes: duplicates, double save, replay after reconnect
+
+        let dupStore = TalkToLogDraftStore(
+            analyzer: FakeAnalyzer(results: ["فول": analysis(name: "فول", kcal: 150), "خبز": analysis(name: "خبز", kcal: 160)]),
+            saver: { _ in }
+        )
+        dupStore.begin()
+        let firstFoul = dupStore.addItem(name: "فول", portion: nil)
+        let repeatFoul = dupStore.addItem(name: "فول", portion: nil)
+        expect(dupStore.items.count == 1 && repeatFoul.itemID == firstFoul.itemID && repeatFoul.status == "already_added",
+               "dedup: the same food added twice within seconds is one item")
+        _ = dupStore.addItem(name: "خبز", portion: "رغيف")
+        _ = dupStore.addItem(name: "خبز", portion: "رغيفين")
+        expect(dupStore.items.count == 2 && dupStore.items.last?.portion == "رغيفين",
+               "dedup: same food with a new amount seconds later updates the portion")
+        dupStore.beginReplayGuard()
+        expect(dupStore.addItem(name: "فول", portion: "صحن").status == "already_added" && dupStore.items.count == 2,
+               "dedup: a replayed food after reconnect is not added again")
+
+        var saveCount = 0
+        let doubleStore = TalkToLogDraftStore(
+            analyzer: FakeAnalyzer(results: ["toast": analysis(name: "toast", kcal: 90)]),
+            saver: { _ in saveCount += 1 }
+        )
+        doubleStore.begin()
+        _ = doubleStore.addItem(name: "toast", portion: nil)
+        _ = await waitUntil { doubleStore.items.first?.state == .ready(.model) }
+        let firstSave = Task { @MainActor in await doubleStore.confirm(mealType: .breakfast) }
+        let secondSave = Task { @MainActor in await doubleStore.confirm(mealType: .breakfast) }
+        let firstSaveStatus = await firstSave.value.status
+        let secondSaveStatus = await secondSave.value.status
+        let saves = [firstSaveStatus, secondSaveStatus]
+        expect(saveCount == 1 && saves.contains(.saved) && saves.contains(.alreadySaved),
+               "save: Save tapped twice (or Save + voice) stores the meal once")
+
         return failures
     }
 

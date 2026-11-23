@@ -8,40 +8,40 @@ struct WhatsNewHighlight: Identifiable {
 }
 
 enum WhatsNewContent {
-    static let catalogID = "2026-11-21-talk-v2"
+    static let catalogID = "2026-11-23-palettes-sheets"
 
     static var presentationID: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "15"
         return "\(catalogID)-\(build)"
     }
 
-    static let title = "Talk to log, made lighter"
-    static let subtitle = "Quicker to listen, kinder when something needs a second look."
+    static let title = "Try Rafe on, in every color"
+    static let subtitle = "Softer little moments, and a Talk to log that holds on to your plate."
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
-            id: "talk-faster",
+            id: "palettes-preview",
+            symbol: "paintpalette",
+            title: "See each palette first",
+            detail: "Swipe through the palettes and watch Home wear each one before you choose. App icons swipe the same way."
+        ),
+        WhatsNewHighlight(
+            id: "bottom-sheets",
+            symbol: "rectangle.bottomhalf.inset.filled",
+            title: "Gentler little moments",
+            detail: "Reminders, permissions and celebrations now rise softly from the bottom, and most can be swiped away."
+        ),
+        WhatsNewHighlight(
+            id: "talk-keeps-plate",
             symbol: "waveform",
-            title: "Much faster, more accurate",
-            detail: "Rafe starts listening the moment you tap, and answers sooner when you pause. Just say what you ate, in your own words and dialect."
+            title: "Talk to log keeps your plate",
+            detail: "If the connection blinks, Rafe pauses and keeps your foods. Nothing gets added twice, and Rafe asks before letting an unsaved meal go."
         ),
         WhatsNewHighlight(
-            id: "talk-each-item",
-            symbol: "checklist",
-            title: "Each item checked on its own",
-            detail: "Every food you mention gets its own careful estimate. If one doesn't add up, tap Retry on it and save the rest anyway."
-        ),
-        WhatsNewHighlight(
-            id: "talk-edit",
-            symbol: "hand.tap",
-            title: "Tap to edit, swipe to remove",
-            detail: "Tap an item to fix its name, portion or calories. Swipe left to remove it, and Undo if you change your mind."
-        ),
-        WhatsNewHighlight(
-            id: "talk-bloom",
-            symbol: "camera.macro",
-            title: "A little bloom on save",
-            detail: "When your meal is logged, a few petals open to say it's done."
+            id: "talk-editing",
+            symbol: "hand.draw",
+            title: "Smoother editing",
+            detail: "Swipe all the way to remove a food, tap Done on the keyboard to re-analyze, and the keyboard no longer hides your buttons."
         )
     ]
 }

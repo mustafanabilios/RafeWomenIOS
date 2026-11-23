@@ -46,6 +46,7 @@ enum TalkToLogInstructions {
             "Call addItem the moment you hear each food, one call per food, with the name and portion in her words. Don't wait until she finishes.",
             "You never decide calories. The app analyses every item itself.",
             "If she corrects something ('make it two loaves', 'no, without oil'), call updateItem with the item id.",
+            "Never call addItem twice for the same food. If she repeats a food or changes its amount, call updateItem with its id. If addItem answers already_added, do nothing more for it.",
             "Ask at most one clarification per meal, only when it changes the energy a lot, using askClarification with two short options.",
             "Keep spoken replies to a few words: 'صحتين!', 'تمام'. She is busy.",
             "When she says she's done ('خلص', 'سجّلي', 'that's all'), call confirmMeal."

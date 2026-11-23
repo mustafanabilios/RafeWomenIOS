@@ -49,6 +49,7 @@ struct LifeStageCard<Content: View>: View {
     @State private var draftDate = Date.now
     @State private var pendingReminderKind: ReminderKind?
     @State private var reminderPromptPresented = false
+    @State private var reminderPromptAccepted = false
     @State private var notificationDeniedPresented = false
     @State private var healthImportPromptPresented = false
     @State private var healthDeniedPresented = false
@@ -134,38 +135,86 @@ struct LifeStageCard<Content: View>: View {
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
                 syncRemindersForStage()
             }
-            .alert("Enable gentle reminders?", isPresented: $reminderPromptPresented) {
-                Button("Enable") {
+            // Prompts and notices are Rafe bottom sheets
+            // (DesignSystem/RafeSheet.swift), not centered alerts. Swiping
+            // one down does what its cancel button did.
+            .rafeSheet(isPresented: $reminderPromptPresented, onDismiss: {
+                // Runs after the sheet is gone, so the iOS permission
+                // prompt and a possible "turned off" sheet can follow.
+                if reminderPromptAccepted {
+                    reminderPromptAccepted = false
                     Task { await confirmReminderAfterPrompt() }
-                }
-                Button("Not now", role: .cancel) {
+                } else {
                     revertPendingReminder()
                 }
-            } message: {
-                Text("Rafe can send soft check-ins like \u{201C}Your Rafe check-in\u{201D}. They never mention dates, weeks or any health detail.")
-            }
-            .alert("Reminders are turned off in Settings", isPresented: $notificationDeniedPresented) {
-                Button("Open Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
+            }) {
+                RafeSheetCard(
+                    title: Text("Enable gentle reminders?"),
+                    icon: { RafeSheetSymbol(systemName: "bell") }
+                ) {
+                    RafeSheetMessage(Text("Rafe can send soft check-ins like \u{201C}Your Rafe check-in\u{201D}. They never mention dates, weeks or any health detail."))
+                } actions: {
+                    Button("Enable") {
+                        reminderPromptAccepted = true
+                        reminderPromptPresented = false
                     }
+                    .buttonStyle(RafeSheetPrimaryButtonStyle())
+                    Button("Not now") {
+                        reminderPromptPresented = false
+                    }
+                    .buttonStyle(RafeSheetSecondaryButtonStyle())
                 }
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Everything still works in the app. You can turn the reminders on later in iOS Settings.")
             }
-            .alert("Import past periods from Health?", isPresented: $healthImportPromptPresented) {
-                Button("Import") {
-                    Task { await importPeriodHistoryFromHealth() }
+            .rafeSheet(isPresented: $notificationDeniedPresented) {
+                RafeSheetCard(
+                    title: Text("Reminders are turned off in Settings"),
+                    icon: { RafeSheetSymbol(systemName: "bell.slash") }
+                ) {
+                    RafeSheetMessage(Text("Everything still works in the app. You can turn the reminders on later in iOS Settings."))
+                } actions: {
+                    Button("Open Settings") {
+                        notificationDeniedPresented = false
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(RafeSheetPrimaryButtonStyle())
+                    Button("OK") {
+                        notificationDeniedPresented = false
+                    }
+                    .buttonStyle(RafeSheetSecondaryButtonStyle())
                 }
-                Button("Skip", role: .cancel) {}
-            } message: {
-                Text("Rafe will copy the period start dates it finds in Health into your history here.")
             }
-            .alert("Health sync is not enabled", isPresented: $healthDeniedPresented) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Access was not granted. You can change it later in the Health app under Sharing → Apps.")
+            .rafeSheet(isPresented: $healthImportPromptPresented) {
+                RafeSheetCard(
+                    title: Text("Import past periods from Health?"),
+                    icon: { RafeSheetSymbol(systemName: "heart.text.square") }
+                ) {
+                    RafeSheetMessage(Text("Rafe will copy the period start dates it finds in Health into your history here."))
+                } actions: {
+                    Button("Import") {
+                        healthImportPromptPresented = false
+                        Task { await importPeriodHistoryFromHealth() }
+                    }
+                    .buttonStyle(RafeSheetPrimaryButtonStyle())
+                    Button("Skip") {
+                        healthImportPromptPresented = false
+                    }
+                    .buttonStyle(RafeSheetSecondaryButtonStyle())
+                }
+            }
+            .rafeSheet(isPresented: $healthDeniedPresented) {
+                RafeSheetCard(
+                    title: Text("Health sync is not enabled"),
+                    icon: { RafeSheetSymbol(systemName: "heart.slash") }
+                ) {
+                    RafeSheetMessage(Text("Access was not granted. You can change it later in the Health app under Sharing → Apps."))
+                } actions: {
+                    Button("OK") {
+                        healthDeniedPresented = false
+                    }
+                    .buttonStyle(RafeSheetPrimaryButtonStyle())
+                }
             }
     }
 

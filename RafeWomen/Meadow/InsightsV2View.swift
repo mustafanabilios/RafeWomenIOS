@@ -91,6 +91,7 @@ struct InsightsV2View: View {
     @State private var currentWhisper: MeadowWhisper?
     @State private var donationCandidate: MealDonationCandidate?
     @State private var showPermCard = false
+    @State private var kindWordAfterPermission = false
     @State private var showKind = false
     @State private var showHistory = false
     @State private var showSixtyDays = false
@@ -378,16 +379,22 @@ struct InsightsV2View: View {
                     BloomCeremony(day: yesterdayDay) {
                         BloomRitual.markShown()
                         showCeremony = false
-                        if RatingMoments.shouldAskBouquet(bouquets: bouquetCount) {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { showKind = true }
-                        }
+                        // Both follow-ups are bottom sheets now, and only one
+                        // sheet can be up at a time: the bloom permission goes
+                        // first, the kind word waits for it to close.
+                        let wantsKindWord = RatingMoments.shouldAskBouquet(bouquets: bouquetCount)
                         let canOfferBloomPermission = gk.premium
                         UNUserNotificationCenter.current().getNotificationSettings { settings in
-                            guard canOfferBloomPermission,
-                                  !BloomNotifications.hasAsked,
-                                  settings.authorizationStatus == .notDetermined else { return }
+                            let offerPermission = canOfferBloomPermission
+                                && !BloomNotifications.hasAsked
+                                && settings.authorizationStatus == .notDetermined
                             DispatchQueue.main.async {
-                                withAnimation(.rafeSpring) { showPermCard = true }
+                                if offerPermission {
+                                    kindWordAfterPermission = wantsKindWord
+                                    showPermCard = true
+                                } else if wantsKindWord {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { showKind = true }
+                                }
                             }
                         }
                     }
@@ -405,17 +412,18 @@ struct InsightsV2View: View {
                     )
                     .zIndex(30)
                 }
-
-                if showPermCard {
-                    Theme.scrim.opacity(0.34)
-                        .ignoresSafeArea()
-                        .contentShape(Rectangle())
-                        .onTapGesture { }
-                    BloomPermissionCard {
-                        withAnimation(.rafeSpring) { showPermCard = false }
-                    }
-                    .zIndex(40)
-                }
+            }
+        }
+        // The bloom permission explainer is a Rafe bottom sheet
+        // (DesignSystem/RafeSheet.swift). It must be answered, like before,
+        // so swipe-to-dismiss stays off.
+        .rafeSheet(isPresented: $showPermCard, allowsSwipeDismiss: false, onDismiss: {
+            guard kindWordAfterPermission else { return }
+            kindWordAfterPermission = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showKind = true }
+        }) {
+            BloomPermissionCard {
+                showPermCard = false
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { _ in

@@ -330,18 +330,26 @@ struct AddMealSheet: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
             DispatchQueue.main.async { rebuildRootIndex() }
         }
-        .alert(alertTitle, isPresented: Binding(
-            get: { deniedPermission != nil },
-            set: { isPresented in if !isPresented { deniedPermission = nil } }
-        )) {
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    openURL(url)
+        // Camera-denied notice: a Rafe bottom sheet (DesignSystem/RafeSheet.swift).
+        .rafeSheet(item: $deniedPermission) { permission in
+            RafeSheetCard(
+                title: Text(verbatim: alertTitle),
+                icon: { RafeSheetSymbol(systemName: "camera") }
+            ) {
+                RafeSheetMessage(Text(verbatim: alertMessage(for: permission)))
+            } actions: {
+                Button("Open Settings") {
+                    deniedPermission = nil
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        openURL(url)
+                    }
                 }
+                .buttonStyle(RafeSheetPrimaryButtonStyle())
+                Button("Not now") {
+                    deniedPermission = nil
+                }
+                .buttonStyle(RafeSheetSecondaryButtonStyle())
             }
-            Button("Not now", role: .cancel) {}
-        } message: {
-            Text(alertMessage)
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
@@ -625,20 +633,19 @@ struct AddMealSheet: View {
         }
     }
 
-    private enum DeniedPermission {
+    private enum DeniedPermission: Identifiable {
         case camera
+        var id: Self { self }
     }
 
     private var alertTitle: String {
         "Camera access needed"
     }
 
-    private var alertMessage: String {
-        switch deniedPermission {
+    private func alertMessage(for permission: DeniedPermission) -> String {
+        switch permission {
         case .camera:
             return "Rafe uses the camera only to estimate a meal you choose to photograph, or to read a barcode you point it at. You can allow it in Settings."
-        case nil:
-            return ""
         }
     }
 }

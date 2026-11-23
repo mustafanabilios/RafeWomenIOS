@@ -10,6 +10,14 @@ import Foundation
 
 protocol TalkToLogAnalyzing: Sendable {
     func analyze(name: String, portion: String?) async throws -> TalkToLogAnalysis
+    /// `fresh` skips the answer cache and pantry shortcut (used by Re-analyze).
+    func analyze(name: String, portion: String?, fresh: Bool) async throws -> TalkToLogAnalysis
+}
+
+extension TalkToLogAnalyzing {
+    func analyze(name: String, portion: String?, fresh: Bool) async throws -> TalkToLogAnalysis {
+        try await analyze(name: name, portion: portion)
+    }
 }
 
 struct TalkToLogAnalysis: Equatable, Sendable {
@@ -46,6 +54,10 @@ struct TalkToLogLiveAnalyzer: TalkToLogAnalyzing {
     }
 
     func analyze(name: String, portion: String?) async throws -> TalkToLogAnalysis {
+        try await analyze(name: name, portion: portion, fresh: false)
+    }
+
+    func analyze(name: String, portion: String?, fresh: Bool) async throws -> TalkToLogAnalysis {
         let spokenName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !spokenName.isEmpty else { throw TalkToLogAnalysisError.empty }
         let spokenPortion = portion?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -56,7 +68,7 @@ struct TalkToLogLiveAnalyzer: TalkToLogAnalyzing {
 
         let result = try await withThrowingTaskGroup(of: MealAnalysisResult.self) { group in
             group.addTask {
-                try await pipeline.analyzeMealText(query, options: .talkToLog)
+                try await pipeline.analyzeMealText(query, options: fresh ? .talkToLogFresh : .talkToLog)
             }
             group.addTask {
                 try await Task.sleep(nanoseconds: timeoutNanoseconds)

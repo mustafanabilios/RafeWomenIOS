@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import os
 
 enum WaterGate {
     static let key = "rafe.water.enabled"
@@ -64,7 +65,6 @@ enum WaterDiagnostics {
 struct WaterDiagnosticsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var waterEnabled = WaterGate.enabled
-    @AppStorage(WaterDiagnostics.matchedGeometryKey) private var matchedGeometryEnabled = true
     @AppStorage(WaterDiagnostics.timelineChipsKey) private var timelineChipsEnabled = true
     @AppStorage(WaterDiagnostics.waveBubblesKey) private var waveBubblesEnabled = true
     @AppStorage(WaterDiagnostics.lastMarkerKey) private var lastMarker = ""
@@ -84,7 +84,6 @@ struct WaterDiagnosticsSheet: View {
                 }
 
                 Section("Water diagnostics") {
-                    Toggle("Matched geometry", isOn: $matchedGeometryEnabled)
                     Toggle("Timeline chips", isOn: $timelineChipsEnabled)
                     Toggle("Wave + bubbles animation", isOn: $waveBubblesEnabled)
                 }
@@ -117,21 +116,78 @@ struct WaterDiagnosticsSheet: View {
     }
 }
 
-struct WaterBottleTransition: ViewModifier {
-    @AppStorage(WaterDiagnostics.matchedGeometryKey) private var matchedGeometryEnabled = true
-    let namespace: Namespace.ID
-    let isSource: Bool
-    var isLinked: Bool = true
+enum WaterHero {
+    static let spring = Animation.spring(response: 0.55, dampingFraction: 0.86)
+    private static let cardReduceMotionID = "rafe.water.hero.card.reduce-motion"
+    private static let screenReduceMotionID = "rafe.water.hero.screen.reduce-motion"
+
+    static func cardID(reduceMotion: Bool) -> String {
+        reduceMotion ? cardReduceMotionID : "rafe.water.hero.bottle"
+    }
+
+    static func screenID(reduceMotion: Bool) -> String {
+        reduceMotion ? screenReduceMotionID : "rafe.water.hero.bottle"
+    }
+
+    static func animation(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.22) : spring
+    }
+
+    #if DEBUG
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "RafeWomen",
+        category: "WATER-HERO"
+    )
+
+    static func logFrame(_ label: String, _ frame: CGRect) {
+        let values = String(
+            format: "x=%.1f y=%.1f w=%.1f h=%.1f",
+            Double(frame.minX), Double(frame.minY), Double(frame.width), Double(frame.height)
+        )
+        logger.debug("WATER-HERO \(label, privacy: .public) \(values, privacy: .public)")
+    }
+    #else
+    static func logFrame(_ label: String, _ frame: CGRect) {}
+    #endif
+}
+
+struct WaterHeroHold: View {
+    var body: some View {
+        Color.clear
+            .frame(width: 72, height: 151)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Keeps the card bottle alive (fully visible) for the length of the hero
+/// animation when it is removed on open, so matched geometry has a "from"
+/// frame and the bottle flies card -> screen. Insertion on close is
+/// visually identical to `.identity` (0.999 vs 1 opacity).
+private struct WaterHeroHoldModifier: ViewModifier {
+    let opacity: Double
 
     func body(content: Content) -> some View {
-        if matchedGeometryEnabled {
-            content.matchedGeometryEffect(
-                id: isLinked ? "rafe.bottle" : "rafe.bottle.card.idle",
-                in: namespace,
-                isSource: isLinked ? isSource : true
-            )
-        } else {
-            content.transition(.opacity.combined(with: .scale(scale: 0.96)))
+        content.opacity(opacity)
+    }
+}
+
+extension AnyTransition {
+    static var waterHeroHold: AnyTransition {
+        .modifier(active: WaterHeroHoldModifier(opacity: 0.999),
+                  identity: WaterHeroHoldModifier(opacity: 1))
+    }
+}
+
+extension View {
+    func waterHeroDebugFrame(_ label: String) -> some View {
+        #if DEBUG
+        onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            WaterHero.logFrame(label, frame)
         }
+        #else
+        self
+        #endif
     }
 }

@@ -34,7 +34,17 @@ struct KindWordCard: View {
     @State private var panel = 1
     @State private var note = ""
     @State private var echoLine: String? = nil
+    /// Presented with `.rafeSheet` by `KindWordHost` — a bottom sheet
+    /// (see DesignSystem/RafeSheet.swift). The layout is custom, so it uses
+    /// the shared chrome: grabber + rafeSurf surface.
     var body: some View {
+        RafeSheetChrome {
+            panels
+        }
+        .onAppear { RafeFeedback.haptic(.soft()) }
+    }
+
+    private var panels: some View {
         VStack(spacing: 0) {
             if let e = echoLine {
                 Text(e).font(.themeSerif(size: 13.5, weight: .semibold).italic())
@@ -70,11 +80,7 @@ struct KindWordCard: View {
                 }
             }
         }
-        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.rafeSurf))
-        .shadow(color: Color.rafeStroke.opacity(0.14), radius: 24, y: 10)
-        .onAppear { RafeFeedback.haptic(.soft()) }
     }
     private func door(_ t: String, brand: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
@@ -112,22 +118,20 @@ struct KindWordCard: View {
     }
 }
 
+/// Shows the kind-word card as a Rafe bottom sheet. It is answered with
+/// one of its own buttons (each records a choice), so swipe-to-dismiss is
+/// off, exactly like the old floating card that had no outside dismissal.
 struct KindWordHost: ViewModifier {
     @Binding var show: Bool
     var register: Bool = true
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottom) {
-            if show {
-                KindWordCard { withAnimation(.rafeFade) { show = false } }
-                    .padding(.horizontal, 16).padding(.bottom, 24)
-                    .transition(UIAccessibility.isReduceMotionEnabled
-                        ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        content
+            .rafeSheet(isPresented: $show, allowsSwipeDismiss: false) {
+                KindWordCard { show = false }
             }
-        }
-        .animation(.rafeSpring, value: show)
-        .onChange(of: show) { _, v in
-            if v && register { RatingMoments.registerAsk() }
-        }
+            .onChange(of: show) { _, v in
+                if v && register { RatingMoments.registerAsk() }
+            }
     }
 }
 extension View {

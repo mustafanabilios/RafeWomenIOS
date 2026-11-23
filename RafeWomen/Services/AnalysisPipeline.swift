@@ -14,10 +14,19 @@ struct AnalysisOptions: Sendable, Equatable {
     var countsTowardWeeklyLimit: Bool = true
     /// False makes model failures throw instead of returning an offline estimate.
     var returnsOfflineFallback: Bool = true
+    /// True skips the stored-answer cache and the pantry shortcut and asks the model
+    /// again (Talk to log "Re-analyze"). The new answer still refreshes the cache.
+    var skipsCacheAndPantry: Bool = false
 
     static let standard = AnalysisOptions()
     /// Talk has its own gate and spends it once on save.
     static let talkToLog = AnalysisOptions(countsTowardWeeklyLimit: false, returnsOfflineFallback: false)
+    /// Re-analyze: never answer from the cache or the pantry, always ask the model.
+    static let talkToLogFresh = AnalysisOptions(
+        countsTowardWeeklyLimit: false,
+        returnsOfflineFallback: false,
+        skipsCacheAndPantry: true
+    )
 }
 
 final class AnalysisRefinementStore: @unchecked Sendable {
@@ -336,7 +345,7 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         }
 
         let cacheStart = Date()
-        if let key, let cached = MealCache.value(for: key) {
+        if !options.skipsCacheAndPantry, let key, let cached = MealCache.value(for: key) {
             route.cacheHit = true
             route.finalSource = "cache"
             route.imgModel = cached.modelName
@@ -350,7 +359,7 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         let cacheTime = Date().timeIntervalSince(cacheStart)
 
         let localStart = Date()
-        if case .text(let text) = input,
+        if !options.skipsCacheAndPantry, case .text(let text) = input,
            let local = LocalPantryDB.match(text, minimumCoverage: 1.0, confidence: 0.8,
                                            note: "Estimated from familiar pantry foods — review portions and adjust what feels right.",
                                            allowsFuzzy: false) {

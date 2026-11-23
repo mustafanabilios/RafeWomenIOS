@@ -158,15 +158,16 @@ struct MainShellView: View {
                 .presentationBackground(Color.rafeLinen)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !waterExperiencePresented {
-                LiquidGlassBar(
-                    selection: rafeTabBinding,
-                    onAdd: { isAddMealPresented = true },
-                    onTalk: requestTalkToLog,
-                    mealsToday: mealStats.todayCount
-                )
-                .padding(.bottom, 6)
-            }
+            LiquidGlassBar(
+                selection: rafeTabBinding,
+                onAdd: { isAddMealPresented = true },
+                onTalk: requestTalkToLog,
+                mealsToday: mealStats.todayCount
+            )
+            .padding(.bottom, 6)
+            .opacity(waterExperiencePresented ? 0 : 1)
+            .allowsHitTesting(!waterExperiencePresented)
+            .accessibilityHidden(waterExperiencePresented)
         }
         .sheet(isPresented: $isAddMealPresented) {
             // The sheet opens preselected to the current-time meal using

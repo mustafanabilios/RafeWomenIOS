@@ -1164,44 +1164,38 @@ struct CelebrationView: View {
     private var stage: LevelStage { LevelConfig.stages[min(max(level - 1, 0), 6)] }
     private var reward: LevelReward? { LevelConfig.rewards.first(where: { $0.level == level }) }
 
+    /// Presented with `.rafeSheet` from YouView — a bottom sheet, never a
+    /// centered card over a scrim (see DesignSystem/RafeSheet.swift).
     var body: some View {
-        ZStack {
-            Theme.scrim.ignoresSafeArea()
-            GeometryReader { proxy in
-                ForEach(0..<14, id: \.self) { index in
-                    Ellipse()
-                        .fill(confettiColor(index))
-                        .frame(width: 7, height: 11)
-                        .rotationEffect(.degrees(Double(index * 29)))
-                        .position(x: CGFloat((index * 67 + 31) % max(Int(proxy.size.width), 1)),
-                                  y: CGFloat((index * 83 + 47) % max(Int(proxy.size.height), 1)))
-                        .opacity(appeared ? 0.75 : 0)
-                }
-            }
-            VStack(spacing: 10) {
+        RafeSheetCard(
+            eyebrow: Text("LEVEL UP"),
+            title: Text("Level \(level)"),
+            icon: {
                 ZStack {
-                    Circle().fill(Theme.surfaceInset)
-                    Circle().stroke(Theme.petal.opacity(0.72), lineWidth: 2)
-                    PlantStage(stage: min(max(level, 1), 7)).frame(width: 104, height: 104)
+                    confetti
+                    ZStack {
+                        Circle().fill(Theme.surfaceInset)
+                        Circle().stroke(Theme.petal.opacity(0.72), lineWidth: 2)
+                        PlantStage(stage: min(max(level, 1), 7)).frame(width: 104, height: 104)
+                    }
+                    .frame(width: 132, height: 132)
+                    .scaleEffect(appeared || reduceMotion ? 1 : 0.84)
                 }
-                .frame(width: 132, height: 132)
-                .scaleEffect(appeared || reduceMotion ? 1 : 0.84)
-                .padding(.bottom, 4)
-                Text("LEVEL UP")
-                    .font(.levelsBody(size: 10, weight: .bold))
-                    .tracking(2.4)
-                    .foregroundStyle(Theme.accent)
-                Text("Level \(level)")
-                    .font(.custom("Fraunces-9ptBlack", size: 38, relativeTo: .largeTitle).weight(.bold))
-                    .foregroundStyle(Theme.textPrimary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 150)
+                .accessibilityHidden(true)
+            }
+        ) {
+            VStack(spacing: 10) {
                 Text(stage.name)
                     .font(.custom("Fraunces-9ptBlack", size: 23, relativeTo: .title).weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
+                    .multilineTextAlignment(.center)
                 Text("\(stage.at ?? 0) meals logged. Thank you for showing up.")
                     .font(.levelsBody(size: 12, weight: .medium))
                     .foregroundStyle(Theme.textSecondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 14)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let reward {
                     Text("NEW FOR YOU")
                         .font(.levelsBody(size: 9, weight: .bold))
@@ -1227,28 +1221,13 @@ struct CelebrationView: View {
                         onBuy: {}
                     )
                 }
-                Button(action: onContinue) {
-                    Text("Continue")
-                        .font(.levelsBody(size: 15, weight: .bold))
-                        .foregroundStyle(Theme.onPrimary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(Capsule().fill(Theme.primaryFill))
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 3)
             }
-            .padding(22)
-            .frame(maxWidth: 350)
-            .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(Theme.surface))
-            .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .strokeBorder(Theme.hairline.opacity(0.75), lineWidth: 1))
-            .shadow(color: Theme.shadow.opacity(0.18), radius: 28, y: 12)
-            .scaleEffect(appeared || reduceMotion ? 1 : 0.94)
-            .offset(y: appeared || reduceMotion ? 0 : 18)
-            .padding(.horizontal, 24)
+        } actions: {
+            Button(action: onContinue) {
+                Text("Continue")
+            }
+            .buttonStyle(RafeSheetPrimaryButtonStyle())
         }
-        .accessibilityElement(children: .combine)
         .accessibilityLabel("Level up. Level \(level), \(stage.name).")
         .onAppear {
             if !reduceMotion {
@@ -1258,6 +1237,22 @@ struct CelebrationView: View {
             }
             RafeFeedback.celebrate(.bloom, key: "levelUp")
         }
+    }
+
+    /// 14 static dots around the plant that fade in once — no timers.
+    private var confetti: some View {
+        GeometryReader { proxy in
+            ForEach(0..<14, id: \.self) { index in
+                Ellipse()
+                    .fill(confettiColor(index))
+                    .frame(width: 7, height: 11)
+                    .rotationEffect(.degrees(Double(index * 29)))
+                    .position(x: CGFloat((index * 67 + 31) % max(Int(proxy.size.width), 1)),
+                              y: CGFloat((index * 83 + 47) % max(Int(proxy.size.height), 1)))
+                    .opacity(appeared ? 0.75 : 0)
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private func applyReward(_ reward: LevelReward) {
@@ -1300,16 +1295,16 @@ private struct PearlLevelsPreview: View {
 #Preview("179 meals · Light") { levelsPreview(count: 179, dark: false) }
 #Preview("179 meals · Dark") { levelsPreview(count: 179, dark: true) }
 #Preview("180 meals · Light") {
-    ZStack {
-        levelsPreview(count: 180, dark: false)
-        CelebrationView(level: 5, onContinue: {})
-    }
+    levelsPreview(count: 180, dark: false)
+        .rafeSheet(isPresented: .constant(true)) {
+            CelebrationView(level: 5, onContinue: {})
+        }
 }
 #Preview("180 meals · Dark") {
-    ZStack {
-        levelsPreview(count: 180, dark: true)
-        CelebrationView(level: 5, onContinue: {})
-    }
+    levelsPreview(count: 180, dark: true)
+        .rafeSheet(isPresented: .constant(true)) {
+            CelebrationView(level: 5, onContinue: {})
+        }
 }
 #Preview("800 meals · Light") { levelsPreview(count: 800, dark: false) }
 #Preview("800 meals · Dark") { levelsPreview(count: 800, dark: true) }

@@ -488,9 +488,9 @@ struct WaterHomeCard: View {
     let visualLevel: Double
     let celebrateToken: Int
     let glowToken: Int
-    let namespace: Namespace.ID
     let isSource: Bool
-    var heroLinked: Bool = true
+    let heroAtScreen: Bool
+    let heroNamespace: Namespace.ID
     var reduceMotionOverride: Bool? = nil
     var onOpen: () -> Void
     var onAdd: (Int) -> Void
@@ -508,12 +508,22 @@ struct WaterHomeCard: View {
                 ZStack {
                     WaterGlowPulse(token: glowToken, reduceMotion: reduceMotion, isVisible: cardVisible && isSource)
                         .frame(width: 82, height: 110)
-                    WaterBottleView(level: visualLevel, celebrateToken: celebrateToken,
-                                    showsBrand: false, cardVisible: cardVisible && isSource,
-                                    reduceMotionOverride: reduceMotionOverride)
-                        .modifier(WaterBottleTransition(namespace: namespace, isSource: isSource, isLinked: heroLinked))
-                        .frame(width: 72, height: 151)
-                        .scaleEffect(isSqueezed ? 0.96 : 1)
+                    if heroAtScreen {
+                        WaterHeroHold()
+                    } else {
+                        WaterBottleView(level: visualLevel, celebrateToken: celebrateToken,
+                                        showsBrand: false, cardVisible: cardVisible && isSource,
+                                        reduceMotionOverride: reduceMotionOverride)
+                            .frame(width: 72, height: 151)
+                            .matchedGeometryEffect(
+                                id: WaterHero.cardID(reduceMotion: reduceMotion),
+                                in: heroNamespace,
+                                isSource: !heroAtScreen
+                            )
+                            .waterHeroDebugFrame("card")
+                            .transition(reduceMotion ? .opacity : .waterHeroHold)
+                            .scaleEffect(isSqueezed ? 0.96 : 1)
+                    }
                 }
                 .frame(width: 78, height: 158)
                 .contentShape(Rectangle())
@@ -619,10 +629,10 @@ private struct WaterAddPill: View {
 
 struct WaterExperienceView: View {
     @Bindable var store: WaterStore
-    let namespace: Namespace.ID
-    let showWater: Bool
     let celebrateToken: Int
     let glowToken: Int
+    let heroAtScreen: Bool
+    let heroNamespace: Namespace.ID
     var reduceMotionOverride: Bool? = nil
     var onClose: () -> Void
     var onAddWater: (Int) -> WaterAddOutcome
@@ -649,8 +659,13 @@ struct WaterExperienceView: View {
                         WaterBottleView(level: store.visualLevel, celebrateToken: celebrateToken,
                                         showsBrand: true, cardVisible: experienceVisible,
                                         reduceMotionOverride: reduceMotionOverride)
-                            .modifier(WaterBottleTransition(namespace: namespace, isSource: showWater))
                             .frame(width: bottleHeight * 200 / 420, height: bottleHeight)
+                            .matchedGeometryEffect(
+                                id: WaterHero.screenID(reduceMotion: reduceMotion),
+                                in: heroNamespace,
+                                isSource: heroAtScreen
+                            )
+                            .waterHeroDebugFrame("screen")
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: bottleHeight)
@@ -1165,8 +1180,8 @@ private struct WaterPreviewSample: View {
     let goal: Int
     let showExperience: Bool
     let reduceMotion: Bool
+    @Namespace private var heroNamespace
     @State private var store: WaterStore
-    @Namespace private var waterNS
 
     init(consumed: Int, goal: Int = 2000, showExperience: Bool = false,
          reduceMotion: Bool = false) {
@@ -1200,13 +1215,15 @@ private struct WaterPreviewSample: View {
             VStack(alignment: .leading, spacing: 12) {
                 WaterHomeCard(consumed: store.consumedToday, goal: store.goal,
                               visualLevel: store.visualLevel, celebrateToken: 0,
-                              glowToken: 0, namespace: waterNS,
+                              glowToken: 0,
                               isSource: !showExperience,
+                              heroAtScreen: showExperience,
+                              heroNamespace: heroNamespace,
                               reduceMotionOverride: reduceMotion,
                               onOpen: {}, onAdd: { _ in }, onSqueeze: {})
                 if showExperience {
-                    WaterExperienceView(store: store, namespace: waterNS, showWater: true,
-                                        celebrateToken: 0, glowToken: 0,
+                    WaterExperienceView(store: store, celebrateToken: 0, glowToken: 0,
+                                        heroAtScreen: true, heroNamespace: heroNamespace,
                                         reduceMotionOverride: reduceMotion, onClose: {},
                                         onAddWater: { _ in .ignored }, onUndoWater: { false },
                                         onGoalChanged: {}, showUndo: .constant(false))

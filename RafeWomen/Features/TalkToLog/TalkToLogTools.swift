@@ -27,7 +27,7 @@ enum TalkToLogTools {
         [
             function(
                 "addItem",
-                "Add one food she just mentioned. Call it the moment you hear each food; do not wait for the end of her sentence. One call per food.",
+                "Add one food she just mentioned. Call it the moment you hear each food; do not wait for the end of her sentence. One call per food, once. Never add a food that is already on her plate; use updateItem to change it.",
                 properties: [
                     "name": string("The food's name, in the words she used."),
                     "portion": string("The portion in her own words, if she said one.")
@@ -145,6 +145,9 @@ enum TalkToLogTools {
                     endsSession: true,
                     savedMeal: true
                 )
+            case .alreadySaved:
+                // She already tapped Save; end quietly without storing it again.
+                return Outcome(response: ["ok": true, "saved": true, "excluded": []], endsSession: true, savedMeal: true)
             case .empty:
                 return Outcome(response: ["ok": false, "empty": true, "excluded": result.excluded])
             case .saveFailed:

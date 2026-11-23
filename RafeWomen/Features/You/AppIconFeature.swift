@@ -4,7 +4,7 @@ import Combine
 
 // MARK: - Options
 
-enum AppIconOption: String, CaseIterable, Identifiable {
+enum AppIconOption: String, CaseIterable, Identifiable, Hashable {
     case meadow, pearl, velvet, onyx
 
     var id: String { rawValue }
@@ -28,6 +28,15 @@ enum AppIconOption: String, CaseIterable, Identifiable {
     }
 
     var isDark: Bool { self == .velvet || self == .onyx }
+
+    var themeID: RafeThemeID {
+        switch self {
+        case .meadow: .meadowLinen
+        case .pearl: .pearlPeony
+        case .velvet: .velvetVerdigris
+        case .onyx: .ivoryOnyx
+        }
+    }
 
     var bundleImage: String {
         switch self {
@@ -182,52 +191,87 @@ struct AppIconPickerSheet: View {
     @ObservedObject private var store = AppIconStore.shared
     @State private var toast: String?
     @State private var busy = false
+    @State private var focusedOption: AppIconOption?
+    @State private var contentHeight: CGFloat = 0
+    @State private var bottomInset: CGFloat = 0
 
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private let options = AppIconOption.allCases
+    private let cardSize = CGSize(width: 260, height: 250)
+
+    private var focus: AppIconOption { focusedOption ?? store.current }
+    private var focusedPalette: ResolvedThemePalette {
+        ThemeStore.palette(focus.themeID, dark: colorScheme == .dark)
+    }
 
     var body: some View {
-        NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    header
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(AppIconOption.allCases) { option in
-                            tile(option)
-                        }
-                    }
-                    footer
-                }
-                .padding(20)
-                .padding(.bottom, 30)
+        VStack(spacing: 0) {
+            RafeSheetGrabber()
+            VStack(alignment: .leading, spacing: 10) {
+                header
+                carousel
+                RafeCarouselDots(
+                    items: options,
+                    selection: focus,
+                    activeColor: focusedPalette.color(for: .accent),
+                    inactiveColor: Color.rafeStroke.opacity(0.3),
+                    reduceMotion: reduceMotion
+                )
+                footer
             }
-            .background(Color.rafeLinen.ignoresSafeArea())
-            .navigationTitle("App icon")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                        .font(.rafeSans(14, .semibold))
-                }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                guard height > 1 else { return }
+                contentHeight = height
             }
-            .overlay(alignment: .bottom) {
-                if let toast {
-                    Text(toast)
-                        .font(.rafeSans(12.5, .semibold))
-                        .foregroundStyle(Color.rafeLinen)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 12)
-                        .background(Capsule().fill(Color.rafeInk))
-                        .padding(.bottom, 24)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+            .padding(.top, RafeSheetMetrics.bodyTop)
+            .padding(.horizontal, RafeSheetMetrics.bodyHorizontal)
+        }
+        .padding(.bottom, RafeSheetMetrics.bottom)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
+        .presentationDetents([sheetDetent])
+        .presentationDragIndicator(.hidden)
+        .presentationBackground {
+            focusedPalette.color(for: .background)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: focus)
+        }
+        .overlay(alignment: .bottom) {
+            if let toast {
+                Text(toast)
+                    .font(.rafeSans(12.5, .semibold))
+                    .foregroundStyle(Color.rafeLinen)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(Capsule().fill(Color.rafeInk))
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .onAppear { store.refresh() }
+        .onAppear {
+            store.refresh()
+            focusedOption = store.current
+        }
+    }
+
+    private var sheetDetent: PresentationDetent {
+        guard contentHeight > 0 else { return .height(560) }
+        let height = contentHeight
+            + RafeSheetMetrics.grabberTop
+            + RafeSheetMetrics.grabberHeight
+            + RafeSheetMetrics.bodyTop
+            + RafeSheetMetrics.bottom
+            + bottomInset
+        return height > Self.windowHeight * 0.9 ? .large : .height(height)
+    }
+
+    private static var windowHeight: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first?.screen.bounds.height ?? .greatestFiniteMagnitude
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(alignment: .center) {
                 Text("Choose Rafe’s face")
                     .font(.rafeSerif(22, .bold))
                     .foregroundStyle(Color.rafeInk)
@@ -239,6 +283,10 @@ struct AppIconPickerSheet: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(Color.rafeButter))
+                Button("Done") { dismiss() }
+                    .font(.rafeSans(13, .semibold))
+                    .foregroundStyle(Color.rafeMint)
+                    .padding(.leading, 2)
             }
             Text("Pick the icon Rafe wears on your Home Screen. Change it whenever you like — it never touches your meals, levels or plan.")
                 .font(.rafeSans(12.5))
@@ -247,46 +295,81 @@ struct AppIconPickerSheet: View {
         }
     }
 
-    private func tile(_ option: AppIconOption) -> some View {
+    private var carousel: some View {
+        let reduce = reduceMotion
+        let dark = colorScheme == .dark
+        return RafeSnapCarousel(
+            items: options,
+            selection: $focusedOption,
+            itemSize: cardSize,
+            spacing: 14,
+            verticalPadding: 12,
+            edgeToEdgeInset: 22,
+            reduceMotion: reduce,
+            scaleAmount: 0.08,
+            tiltDegrees: 3,
+            opacityDrop: 0.2
+        ) { option in
+            tile(option, dark: dark)
+        }
+    }
+
+    private func tile(_ option: AppIconOption, dark: Bool) -> some View {
         let selected = store.current == option
-        return Button { select(option) } label: {
-            VStack(spacing: 9) {
-                AppIconThumb(option: option, size: 96)
-                    .shadow(color: colorScheme == .dark ? .clear : Color.rafeInk.opacity(0.14),
-                            radius: colorScheme == .dark ? 0 : 10,
-                            y: colorScheme == .dark ? 0 : 6)
+        let palette = ThemeStore.palette(option.themeID, dark: dark)
+        return Button {
+            focusedOption = option
+            select(option)
+        } label: {
+            VStack(spacing: 7) {
+                AppIconThumb(option: option, size: 84)
+                    .shadow(color: dark ? .clear : Color.rafeInk.opacity(0.14),
+                            radius: dark ? 0 : 10,
+                            y: dark ? 0 : 6)
                     .scaleEffect(selected ? 1.03 : 1)
-                Text(option.title)
-                    .font(.rafeSans(13, .bold))
-                    .foregroundStyle(Color.rafeInk)
-                    .multilineTextAlignment(.center)
-                Text(option.whisper)
-                    .font(.rafeSans(10.5))
-                    .foregroundStyle(Color.rafeStroke)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    badge("Free", foreground: .rafeInk, background: Color.rafeButter.opacity(0.8))
-                    if option.isDark {
-                        badge("DARK", foreground: .rafeLinen, background: Color.rafeInk)
+                VStack(spacing: 7) {
+                    Text(option.title)
+                        .font(.rafeSans(13, .bold))
+                        .foregroundStyle(palette.color(for: .textPrimary))
+                        .multilineTextAlignment(.center)
+                    Text(option.whisper)
+                        .font(.rafeSans(10.5))
+                        .foregroundStyle(palette.color(for: .textSecondary))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        badge("Free", foreground: .rafeInk, background: Color.rafeButter.opacity(0.8))
+                        if option.isDark {
+                            badge("DARK", foreground: .rafeLinen, background: Color.rafeInk)
+                        }
                     }
+                    Spacer(minLength: 0)
+                    Text(selected ? "Current icon" : "Use this icon")
+                        .font(.rafeSans(11.5, .semibold))
+                        .foregroundStyle(palette.color(for: .onPrimary))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(palette.color(for: .primaryFill)))
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(option == focus ? 1 : 0)
+                .allowsHitTesting(option == focus)
+                .accessibilityHidden(option != focus)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .padding(.horizontal, 10)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.rafeOat))
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(selected ? Color.rafeMint : .clear, lineWidth: 2)
+                    .strokeBorder(selected ? palette.color(for: .accent) : palette.color(for: .hairline).opacity(0.6), lineWidth: selected ? 2 : 1)
             }
             .overlay(alignment: .topTrailing) {
                 if selected {
                     Circle()
-                        .fill(Color.rafeMint)
+                        .fill(palette.color(for: .accent))
                         .frame(width: 22, height: 22)
                         .overlay {
-                            AppIconGlyph(kind: .check, color: .rafeLinen)
+                            AppIconGlyph(kind: .check, color: palette.color(for: .onPrimary))
                                 .frame(width: 14, height: 14)
                         }
                         .padding(8)
@@ -297,6 +380,7 @@ struct AppIconPickerSheet: View {
         .buttonStyle(.plain)
         .disabled(busy || !store.isSupported)
         .accessibilityLabel("\(option.title), \(selected ? "selected" : "not selected"), free")
+        .accessibilityHint("Double tap to use this app icon.")
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.75), value: selected)
     }
 
@@ -311,19 +395,19 @@ struct AppIconPickerSheet: View {
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             Button { select(.meadow) } label: {
                 Text("Reset to Meadow Linen")
                     .font(.rafeSans(12, .semibold))
                     .foregroundStyle(Color.rafeStroke)
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
+                    .padding(.vertical, 7)
                     .background(Capsule().strokeBorder(Color.rafeHairline, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .disabled(busy || !store.isSupported)
 
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 4) {
                 note("All four icons are free — no Pro, no level, no coin.")
                 note("The change is instant and stays after relaunch.")
                 note("Only the Home Screen face changes. Your garden is untouched.")
@@ -424,9 +508,6 @@ struct AppIconRow: View {
         .accessibilityLabel("App icon, currently \(store.current.title), free")
         .sheet(isPresented: $showPicker) {
             AppIconPickerSheet()
-                .rafeCenteredContent()
-                .presentationDetents([.medium, .large])
-                .presentationBackground(Color.rafeLinen)
         }
         .onAppear { store.refresh() }
     }
