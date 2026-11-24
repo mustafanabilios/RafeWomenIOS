@@ -17,6 +17,7 @@ struct RafeWomenApp: App {
     private let authService = AuthService.shared
 
     init() {
+        RafeSession.begin()
         WaterDiagnostics.configureDebugDefaultIfNeeded()
         WaterDiagnostics.recoverIfHomeWasRendered()
         container = ModelContainerFactory.makeShared()

@@ -223,11 +223,22 @@ struct GoalSheet: View {
         (200, "figure.climbing", "Gain gently", "surplus with care", "Growing, softly — surplus with care.")
     ]
 
+    private var availableChoiceIndices: [Int] {
+        let stage = RafeGoalPolicy.lifeStage(for: data.stage)
+        let babyAgeWeeks = stage == .breastfeeding
+            ? RafeGoalPolicy.onboardingBabyAgeWeeks(data.babyAge)
+            : nil
+        return choices.indices.filter { index in
+            choices[index].value != -400 || RafeGoalPolicy.allows(.loseWeight, for: stage, babyAgeWeeks: babyAgeWeeks)
+        }
+    }
+
     var body: some View {
         SheetGrammar(question: "What are we tending toward?",
                      mark: .hillBreathe(path: Self.hillPath, color: Color.rafeBrand)) { confirm in
             VStack(spacing: 9) {
-                ForEach(Array(choices.enumerated()), id: \.element.value) { index, option in
+                ForEach(availableChoiceIndices, id: \.self) { index in
+                    let option = choices[index]
                     SheetOption(icon: option.icon, title: option.title, caption: option.caption,
                                 selected: picked == index) {
                         picked = index
@@ -239,7 +250,14 @@ struct GoalSheet: View {
                 }
             }
         }
-        .onAppear { picked = choices.firstIndex(where: { $0.value == (data.goal ?? 0) }) ?? 1 }
+        .onAppear {
+            let stage = RafeGoalPolicy.lifeStage(for: data.stage)
+            let babyAgeWeeks = stage == .breastfeeding
+                ? RafeGoalPolicy.onboardingBabyAgeWeeks(data.babyAge)
+                : nil
+            let safeValue = RafeGoalPolicy.normalizedGoalValue(data.goal, for: stage, babyAgeWeeks: babyAgeWeeks) ?? 0
+            picked = choices.firstIndex(where: { $0.value == safeValue }) ?? 1
+        }
     }
 
     private static var hillPath: Path {
@@ -353,6 +371,15 @@ struct StageSheet: View {
 
     private func saveStage(_ stage: RafeOnboardingData.Stage, confirm: @escaping (String) -> Void) {
         data.stage = stage
+        let lifeStage = RafeGoalPolicy.lifeStage(for: stage)
+        let babyAgeWeeks = lifeStage == .breastfeeding
+            ? RafeGoalPolicy.onboardingBabyAgeWeeks(data.babyAge)
+            : nil
+        data.goal = RafeGoalPolicy.normalizedGoalValue(
+            data.goal,
+            for: lifeStage,
+            babyAgeWeeks: babyAgeWeeks
+        )
         switch stage {
         case .normal:
             break

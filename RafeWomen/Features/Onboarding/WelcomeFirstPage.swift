@@ -15,7 +15,13 @@ enum WelcomeStage: String, CaseIterable, Identifiable, Codable {
         }
     }
     var dailyKcal: Int {
-        switch self { case .cycle: 1850; case .pregnancy: 2150; case .nursing: 2300; case .normal: 1750 }
+        let stage: LifeStage = switch self {
+        case .cycle: .cycle
+        case .pregnancy: .pregnant
+        case .nursing: .breastfeeding
+        case .normal: .normal
+        }
+        return DailyTargetService.typicalStartingTarget(for: stage)
     }
     var whisper: String {
         switch self {

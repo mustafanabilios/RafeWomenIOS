@@ -8,40 +8,40 @@ struct WhatsNewHighlight: Identifiable {
 }
 
 enum WhatsNewContent {
-    static let catalogID = "2026-11-23-palettes-sheets"
+    static let catalogID = "2026-11-24-first-run"
 
     static var presentationID: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "15"
         return "\(catalogID)-\(build)"
     }
 
-    static let title = "Try Rafe on, in every color"
-    static let subtitle = "Softer little moments, and a Talk to log that holds on to your plate."
+    static let title = "A gentler first week"
+    static let subtitle = "Your first plate is easier to start, and your garden can come home."
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
-            id: "palettes-preview",
-            symbol: "paintpalette",
-            title: "See each palette first",
-            detail: "Swipe through the palettes and watch Home wear each one before you choose. App icons swipe the same way."
+            id: "first-plate",
+            symbol: "fork.knife",
+            title: "Your first plate",
+            detail: "On an empty Home, Type, Snap, or Say is right there — a quiet way to log your first meal."
         ),
         WhatsNewHighlight(
-            id: "bottom-sheets",
-            symbol: "rectangle.bottomhalf.inset.filled",
-            title: "Gentler little moments",
-            detail: "Reminders, permissions and celebrations now rise softly from the bottom, and most can be swiped away."
+            id: "quiet-start",
+            symbol: "leaf",
+            title: "A quieter start",
+            detail: "Rafe Pro waits until you've logged a few meals, and only then in a later session, as a soft sheet you can dismiss."
         ),
         WhatsNewHighlight(
-            id: "talk-keeps-plate",
-            symbol: "waveform",
-            title: "Talk to log keeps your plate",
-            detail: "If the connection blinks, Rafe pauses and keeps your foods. Nothing gets added twice, and Rafe asks before letting an unsaved meal go."
+            id: "welcome-back",
+            symbol: "icloud",
+            title: "Welcome back",
+            detail: "If your garden is in iCloud, you can continue with your previous settings or start again."
         ),
         WhatsNewHighlight(
-            id: "talk-editing",
-            symbol: "hand.draw",
-            title: "Smoother editing",
-            detail: "Swipe all the way to remove a food, tap Done on the keyboard to re-analyze, and the keyboard no longer hides your buttons."
+            id: "one-number",
+            symbol: "flame",
+            title: "One calorie number",
+            detail: "Your daily target is the same on every screen, with a safer goal if you're pregnant or nursing."
         )
     ]
 }

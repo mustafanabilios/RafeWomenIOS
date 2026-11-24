@@ -85,8 +85,12 @@ final class RafeICloudDriveStore: @unchecked Sendable {
         try await withCheckedThrowingContinuation { continuation in
             ioQueue.async { [self] in
                 do {
-                    let directory = try syncDirectoryOnQueue()
-                    let candidates = try fileCandidates(in: directory)
+                    // "Sync" plus any "Sync 2"-style twin iCloud can create when a
+                    // fresh install makes the folder before the old one arrives.
+                    var candidates: [SyncFileCandidate] = []
+                    for directory in try syncDirectoriesOnQueue() {
+                        candidates += try fileCandidates(in: directory)
+                    }
                     requestDownloadsAndWait(for: candidates)
 
                     let decoder = JSONDecoder()
@@ -165,23 +169,55 @@ final class RafeICloudDriveStore: @unchecked Sendable {
     }
 
     private func deleteAllFilesOnQueue() throws {
-        let directory = try syncDirectoryOnQueue()
-        let urls = try FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: []
-        )
         var firstError: Error?
-        for url in urls {
-            let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
-            if values?.isDirectory == true { continue }
-            do {
-                try coordinatedDelete(at: url)
-            } catch {
-                if firstError == nil { firstError = error }
+        for directory in try syncDirectoriesOnQueue() {
+            let urls = try FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: []
+            )
+            for url in urls {
+                let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
+                if values?.isDirectory == true { continue }
+                do {
+                    try coordinatedDelete(at: url)
+                } catch {
+                    if firstError == nil { firstError = error }
+                }
             }
         }
         if let firstError { throw firstError }
+    }
+
+    /// True when another install (this phone before a reinstall, or another
+    /// device) already left a sync file in iCloud. Reads the folder listing
+    /// only; nothing is downloaded or written.
+    func hasRemoteSyncFiles() async -> Bool {
+        await withCheckedContinuation { continuation in
+            ioQueue.async { [self] in
+                let ownName = "\(deviceIDOnQueue()).json"
+                guard let directories = try? syncDirectoriesOnQueue() else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                var found = false
+                for directory in directories where !found {
+                    let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+                    found = names.contains { name in
+                        let logical = name.hasPrefix(".") && name.hasSuffix(".icloud")
+                            ? String(name.dropFirst().dropLast(".icloud".count))
+                            : name
+                        return logical.hasSuffix(".json") && logical != ownName
+                    }
+                }
+                continuation.resume(returning: found)
+            }
+        }
+    }
+
+    /// "Sync", or a "Sync 2"-style twin of it.
+    static func isSyncFolder(_ name: String) -> Bool {
+        name == "Sync" || name.hasPrefix("Sync ")
     }
 
     func startMonitoring(onChange: @escaping @Sendable () -> Void) {
@@ -234,6 +270,23 @@ final class RafeICloudDriveStore: @unchecked Sendable {
     private func syncDirectoryOnQueue() throws -> URL {
         guard let container = containerURLOnQueue() else { throw DriveStoreError.unavailable }
         return container.appendingPathComponent("Sync", isDirectory: true)
+    }
+
+    /// The canonical "Sync" folder first, then any "Sync 2"-style twins.
+    /// Writes always go to "Sync"; reads and deletes cover all of them.
+    private func syncDirectoriesOnQueue() throws -> [URL] {
+        let primary = try syncDirectoryOnQueue()
+        let container = primary.deletingLastPathComponent()
+        let siblings = (try? FileManager.default.contentsOfDirectory(
+            at: container,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: []
+        )) ?? []
+        let twins = siblings.filter { url in
+            url.lastPathComponent.hasPrefix("Sync ")
+                && (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        }
+        return [primary] + twins.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     private func deviceIDOnQueue() -> String {
@@ -394,12 +447,12 @@ final class RafeICloudDriveStore: @unchecked Sendable {
     private func beginMetadataQueryOnMain(in directory: URL, deviceID: String) {
         let query = NSMetadataQuery()
         query.searchScopes = [NSMetadataQueryUbiquitousDataScope]
+        // Every "*.json" in this app's container; `metadataSnapshot` keeps
+        // only the files inside "Sync" or a "Sync 2"-style twin.
         query.predicate = NSPredicate(
-            format: "%K LIKE %@ AND %K BEGINSWITH %@",
+            format: "%K LIKE %@",
             NSMetadataItemFSNameKey,
-            "*.json",
-            NSMetadataItemPathKey,
-            directory.path + "/"
+            "*.json"
         )
         monitoredDirectoryPath = directory.path
         monitoredDeviceID = deviceID
@@ -465,11 +518,16 @@ final class RafeICloudDriveStore: @unchecked Sendable {
             guard let item = result as? NSMetadataItem,
                   let name = item.value(forAttribute: NSMetadataItemFSNameKey) as? String,
                   name.hasSuffix(".json"),
-                  let path = item.value(forAttribute: NSMetadataItemPathKey) as? String,
-                  path.hasPrefix(directoryPath + "/") else { continue }
+                  let path = item.value(forAttribute: NSMetadataItemPathKey) as? String else { continue }
+            let folder = URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent
+            guard Self.isSyncFolder(folder) else { continue }
             let changeDate = item.value(forAttribute: NSMetadataItemFSContentChangeDateKey) as? Date
             let size = item.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber
-            snapshot[name] = "\(changeDate?.timeIntervalSince1970 ?? -1)|\(size?.int64Value ?? -1)"
+            // The download status is part of the value: a file that finishes
+            // downloading after a sync skipped it triggers one more sync.
+            let status = item.value(forAttribute: NSMetadataUbiquitousItemDownloadingStatusKey) as? String ?? ""
+            let key = folder == "Sync" ? name : "\(folder)/\(name)"
+            snapshot[key] = "\(changeDate?.timeIntervalSince1970 ?? -1)|\(size?.int64Value ?? -1)|\(status)"
         }
         return snapshot
     }

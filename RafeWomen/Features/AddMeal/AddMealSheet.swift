@@ -45,6 +45,8 @@ struct AddMealSheet: View {
     @State private var deniedPermission: DeniedPermission?
     @State private var showAIConsent = false
     @State private var tasteHint = false
+    /// The composer focuses itself once per presentation.
+    @State private var didAutoFocus = false
 
     @State private var query = ""
     @State private var debounced = ""
@@ -115,6 +117,11 @@ struct AddMealSheet: View {
 
     private var canAnalyze: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Until her first meal is logged, nothing here talks about limits.
+    private var hasLoggedMeal: Bool {
+        allMeals.contains { !$0.isPantryTemplate }
     }
 
     private let analysisProgressMessages = [
@@ -264,6 +271,7 @@ struct AddMealSheet: View {
             }
             .onAppear {
                 isComposerVisible = true
+                let opensCamera = data.addOpenCameraRequested
                 analysisService.prepareForAnalysis()
                 rebuildRootIndex()
                 if let presetType = data.addPresetType {
@@ -272,7 +280,8 @@ struct AddMealSheet: View {
                 } else if let initialMealType {
                     selectedMealType = initialMealType
                 }
-                if !UserDefaults.standard.bool(forKey: "rafe.taste.hintShown"),
+                if hasLoggedMeal,
+                   !UserDefaults.standard.bool(forKey: "rafe.taste.hintShown"),
                    case .tasteLeft = gk.state(.camera) {
                     tasteHint = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -281,6 +290,7 @@ struct AddMealSheet: View {
                     }
                 }
                 openCameraIfRequested()
+                if !opensCamera { focusComposerOnce() }
             }
             .onDisappear {
                 isComposerVisible = false
@@ -295,6 +305,17 @@ struct AddMealSheet: View {
                 if requested { openCameraIfRequested() }
             }
             .onChange(of: query) { _, value in
+                // The field grows vertically, so Return arrives as a newline:
+                // a newline at the end means Return, so analyze. Newlines
+                // in the middle (a paste) only become spaces.
+                if value.contains("\n") {
+                    let endsWithReturn = value.hasSuffix("\n")
+                    query = value
+                        .replacingOccurrences(of: "\n", with: " ")
+                        .trimmingCharacters(in: .whitespaces)
+                    if endsWithReturn { submitFromKeyboard() }
+                    return
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                     guard value == query else { return }
                     debounced = value
@@ -373,6 +394,7 @@ struct AddMealSheet: View {
                 focus: $isInputFocused,
                 isRecentsOpen: $isRecentsOpen,
                 tasteHint: tasteHint,
+                showsAllowance: hasLoggedMeal,
                 onCamera: {
                     gk.gated(.camera) { openCamera() }
                 },
@@ -487,24 +509,83 @@ struct AddMealSheet: View {
     }
 
     private var analyzeRowSlot: some View {
-        BottomActions(
-            canAnalyze: canAnalyze,
-            isAnalyzing: isAnalyzing,
-            isWordsToFoodLoading: isAnalyzing && wordsToFoodText != nil,
-            analysisStartedAt: analysisStartedAt,
-            reduceTransparency: reduceTransparency,
-            reduceMotion: reduceMotion,
-            onAnalyze: { analyze() },
-            onManual: {
-                path.append(.manualEntry)
+        let needsConsent = !AIConsent.granted
+        return VStack(spacing: 10) {
+            if needsConsent && !isAnalyzing {
+                aiConsentLine
             }
-        )
+            BottomActions(
+                canAnalyze: canAnalyze,
+                isAnalyzing: isAnalyzing,
+                isWordsToFoodLoading: isAnalyzing && wordsToFoodText != nil,
+                analysisStartedAt: analysisStartedAt,
+                reduceTransparency: reduceTransparency,
+                reduceMotion: reduceMotion,
+                needsConsent: needsConsent,
+                // Tapping "Allow & analyze" is the consent.
+                onAnalyze: { analyze(grantingConsent: needsConsent) },
+                onManual: {
+                    path.append(.manualEntry)
+                }
+            )
+        }
+    }
+
+    /// The AI disclosure, shown with the button until she has allowed it
+    /// once. The full text stays one tap away in AIConsentSheet.
+    private var aiConsentLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "lock.shield")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.rafeBrand)
+                .accessibilityHidden(true)
+            (Text("To estimate it, Rafe sends only the words, photo or voice you choose to Google's Gemini AI. Nothing else about you, and no audio is kept. ")
+                .foregroundStyle(Color.rafeSub)
+             + Text("Details")
+                .foregroundStyle(Color.rafeBrand)
+                .underline())
+                .font(.themeSans(size: 12, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { showAIConsent = true }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(Text("Shows how Rafe uses AI"))
+    }
+
+    /// Return on the keyboard. It analyzes only after consent was given;
+    /// before that, the full consent sheet opens, and its Allow analyzes.
+    private func submitFromKeyboard() {
+        guard canAnalyze, !isAnalyzing else { return }
+        if AIConsent.granted {
+            analyze()
+        } else {
+            isInputFocused = false
+            showAIConsent = true
+        }
+    }
+
+    /// Opens with the keyboard ready, once per presentation, after the
+    /// sheet has settled. Skipped when a camera route was requested, a
+    /// draft is already open, or an analysis is running.
+    private func focusComposerOnce() {
+        guard !didAutoFocus else { return }
+        didAutoFocus = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            guard isComposerVisible, path.isEmpty, !isAnalyzing,
+                  deniedPermission == nil, !showAIConsent else { return }
+            isInputFocused = true
+        }
     }
 
     // MARK: - Analyze (same service call and destination as before)
 
-    private func analyze() {
+    private func analyze(grantingConsent: Bool = false) {
         guard canAnalyze, !isAnalyzing else { return }
+        if grantingConsent { AIConsent.granted = true }
         guard AIConsent.granted else {
             showAIConsent = true
             return
@@ -732,6 +813,8 @@ struct MealInputCard: View {
     var focus: FocusState<Bool>.Binding
     @Binding var isRecentsOpen: Bool
     var tasteHint = false
+    /// False until her first meal: the taste petals stay hidden.
+    var showsAllowance = true
     var onCamera: () -> Void
     var onBarcode: () -> Void
     var onSavedMeals: () -> Void
@@ -753,6 +836,7 @@ struct MealInputCard: View {
                         .font(.title3.weight(.medium))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(3...6)
+                        .submitLabel(.go)
                         .focused(focus)
                         .padding(.leading, 18)
                         .padding(.top, 16)
@@ -912,6 +996,7 @@ struct MealInputCard: View {
                 Image(systemName: icon)
                     .font(.title3)
                 TastePetals(id: id)
+                    .opacity(showsAllowance ? 1 : 0)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.subheadline.weight(.semibold))
@@ -933,6 +1018,7 @@ struct MealInputCard: View {
     }
 
     private func scanAccessibilityLabel(title: String, id: GateID) -> String {
+        guard showsAllowance else { return title }
         let allowance = id == .voice ? "free voice logs" : "taste scans"
         switch gk.state(id) {
         case .tasteLeft(let remaining):
@@ -1158,8 +1244,14 @@ struct BottomActions: View {
     var analysisStartedAt: Date? = nil
     var reduceTransparency: Bool
     var reduceMotion: Bool
+    /// Before the first consent the button itself is the consent.
+    var needsConsent = false
     var onAnalyze: () -> Void
     var onManual: () -> Void
+
+    private var analyzeTitle: String {
+        needsConsent ? "Allow & analyze" : "Analyze meal"
+    }
 
     private var actionButtons: some View {
         HStack(spacing: 12) {
@@ -1182,7 +1274,7 @@ struct BottomActions: View {
     private var analyzeLabel: some View {
         HStack(spacing: 8) {
             Image(systemName: "sparkles")
-            Text("Analyze meal")
+            Text(analyzeTitle)
         }
         .font(.title3.weight(.bold))
         .foregroundStyle(labelColor)
@@ -1220,7 +1312,7 @@ struct BottomActions: View {
                 }
                 .background(Capsule().fill(Theme.primaryFill))
                 .buttonStyle(RafePillButtonStyle())
-                .accessibilityLabel(Text("Analyze meal"))
+                .accessibilityLabel(Text(analyzeTitle))
             }
         } else {
             Button(action: onAnalyze) {
@@ -1228,7 +1320,7 @@ struct BottomActions: View {
             }
             .glassEffect(glass)
             .disabled(true)
-            .accessibilityLabel(Text("Analyze meal"))
+            .accessibilityLabel(Text(analyzeTitle))
         }
     }
 

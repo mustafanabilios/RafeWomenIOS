@@ -108,7 +108,12 @@ final class PatronStore: ObservableObject {
 // MARK: - Trigger coordinator (when the page may appear)
 
 enum PaywallTrigger: String, Identifiable {
-    case firstBloom, weeklyLimit, historyCap, gardenHistory, exportReport
+    /// The first mention of Pro. RootView shows it as the soft bottom sheet
+    /// (FirstPaywallPolicy), never as the full-screen page.
+    case firstBloom
+    case weeklyLimit, historyCap, gardenHistory, exportReport
+    /// She tapped "See Rafe Pro" on the soft sheet: the full plans page.
+    case upgradeFromSoftAsk
     var id: String { rawValue }
 }
 

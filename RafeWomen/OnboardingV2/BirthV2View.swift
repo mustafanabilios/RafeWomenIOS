@@ -104,7 +104,55 @@ struct BirthV2View: View {
         }
     }
     private var goalLabel: String {
-        switch data.goal { case -400: "Lose"; case 0: "Maintain"; case 200: "Gain"; default: "Aim" }
+        let stage = RafeGoalPolicy.lifeStage(for: data.stage)
+        let babyAgeWeeks = stage == .breastfeeding
+            ? RafeGoalPolicy.onboardingBabyAgeWeeks(data.babyAge)
+            : nil
+        return switch RafeGoalPolicy.normalizedGoalValue(data.goal, for: stage, babyAgeWeeks: babyAgeWeeks) {
+        case -400: "Lose"
+        case 0: "Maintain"
+        case 200: "Gain"
+        default: "Aim"
+        }
+    }
+
+    private var goalAdjustmentLine: String {
+        if let clinicianTarget = data.clinicianTarget, clinicianTarget > 0 {
+            return "· Your clinician's target of \(clinicianTarget) kcal takes precedence."
+        }
+
+        let stage = RafeGoalPolicy.lifeStage(for: data.stage)
+        let babyAgeWeeks = stage == .breastfeeding
+            ? RafeGoalPolicy.onboardingBabyAgeWeeks(data.babyAge)
+            : nil
+        let safeGoal = RafeGoalPolicy.normalizedGoalValue(
+            data.goal,
+            for: stage,
+            babyAgeWeeks: babyAgeWeeks
+        )
+
+        switch stage {
+        case .normal, .cycle:
+            switch safeGoal {
+            case -400: return "· Your weight-loss goal adjusts this by −400 kcal."
+            case 200: return "· Your strength goal adds 300 kcal."
+            case 0: return "· Your goal keeps this at maintenance."
+            default: return "· Choose a goal to see its adjustment."
+            }
+        case .pregnant:
+            return "· Goal adjustments pause during pregnancy; trimester needs are included."
+        case .breastfeeding:
+            guard let babyAgeWeeks else {
+                return "· Weight loss is paused until baby's age is known; nursing needs are included."
+            }
+            guard babyAgeWeeks > LifeStageClinicalConfig.Guardrails.nursingNoDeficitWeeks else {
+                return "· Weight loss is paused during the first 8 weeks after birth."
+            }
+            if safeGoal == -400 {
+                return "· Weight loss is capped at 300 kcal; the target stays at or above 1,800 kcal."
+            }
+            return "· Nursing needs are included, with a supportive 1,800 kcal floor."
+        }
     }
 // MARK ceremony box
     private var stageBox: some View {
@@ -175,7 +223,7 @@ struct BirthV2View: View {
                 VStack(alignment: .leading, spacing: 6) {
                     calcRow("· Resting energy (Mifflin-St Jeor): \(Int(data.bmr)) kcal.", 0)
                     calcRow("· Activity multiplies this by \(String(format: "%.2f", data.multiplier)).", 1)
-                    calcRow("· Your aim adjusts it by \(data.goal ?? 0 > 0 ? "+" : "")\(data.goal ?? 0).", 2)
+                    calcRow(goalAdjustmentLine, 2)
                     calcRow("· Macros follow a balanced 25/45/30 split.", 3)
                     calcRow("· An educational estimate, not medical advice.", 4)
                 }

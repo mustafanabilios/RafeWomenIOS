@@ -29,8 +29,12 @@ enum YouLogic {
         }
     }
 
-    static func goalName(_ goal: Int?) -> String {
-        switch goal {
+    static func goalName(
+        _ goal: Int?,
+        stage: LifeStage = .normal,
+        babyAgeWeeks: Int? = nil
+    ) -> String {
+        switch RafeGoalPolicy.normalizedGoalValue(goal, for: stage, babyAgeWeeks: babyAgeWeeks) {
         case -400: "Lose weight"
         case 0: "Maintain"
         case 200: "Gain"
@@ -50,51 +54,27 @@ enum YouLogic {
 
     static func liveSnapshot(from data: RafeOnboardingData,
                              fallback: WomanProfileSnapshot) -> WomanProfileSnapshot {
-        var snapshot = fallback
-        snapshot.activeLifeStage = lifeStage(data.stage, fallback: fallback.activeLifeStage)
-        snapshot.age = Int(data.age.rounded())
-        snapshot.heightCentimeters = data.height
-        snapshot.currentWeightKilograms = currentWeight(data)
-        snapshot.activityLevel = ActivityLevel.allCases[min(max(data.activity, 0), ActivityLevel.allCases.count - 1)]
-        switch data.goal {
-        case .some(-400): snapshot.nutritionGoal = .loseWeight
-        case .some(200): snapshot.nutritionGoal = .gainMuscle
-        default: snapshot.nutritionGoal = .maintainHealth
-        }
-        if data.stage == .cycle, let cycleStart = data.cycleStart {
-            snapshot.lastPeriodStartDate = cycleStart
-        }
-        if data.stage == .pregnant { snapshot.pregnancyWeek = Int(data.week.rounded()) }
-        if data.stage == .breast {
-            switch data.babyAge {
-            case "0–6 m": snapshot.babyAgeMonths = 3
-            case "6–12 m": snapshot.babyAgeMonths = 9
-            default: snapshot.babyAgeMonths = 15
-            }
-            switch data.feed {
-            case "Breast": snapshot.breastfeedingMode = .exclusive
-            case "Formula": snapshot.breastfeedingMode = .supplementing
-            default: snapshot.breastfeedingMode = .combination
-            }
-        }
-        snapshot.clinicianProvidedTarget = data.clinicianTarget.map(Double.init)
-        return snapshot
+        DailyTargetService.snapshot(from: data, fallback: fallback)
     }
 
     static func target(age: Double, height: Double, weight: Double,
-                                              activity: Int, goal: Int?, clinician: Int?) -> Int {
-        let mult = [1.2, 1.375, 1.55, 1.725][min(max(activity, 0), 3)]
-        let bmr = 10 * weight + 6.25 * height - 5 * age - 161
-        return clinician ?? Int((bmr * mult + Double(goal ?? 0)).rounded())
+                       activity: Int, goal: Int?, clinician: Int?) -> Int {
+        var snapshot = DailyTargetService.defaultProfileSnapshot
+        snapshot.age = Int(age.rounded())
+        snapshot.heightCentimeters = height
+        snapshot.currentWeightKilograms = weight
+        snapshot.activityLevel = ActivityLevel.allCases[min(max(activity, 0), ActivityLevel.allCases.count - 1)]
+        snapshot.nutritionGoal = RafeGoalPolicy.goal(for: goal) ?? .maintainHealth
+        snapshot.clinicianProvidedTarget = clinician.map(Double.init)
+        return Int(DailyTargetService.target(for: snapshot).estimatedCalories.rounded())
     }
 
     static func computedTarget(_ s: RafeOnboardingData) -> Int {
-        target(age: s.age, height: s.height, weight: s.weight,
-               activity: s.activity, goal: s.goal, clinician: nil)
+        Int(DailyTargetService.target(for: s).estimatedCalories.rounded())
     }
 
-    static func youTarget(_ s: RafeOnboardingData) -> Int {
-        s.clinicianTarget ?? computedTarget(s)
+    static func youTarget(_ s: RafeOnboardingData, fallback: WomanProfileSnapshot? = nil) -> Int {
+        Int(DailyTargetService.target(for: s, fallback: fallback).estimatedCalories.rounded())
     }
 
     static func currentWeight(_ s: RafeOnboardingData) -> Double {

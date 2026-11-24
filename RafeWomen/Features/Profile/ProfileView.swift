@@ -90,7 +90,7 @@ struct ProfileLegacyView: View {
         }
         .sheet(isPresented: $isActivityGoalEditPresented) {
             if let profile {
-                ActivityGoalEditSheet(profile: profile)
+                ActivityGoalEditSheet(profile: profile, babyAgeWeeks: babyAgeWeeks(for: profile))
             }
         }
         .sheet(isPresented: $isClinicianTargetPresented) {
@@ -224,7 +224,11 @@ struct ProfileLegacyView: View {
             settingRow(
                 iconName: "target",
                 label: "Goal",
-                value: profile.nutritionGoal.title
+                value: RafeGoalPolicy.normalized(
+                    profile.nutritionGoal,
+                    for: profile.activeLifeStage,
+                    babyAgeWeeks: babyAgeWeeks(for: profile)
+                ).title
             )
         }
         .rafeCard()
@@ -593,14 +597,35 @@ struct ProfileLegacyView: View {
     /// triggers their own recalculation.
     private func refreshTarget(for profile: WomanProfile?) {
         guard let profile else { return }
-        let calculated = VersionedNutritionCalculator()
-            .calculateTarget(for: profile.makeSnapshot(), date: .now)
+        let babyAgeWeeks = babyAgeWeeks(for: profile)
+        let safeGoal = RafeGoalPolicy.normalized(
+            profile.nutritionGoal,
+            for: profile.activeLifeStage,
+            babyAgeWeeks: babyAgeWeeks
+        )
+        if safeGoal != profile.nutritionGoal {
+            profile.nutritionGoal = safeGoal
+            try? ProfileRepository(modelContext: modelContext).updateProfile(profile)
+        }
+        var snapshot = profile.makeSnapshot()
+        snapshot.babyAgeWeeks = babyAgeWeeks
+        let calculated = DailyTargetService.target(for: snapshot, date: .now)
         do {
             try DailyTargetRepository(modelContext: modelContext).save(calculated)
         } catch {
             // The estimate still displays even if persistence failed.
         }
         target = calculated
+    }
+
+    private func babyAgeWeeks(for profile: WomanProfile) -> Int? {
+        guard profile.activeLifeStage == .breastfeeding else { return nil }
+        let birthDate = PersistentLifeStageRepository(modelContext: modelContext)
+            .nursingSettings().babyBirthDate
+        if let birthDate {
+            return NursingEngine.snapshot(now: .now, birthDate: birthDate).ageWeeks
+        }
+        return RafeGoalPolicy.effectiveBabyAgeWeeks(from: profile.makeSnapshot())
     }
 
     /// Removes only the cycle, pregnancy and nursing records (logs,

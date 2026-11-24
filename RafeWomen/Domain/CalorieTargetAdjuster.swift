@@ -55,7 +55,7 @@ struct CalorieTargetAdjuster {
         case .breastfeeding:
             let addition = LifeStageClinicalConfig.Calories.nursingAdditionalCalories
             let weeks = babyAgeWeeks ?? 0
-            let deficitAllowed = weeks >= LifeStageClinicalConfig.Guardrails.nursingNoDeficitWeeks
+            let deficitAllowed = weeks > LifeStageClinicalConfig.Guardrails.nursingNoDeficitWeeks
             let allowedDeficit = deficitAllowed
                 ? min(max(goalDeficit, 0), LifeStageClinicalConfig.Guardrails.nursingMaxDeficitKcal)
                 : 0

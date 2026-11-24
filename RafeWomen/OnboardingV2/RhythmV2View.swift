@@ -98,8 +98,15 @@ struct RhythmV2View: View {
         }
     }
     private var goals: some View {
-        HStack(spacing: 10) {
-            goalCard("Lose", symbol: "arrow.down.right", value: -400)
+        let stage = RafeGoalPolicy.lifeStage(for: data.stage)
+        let babyAgeWeeks = stage == .breastfeeding
+            ? RafeGoalPolicy.onboardingBabyAgeWeeks(data.babyAge)
+            : nil
+        let canLose = RafeGoalPolicy.allows(.loseWeight, for: stage, babyAgeWeeks: babyAgeWeeks)
+        return HStack(spacing: 10) {
+            if canLose {
+                goalCard("Lose", symbol: "arrow.down.right", value: -400)
+            }
             goalCard("Maintain", symbol: "scalemass", value: 0)
             goalCard("Gain", symbol: "leaf", value: 200)
         }

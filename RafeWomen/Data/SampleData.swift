@@ -40,8 +40,7 @@ enum SampleData {
         )
         modelContext.insert(profile)
 
-        let calculator = VersionedNutritionCalculator()
-        let target = calculator.calculateTarget(for: profile.makeSnapshot(), date: .now)
+        let target = DailyTargetService.target(for: profile.makeSnapshot(), date: .now)
         let targets = DailyTargetRepository(modelContext: modelContext)
         try targets.save(target)
 

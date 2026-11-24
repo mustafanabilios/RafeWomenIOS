@@ -61,6 +61,15 @@ enum CalorieTargetAdjusterTests {
         expect(nursing.total == 2554, "calories: nursing at 12 weeks gives 2554 (base 2224 + 330)")
         expect(nursing.extra == 330, "calories: the nursing extra is 330")
 
+        // At eight weeks the goal picker still hides Lose; the engine also
+        // keeps a directly supplied deficit paused through week eight.
+        let nursingAtEightWeeks = adjuster.adjust(
+            baseTarget: base, goalDeficit: 400,
+            stage: .breastfeeding, trimester: nil, babyAgeWeeks: 8
+        )
+        expect(nursingAtEightWeeks.total == 2554,
+               "calories: no deficit applies at eight weeks of nursing")
+
         // Nursing at 6 weeks: the deficit is ignored entirely.
 
         let nursingEarly = adjuster.adjust(

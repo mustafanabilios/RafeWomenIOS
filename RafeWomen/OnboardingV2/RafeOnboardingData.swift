@@ -71,7 +71,9 @@ final class RafeOnboardingData: ObservableObject {
     // Live estimate math (kcal/day). Educational only — never medical advice.
     var bmr: Double { 10 * weight + 6.25 * height - 5 * age - 161 }
     var multiplier: Double { [1.2, 1.375, 1.55, 1.725][min(max(activity, 0), 3)] }
-    var target: Int { Int((bmr * multiplier + Double(goal ?? 0)).rounded()) }
+    var target: Int {
+        Int(DailyTargetService.target(for: self).estimatedCalories.rounded())
+    }
 
     var estimatedCycleDay: Int? {
         guard let s = cycleStart,
@@ -115,7 +117,7 @@ final class RafeOnboardingData: ObservableObject {
     }
     func restore() {
         guard let d = UserDefaults.standard.data(forKey: key),
-              let snap = try? JSONDecoder().decode(Snapshot.self, from: d) else { return }
+              var snap = try? JSONDecoder().decode(Snapshot.self, from: d) else { return }
         let restoredStage = RafeOnboardingData.Stage(rawValue: snap.stage)
         if stage != restoredStage { stage = restoredStage }
         if name != snap.name { name = snap.name }
@@ -137,6 +139,12 @@ final class RafeOnboardingData: ObservableObject {
         let restoredReminderTimes = snap.reminderTimes ?? []
         if reminderTimes != restoredReminderTimes { reminderTimes = restoredReminderTimes }
         if appleID != snap.appleID { appleID = snap.appleID }
+        if RafeGoalPolicy.migrateExistingGoal(in: self) {
+            snap.goal = goal
+            if let migrated = try? JSONEncoder().encode(snap) {
+                UserDefaults.standard.set(migrated, forKey: key)
+            }
+        }
         let restoredAvatar = avatarData
         Task { @MainActor in ProfileAvatarImageCache.shared.update(with: restoredAvatar) }
     }

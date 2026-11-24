@@ -18,6 +18,11 @@ final class RafeCloudSyncEngine {
     private var saveObserver: NSObjectProtocol?
     private var saveDebounceTask: Task<Void, Never>?
     private var isApplyingRemote = false
+    /// Set only by `restoreFromCloud()`: for every record iCloud already
+    /// has, the iCloud copy wins over a fresh install's defaults.
+    private var preferRemoteOnce = false
+    /// A meal from iCloud was inserted (not just updated) in this pass.
+    private var insertedRemoteMeal = false
     private var localDigests: [String: String] = UserDefaults.standard.dictionary(forKey: digestKey) as? [String: String] ?? [:]
     private var localDates: [String: Double] = UserDefaults.standard.dictionary(forKey: dateKey) as? [String: Double] ?? [:]
 
@@ -83,6 +88,7 @@ final class RafeCloudSyncEngine {
             localDigests.removeAll()
             localDates.removeAll()
             saveSyncMetadata()
+            ReturningUser.clearCloudMarker()
             status = "Your private iCloud data was deleted."
         } catch {
             if syncWasEnabled {
@@ -92,6 +98,15 @@ final class RafeCloudSyncEngine {
             status = "Could not delete your iCloud data."
             throw error
         }
+    }
+
+    /// Returning user on a fresh install: pull everything from iCloud and let
+    /// the iCloud copy win for every record it already has (profile,
+    /// settings, preferences), so nothing from the new install overwrites it.
+    func restoreFromCloud() async {
+        preferRemoteOnce = true
+        defer { preferRemoteOnce = false }
+        await syncNow()
     }
 
     func syncNow() async {
@@ -104,6 +119,7 @@ final class RafeCloudSyncEngine {
         let signpost = RafePerf.begin("CloudSync.syncNow")
         defer { RafePerf.end("CloudSync.syncNow", signpost) }
         isSyncing = true
+        insertedRemoteMeal = false
         defer {
             isApplyingRemote = false
             isSyncing = false
@@ -149,7 +165,8 @@ final class RafeCloudSyncEngine {
             for item in localItems {
                 let digest = Self.digest(item.payload)
                 let previousDigest = localDigests[item.key]
-                if previousDigest != digest {
+                let iCloudWins = preferRemoteOnce && latestByKey[item.key] != nil
+                if previousDigest != digest, !iCloudWins {
                     let modifiedAt = Date.now
                     localDigests[item.key] = digest
                     localDates[item.key] = modifiedAt.timeIntervalSince1970
@@ -211,7 +228,7 @@ final class RafeCloudSyncEngine {
 
             for key in Array(localDigests.keys) where !localKeys.contains(key) {
                 let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
-                guard SyncPref.enabled, parts.count == 2, parts[0] != "settings" else { continue }
+                guard SyncPref.enabled, parts.count == 2, parts[0] != "settings", parts[0] != "prefs" else { continue }
                 if let remote = latestByKey[key], remote.deleted {
                     localDigests.removeValue(forKey: key)
                     localDates.removeValue(forKey: key)
@@ -248,6 +265,12 @@ final class RafeCloudSyncEngine {
                 let signpost = RafePerf.begin("CloudSync.saveLocalChanges")
                 defer { RafePerf.end("CloudSync.saveLocalChanges", signpost) }
                 try context.save()
+            }
+            if insertedRemoteMeal {
+                rebuildHistoryDerivedState(context: context)
+            }
+            if (try? context.fetch(FetchDescriptor<WomanProfile>()))?.contains(where: \.isOnboardingComplete) == true {
+                ReturningUser.markOnboardedInCloud(appleUserID: AuthService.shared.session?.appleUserID)
             }
 
             let ownFile = files.first(where: { $0.deviceID == deviceID })
@@ -313,6 +336,25 @@ final class RafeCloudSyncEngine {
         }
     }
 
+    /// Levels and the first-meal plant live in UserDefaults; rebuild them
+    /// from the journal after iCloud brought meals this install never saw.
+    private func rebuildHistoryDerivedState(context: ModelContext) {
+        guard let meals = try? context.fetch(FetchDescriptor<Meal>()) else { return }
+        UserDefaults.standard.set(false, forKey: "rafe.levels.backfillDone")
+        LevelStore.shared.backfillIfNeeded(meals: meals)
+
+        guard let earliestMeal = meals
+            .filter({ !$0.isPantryTemplate && $0.createdAt != .distantPast })
+            .min(by: { $0.createdAt < $1.createdAt }) else { return }
+        let defaults = UserDefaults.standard
+        let plantedAtKey = GrowthPlantStore.Key.plantedAt
+        if let plantedAt = defaults.object(forKey: plantedAtKey) as? Date,
+           plantedAt <= earliestMeal.createdAt { return }
+        defaults.set(earliestMeal.createdAt, forKey: plantedAtKey)
+        defaults.set(earliestMeal.title, forKey: GrowthPlantStore.Key.firstMealTitle)
+        GrowthPlantStore.shared.reloadFromDefaults()
+    }
+
     private static func isProfileKind(_ kind: String) -> Bool {
         ["profile", "settings", "weightHistory", "weight", "period", "cycleSettings", "pregnancySettings", "nursingSettings"].contains(kind)
     }
@@ -371,6 +413,9 @@ final class RafeCloudSyncEngine {
         if let settingsData, let payload = settingsData.snapshotDataForSync() {
             items.append(SyncItem(kind: "settings", id: "onboarding-v2", payload: payload))
         }
+        if let payload = SyncedPreferences.snapshotData() {
+            items.append(SyncItem(kind: "prefs", id: "app-v1", payload: payload))
+        }
         return items
     }
 
@@ -387,7 +432,10 @@ final class RafeCloudSyncEngine {
             let value = try decoder.decode(MealSyncValue.self, from: item.payload)
             let models = try context.fetch(FetchDescriptor<Meal>())
             if let model = models.first(where: { $0.id == value.id }) { value.apply(to: model) }
-            else { context.insert(value.makeModel()) }
+            else {
+                context.insert(value.makeModel())
+                insertedRemoteMeal = true
+            }
         case "target":
             let value = try decoder.decode(TargetSyncValue.self, from: item.payload)
             let models = try context.fetch(FetchDescriptor<DailyTargetRecord>())
@@ -438,6 +486,8 @@ final class RafeCloudSyncEngine {
             let models = try context.fetch(FetchDescriptor<DailyFlag>())
             if let model = models.first(where: { $0.id == value.id }) { value.apply(to: model) }
             else { context.insert(value.makeModel()) }
+        case "prefs":
+            SyncedPreferences.apply(item.payload)
         case "settings":
             settingsData?.mergeSnapshotFromSync(item.payload)
         default:
@@ -542,6 +592,7 @@ private struct MealSyncValue: Codable {
     var source: String; var imageLocalIdentifier: String?; var analysisStatus: String
     var edited: Bool; var notes: String?
     var isPantryTemplate: Bool?; var pantrySlotCounted: Bool?; var pantrySavedAt: Date?
+    var servingMultiplier: Double?
     init(_ model: Meal) {
         id = model.id; createdAt = model.createdAt; mealType = model.mealType.rawValue; title = model.title
         calories = model.calories; protein = model.proteinGrams; carbohydrates = model.carbohydrateGrams
@@ -550,6 +601,7 @@ private struct MealSyncValue: Codable {
         edited = model.userEditedAfterAnalysis; notes = model.notes
         isPantryTemplate = model.isPantryTemplate; pantrySlotCounted = model.pantrySlotCounted
         pantrySavedAt = model.pantrySavedAt
+        servingMultiplier = model.servingMultiplier
     }
     func makeModel() -> Meal {
         Meal(id: id, createdAt: createdAt, mealType: MealType(rawValue: mealType) ?? .breakfast,
@@ -559,7 +611,7 @@ private struct MealSyncValue: Codable {
              analysisStatus: AnalysisStatus(rawValue: analysisStatus) ?? .notAnalyzed,
              userEditedAfterAnalysis: edited, notes: notes,
              isPantryTemplate: isPantryTemplate ?? false, pantrySlotCounted: pantrySlotCounted ?? false,
-             pantrySavedAt: pantrySavedAt)
+             pantrySavedAt: pantrySavedAt, servingMultiplier: servingMultiplier ?? 1)
     }
     func apply(to model: Meal) {
         model.createdAt = createdAt; model.mealType = MealType(rawValue: mealType) ?? .breakfast
@@ -571,6 +623,7 @@ private struct MealSyncValue: Codable {
         model.isPantryTemplate = isPantryTemplate ?? false
         model.pantrySlotCounted = pantrySlotCounted ?? false
         model.pantrySavedAt = pantrySavedAt
+        if let servingMultiplier { model.servingMultiplier = servingMultiplier }
     }
 }
 

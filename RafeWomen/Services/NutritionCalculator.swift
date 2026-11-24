@@ -71,8 +71,9 @@ struct VersionedNutritionCalculator: NutritionCalculating {
         calories *= factor
         notes.append("Activity (\(profile.activityLevel.title.lowercased())) multiplies this by \(String(format: "%.2f", factor)).")
 
-        // 3. Goal. Weight loss never applies while pregnant or nursing;
-        // normal and cycle behave exactly as they always have.
+        // 3. Goal. Weight loss never applies during pregnancy; nursing
+        // applies only its guarded deficit through CalorieTargetAdjuster.
+        // Normal and cycle behave exactly as they always have.
         let isCarryingOrFeeding = profile.activeLifeStage == .pregnant || profile.activeLifeStage == .breastfeeding
         let goalAdjustment = adjustments.goalCalorieAdjustments[profile.nutritionGoal] ?? 0
         let goalDeficit = max(-Int(goalAdjustment.rounded()), 0)
@@ -123,7 +124,9 @@ struct VersionedNutritionCalculator: NutritionCalculating {
         }
 
         // 5. Supportive floor, then clinician precedence.
-        let minimum = adjustments.minimumCaloriesByStage[profile.activeLifeStage] ?? 1200
+        let minimum = profile.activeLifeStage == .breastfeeding
+            ? Double(LifeStageClinicalConfig.Guardrails.nursingFloorKcal)
+            : (adjustments.minimumCaloriesByStage[profile.activeLifeStage] ?? 1200)
         var usedClinicianTarget = false
         if let clinicianTarget = profile.clinicianProvidedTarget, clinicianTarget > 0 {
             calories = clinicianTarget

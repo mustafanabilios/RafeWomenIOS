@@ -118,6 +118,7 @@ struct BodyDataEditSheet: View {
 struct ActivityGoalEditSheet: View {
 
     let profile: WomanProfile
+    var babyAgeWeeks: Int? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -125,10 +126,21 @@ struct ActivityGoalEditSheet: View {
     @State private var activityLevel: ActivityLevel
     @State private var nutritionGoal: NutritionGoal
 
-    init(profile: WomanProfile) {
+    init(profile: WomanProfile, babyAgeWeeks: Int? = nil) {
         self.profile = profile
+        self.babyAgeWeeks = babyAgeWeeks
+        let effectiveBabyAgeWeeks = babyAgeWeeks
+            ?? RafeGoalPolicy.effectiveBabyAgeWeeks(from: profile.makeSnapshot())
         _activityLevel = State(initialValue: profile.activityLevel)
-        _nutritionGoal = State(initialValue: profile.nutritionGoal)
+        _nutritionGoal = State(initialValue: RafeGoalPolicy.normalized(
+            profile.nutritionGoal,
+            for: profile.activeLifeStage,
+            babyAgeWeeks: effectiveBabyAgeWeeks
+        ))
+    }
+
+    private var effectiveBabyAgeWeeks: Int? {
+        babyAgeWeeks ?? RafeGoalPolicy.effectiveBabyAgeWeeks(from: profile.makeSnapshot())
     }
 
     var body: some View {
@@ -164,7 +176,10 @@ struct ActivityGoalEditSheet: View {
                         .padding(.top, RafeSpacing.s)
 
                     VStack(spacing: RafeSpacing.s) {
-                        ForEach(NutritionGoal.allCases) { goal in
+                        ForEach(RafeGoalPolicy.availableGoals(
+                            for: profile.activeLifeStage,
+                            babyAgeWeeks: effectiveBabyAgeWeeks
+                        )) { goal in
                             RafeSelectionCard(
                                 title: goal.title,
                                 subtitle: goal.description,
@@ -190,7 +205,11 @@ struct ActivityGoalEditSheet: View {
 
     private func save() {
         profile.activityLevel = activityLevel
-        profile.nutritionGoal = nutritionGoal
+        profile.nutritionGoal = RafeGoalPolicy.normalized(
+            nutritionGoal,
+            for: profile.activeLifeStage,
+            babyAgeWeeks: effectiveBabyAgeWeeks
+        )
         try? ProfileRepository(modelContext: modelContext).updateProfile(profile)
         dismiss()
     }

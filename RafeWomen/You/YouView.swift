@@ -57,6 +57,7 @@ struct YouView: View {
     @Query(sort: [SortDescriptor<Meal>(\.createdAt, order: .reverse)])
     private var mealStore: [Meal]
     @Query private var periodLogModels: [PeriodLog]
+    @Query private var profiles: [WomanProfile]
     @State private var route: YouRoute? = nil
     @State private var showAppearancePicker = false
     @State private var showWaterDiagnostics = false
@@ -505,6 +506,24 @@ struct YouView: View {
         return "\(value > 0 ? "+" : "")\(amount)"
     }
 
+    private var profileSnapshot: WomanProfileSnapshot? {
+        profiles.max { $0.updatedAt < $1.updatedAt }?.makeSnapshot()
+    }
+
+    private var dailyTargetSnapshot: WomanProfileSnapshot {
+        var snapshot = DailyTargetService.snapshot(from: data, fallback: profileSnapshot)
+        if snapshot.activeLifeStage == .breastfeeding,
+           let birthDate = PersistentLifeStageRepository(modelContext: modelContext)
+            .nursingSettings().babyBirthDate {
+            snapshot.babyAgeWeeks = NursingEngine.snapshot(now: .now, birthDate: birthDate).ageWeeks
+        }
+        return snapshot
+    }
+
+    private var dailyTargetCalories: Int {
+        Int(DailyTargetService.target(for: dailyTargetSnapshot).estimatedCalories.rounded())
+    }
+
     private var targetCard: some View {
         card {
             HStack {
@@ -522,11 +541,11 @@ struct YouView: View {
                 .buttonStyle(.plain)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("\(YouLogic.youTarget(data))")
+                Text("\(dailyTargetCalories)")
                     .font(.system(size: 34, weight: .heavy, design: .serif))
                     .foregroundStyle(Color.rafeBrand)
-                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(YouLogic.youTarget(data))))
-                Text("kcal/day · P \(Int(Double(YouLogic.youTarget(data)) * 0.25 / 4))g · C \(Int(Double(YouLogic.youTarget(data)) * 0.45 / 4))g · F \(Int(Double(YouLogic.youTarget(data)) * 0.30 / 9))g")
+                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(dailyTargetCalories)))
+                Text("kcal/day · P \(Int(Double(dailyTargetCalories) * 0.25 / 4))g · C \(Int(Double(dailyTargetCalories) * 0.45 / 4))g · F \(Int(Double(dailyTargetCalories) * 0.30 / 9))g")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
             }
@@ -1048,7 +1067,11 @@ struct YouView: View {
     }
 
     private var goalName: String {
-        YouLogic.goalName(data.goal)
+        YouLogic.goalName(
+            data.goal,
+            stage: dailyTargetSnapshot.activeLifeStage,
+            babyAgeWeeks: RafeGoalPolicy.effectiveBabyAgeWeeks(from: dailyTargetSnapshot)
+        )
     }
 
     private func updateWithMotion(_ updates: () -> Void) {

@@ -43,7 +43,16 @@ struct StageSwitchFlow: View {
     private var repository: LifeStageRepository {
         PersistentLifeStageRepository(modelContext: modelContext)
     }
-var body: some View {
+
+    private func babyAgeWeeks(for stage: LifeStage) -> Int? {
+        guard stage == .breastfeeding else { return nil }
+        if let birthDate = repository.nursingSettings().babyBirthDate {
+            return NursingEngine.snapshot(now: .now, birthDate: birthDate).ageWeeks
+        }
+        return RafeGoalPolicy.effectiveBabyAgeWeeks(from: profile.makeSnapshot())
+    }
+
+    var body: some View {
         VStack(spacing: 0) {
             header
 
@@ -133,11 +142,18 @@ var body: some View {
     /// flags all stay exactly where they are.
     private func saveStage() {
         profile.activeLifeStage = selectedStage
+        let nursingAgeWeeks = babyAgeWeeks(for: selectedStage)
+        profile.nutritionGoal = RafeGoalPolicy.normalized(
+            profile.nutritionGoal,
+            for: selectedStage,
+            babyAgeWeeks: nursingAgeWeeks
+        )
 
         do {
             try ProfileRepository(modelContext: modelContext).updateProfile(profile)
-            let calculated = VersionedNutritionCalculator()
-                .calculateTarget(for: profile.makeSnapshot(), date: .now)
+            var snapshot = profile.makeSnapshot()
+            snapshot.babyAgeWeeks = nursingAgeWeeks
+            let calculated = DailyTargetService.target(for: snapshot, date: .now)
             try DailyTargetRepository(modelContext: modelContext).save(calculated)
         } catch {
             showSaveError = true

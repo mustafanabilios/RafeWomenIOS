@@ -132,6 +132,11 @@ struct HomeDashboardView: View {
         profiles.max { $0.updatedAt < $1.updatedAt }
     }
 
+    /// "Your first plate" shows on Today until her first meal is logged.
+    private var showsFirstPlateCard: Bool {
+        selectedDayOffset == 0 && !allMeals.contains { !$0.isPantryTemplate }
+    }
+
     private var lifeStage: LifeStage {
         YouLogic.lifeStage(data.stage, fallback: profile?.activeLifeStage ?? .normal)
     }
@@ -142,7 +147,8 @@ struct HomeDashboardView: View {
     }
 
     private var stageChipTitle: String {
-        YouLogic.stageTitle(data.stage, week: data.week) + " · " + YouLogic.goalName(data.goal)
+        YouLogic.stageTitle(data.stage, week: data.week) + " · " +
+            YouLogic.goalName(data.goal, stage: lifeStage, babyAgeWeeks: currentNursingWeeks)
     }
 
     private var stageChipIcon: String {
@@ -191,37 +197,23 @@ struct HomeDashboardView: View {
         return nil
     }
 
-    /// The stage-adjusted extra used for the life-stage tab's "kcal
-    /// left" pill and note; the ring, macros and Insights use the
-    /// adjusted target straight from the calculator.
-    private var adjustedStageTarget: (total: Int, extra: Int)? {
-        guard let snapshot = liveProfileSnapshot else { return nil }
-        let bmr = VersionedNutritionCalculator.mifflinStJeorBMR(
-            weightKilograms: snapshot.currentWeightKilograms,
-            heightCentimeters: snapshot.heightCentimeters,
-            ageYears: snapshot.age
-        )
-        let maintenance = Int((bmr * snapshot.activityLevel.factor).rounded())
-        let goalAdjustment = VersionedNutritionCalculator.ConservativeAdjustments()
-            .goalCalorieAdjustments[snapshot.nutritionGoal] ?? 0
-        var trimester: PregnancyTrimester?
+    /// One calculation feeds the Home summary and the life-stage tab,
+    /// including the stage extra used by its explanatory note.
+    private var todayTargetCalculation: DailyTargetCalculation? {
+        guard let profile else { return nil }
+        var snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
         if lifeStage == .pregnant, let week = currentPregnancyWeek {
-            trimester = LifeStageClinicalConfig.Pregnancy.trimester(forWeek: week)
+            snapshot.pregnancyWeek = week
         }
-        let result = CalorieTargetAdjuster().adjust(
-            baseTarget: maintenance,
-            goalDeficit: goalAdjustment < 0 ? Int((-goalAdjustment).rounded()) : 0,
-            stage: lifeStage,
-            trimester: trimester,
-            babyAgeWeeks: currentNursingWeeks
-        )
-        // A clinician-provided target always takes precedence over the
-        // estimate; the adjuster only ever adds on top of maintenance.
-        let calculated = VersionedNutritionCalculator().calculateTarget(for: snapshot, date: .now)
-        if let clinicianTarget = snapshot.clinicianProvidedTarget, clinicianTarget > 0 {
-            return (Int(clinicianTarget.rounded()), result.extra)
+        if lifeStage == .breastfeeding {
+            snapshot.babyAgeWeeks = currentNursingWeeks
         }
-        return (Int(calculated.estimatedCalories.rounded()), result.extra)
+        return DailyTargetService.calculate(for: snapshot, date: .now)
+    }
+
+    private var adjustedStageTarget: (total: Int, extra: Int)? {
+        guard let calculation = todayTargetCalculation else { return nil }
+        return (Int(calculation.target.estimatedCalories.rounded()), calculation.stageExtra)
     }
 
     /// The cycle day the card shows — recomputed from the logged
@@ -330,15 +322,7 @@ struct HomeDashboardView: View {
     }
 
     private var todaysTarget: DailyTarget? {
-        guard let profile else { return nil }
-        var snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
-        if lifeStage == .pregnant, let week = currentPregnancyWeek {
-            snapshot.pregnancyWeek = week
-        }
-        if lifeStage == .breastfeeding {
-            snapshot.babyAgeWeeks = currentNursingWeeks
-        }
-        return VersionedNutritionCalculator().calculateTarget(for: snapshot, date: .now)
+        todayTargetCalculation?.target
     }
 
     /// Past days read the saved target for that date; the current target
@@ -427,6 +411,19 @@ struct HomeDashboardView: View {
                             .padding(.top, 24)
                             .transition(.opacity)
                     } else {
+                        if showsFirstPlateCard {
+                            FirstPlateCard(
+                                onType: { onAddMeal() },
+                                onSnap: {
+                                    data.addOpenCameraRequested = true
+                                    onAddMeal()
+                                },
+                                onSay: { data.showTalkRequested = true }
+                            )
+                            .padding(.top, 18)
+                            .transition(.opacity)
+                        }
+
                         DailySummaryCard(
                             totals: totals,
                             target: target,
@@ -1339,6 +1336,17 @@ struct HomeDashboardView: View {
     /// recalculates today's record; past days keep what produced them.
     private func refreshTarget(for profile: WomanProfile?) {
         guard let profile else { return }
+        let babyAgeWeeks = profile.activeLifeStage == .breastfeeding ? currentNursingWeeks : nil
+        let safeGoal = RafeGoalPolicy.normalized(
+            profile.nutritionGoal,
+            for: profile.activeLifeStage,
+            babyAgeWeeks: babyAgeWeeks
+        )
+        if safeGoal != profile.nutritionGoal {
+            profile.nutritionGoal = safeGoal
+            try? ProfileRepository(modelContext: modelContext).updateProfile(profile)
+            data.goal = RafeGoalPolicy.value(for: safeGoal)
+        }
         var snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
         if lifeStage == .pregnant, let week = currentPregnancyWeek {
             snapshot.pregnancyWeek = week
@@ -1346,8 +1354,7 @@ struct HomeDashboardView: View {
         if lifeStage == .breastfeeding {
             snapshot.babyAgeWeeks = currentNursingWeeks
         }
-        let calculated = VersionedNutritionCalculator()
-            .calculateTarget(for: snapshot, date: .now)
+        let calculated = DailyTargetService.target(for: snapshot, date: .now)
         do {
             try DailyTargetRepository(modelContext: modelContext).save(calculated)
         } catch {

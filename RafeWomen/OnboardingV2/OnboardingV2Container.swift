@@ -18,6 +18,9 @@ struct OnboardingV2Container: View {
     @State private var step: OnboardingStep = .welcome
     @State private var forward = true
     @State private var showPlans = false
+    /// Same key RootView reads: someone who just finished onboarding is new
+    /// to Rafe, so the current What's New counts as seen.
+    @AppStorage("rafe.whatsNew.lastSeenCatalogID") private var lastSeenWhatsNewID = ""
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -78,7 +81,15 @@ struct OnboardingV2Container: View {
     @ViewBuilder private var content: some View {
         switch step {
         case .welcome:
-            WelcomeV2View { go(back: false) }
+            WelcomeV2View(
+                onNext: { go(back: false) },
+                onRestore: {
+                    await RafeRestoreFlow.run(container: modelContext.container, data: data)
+                },
+                onStartAgain: {
+                    try await RafeCloudSyncEngine.shared.deleteAllCloudData()
+                }
+            )
                 .environmentObject(data)
         case .season:
             SeasonV2View(onNext: { go(back: false) }, onBack: { go(back: true) })
@@ -119,6 +130,7 @@ struct OnboardingV2Container: View {
     /// Marks onboarding complete exactly the way the old flow did: a
     /// full WomanProfile saved through the repository.
     private func markOnboarded() {
+        lastSeenWhatsNewID = WhatsNewContent.presentationID
         var draft = WomanProfileDraft()
         draft.lifeStage = data.stage.map { stage in
             switch stage {
@@ -132,10 +144,18 @@ struct OnboardingV2Container: View {
         draft.heightText = "\(Int(data.height))"
         draft.weightText = "\(Int(data.weight))"
         draft.activityLevel = ActivityLevel.allCases[min(max(data.activity, 0), 3)]
-        switch data.goal {
-        case .some(-400): draft.nutritionGoal = .loseWeight
-        case .some(200): draft.nutritionGoal = .gainMuscle
-        default: draft.nutritionGoal = .maintainHealth
+        let lifeStage = RafeGoalPolicy.lifeStage(for: data.stage, fallback: .normal)
+        let babyAgeWeeks = lifeStage == .breastfeeding
+            ? RafeGoalPolicy.onboardingBabyAgeWeeks(data.babyAge)
+            : nil
+        draft.nutritionGoal = RafeGoalPolicy.normalized(
+            RafeGoalPolicy.goal(for: data.goal) ?? .maintainHealth,
+            for: lifeStage,
+            babyAgeWeeks: babyAgeWeeks
+        )
+        if let clinicianTarget = data.clinicianTarget {
+            draft.usesClinicianTarget = true
+            draft.clinicianTargetText = String(clinicianTarget)
         }
         draft.cycleLengthText = "28"
         draft.tracksLastPeriod = data.stage == .cycle

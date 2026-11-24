@@ -66,6 +66,7 @@ struct SwiftDataSixtyDaysProvider: SixtyDaysProvider {
         let periodModels = try modelContext.fetch(FetchDescriptor<PeriodLog>())
         let cycleSettings = try modelContext.fetch(FetchDescriptor<CycleSettings>()).first
         let pregnancySettings = try modelContext.fetch(FetchDescriptor<PregnancySettings>()).first
+        let nursingSettings = try modelContext.fetch(FetchDescriptor<NursingSettings>()).first
         let targetRecords = try modelContext.fetch(
             FetchDescriptor<DailyTargetRecord>(sortBy: [SortDescriptor(\.date, order: .forward)])
         )
@@ -78,8 +79,16 @@ struct SwiftDataSixtyDaysProvider: SixtyDaysProvider {
             fallback: profile?.activeLifeStage ?? .normal
         )
         let profileSnapshot = profile?.makeSnapshot() ?? WomanProfile().makeSnapshot()
-        let liveSnapshot = YouLogic.liveSnapshot(from: onboardingData, fallback: profileSnapshot)
-        let currentTarget = VersionedNutritionCalculator().calculateTarget(for: liveSnapshot, date: now)
+        var liveSnapshot = YouLogic.liveSnapshot(from: onboardingData, fallback: profileSnapshot)
+        if currentStage == .breastfeeding,
+           let birthDate = nursingSettings?.babyBirthDate {
+            liveSnapshot.babyAgeWeeks = NursingEngine.snapshot(
+                now: now,
+                calendar: calendar,
+                birthDate: birthDate
+            ).ageWeeks
+        }
+        let currentTarget = DailyTargetService.target(for: liveSnapshot, date: now)
         let currentCycleSettings = CycleSettingsRecord(
             typicalCycleLength: cycleSettings?.typicalCycleLength ?? profile?.cycleLengthDays ?? 28,
             typicalPeriodLength: cycleSettings?.typicalPeriodLength ?? 5

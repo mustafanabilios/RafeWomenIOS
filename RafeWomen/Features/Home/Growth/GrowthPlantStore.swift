@@ -140,6 +140,13 @@ final class GrowthPlantStore {
         plant(at: first.createdAt, title: first.title, playDrop: shouldDrop, now: now)
     }
 
+    /// Re-reads the planted date after iCloud restored `rafe.growth.*`.
+    func reloadFromDefaults(now: Date = .now) {
+        plantedAt = defaults.object(forKey: Key.plantedAt) as? Date
+        firstMealTitle = defaults.string(forKey: Key.firstMealTitle) ?? ""
+        refresh(now: now)
+    }
+
     /// Forward-only: recomputes the stage and the age from the clock.
     func refresh(now: Date = .now) {
         guard let plantedAt else {

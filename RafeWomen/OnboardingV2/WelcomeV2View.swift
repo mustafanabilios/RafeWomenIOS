@@ -3,10 +3,23 @@ import AuthenticationServices
 
 struct WelcomeV2View: View {
     var onNext: () -> Void
+    var onRestore: () async -> RafeRestoreFlow.Outcome
+    var onStartAgain: () async throws -> Void
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.openURL) private var openURL
     @State private var signInEcho: String? = nil
     @State private var hasAdvanced = false
+    @State private var returningUserDetector = ReturningUserDetector()
+    @State private var showsWelcomeBack = false
+    @State private var hasPresentedWelcomeBack = false
+    @State private var isReturningActionBusy = false
+    @State private var welcomeBackProgress: String?
+    @State private var welcomeBackError: String?
+
+    private enum ReturningAction {
+        case restore
+        case startAgain
+    }
 
     /// The ONE source of truth for the life stage is `RafeOnboardingData.stage`;
     /// the page's four pills map onto it. Nothing is written until a pill is tapped.
@@ -40,6 +53,29 @@ struct WelcomeV2View: View {
             onPrivacy: { openURL(RafeLegal.privacyURL) }
         )
         .animation(.easeOut(duration: 0.3), value: signInEcho)
+        .task {
+            returningUserDetector.start()
+            _ = await returningUserDetector.waitForAnswer(timeout: .seconds(1.5))
+            presentWelcomeBackIfNeeded()
+        }
+        .onChange(of: returningUserDetector.answer) { _, answer in
+            if answer == .returning { presentWelcomeBackIfNeeded() }
+        }
+        .onDisappear { returningUserDetector.stop() }
+        .rafeSheet(
+            isPresented: $showsWelcomeBack,
+            allowsSwipeDismiss: !isReturningActionBusy,
+            onDismiss: welcomeBackDismissed
+        ) {
+            WelcomeBackSheet(
+                isWorking: isReturningActionBusy,
+                progressMessage: welcomeBackProgress,
+                errorMessage: welcomeBackError,
+                onRestore: { beginReturningAction(.restore) },
+                onStartAgain: { beginReturningAction(.startAgain) },
+                onNotNow: { showsWelcomeBack = false }
+            )
+        }
     }
 
     private func startAppleSignIn() {
@@ -60,6 +96,85 @@ struct WelcomeV2View: View {
                 }
             }
         )
+    }
+
+    private func presentWelcomeBackIfNeeded() {
+        guard returningUserDetector.answer == .returning,
+              !ReturningUser.choiceMade,
+              !hasPresentedWelcomeBack else { return }
+        hasPresentedWelcomeBack = true
+        showsWelcomeBack = true
+    }
+
+    private func welcomeBackDismissed() {
+        guard !isReturningActionBusy else { return }
+        ReturningUser.choiceMade = true
+    }
+
+    private func beginReturningAction(_ action: ReturningAction) {
+        guard !isReturningActionBusy else { return }
+        isReturningActionBusy = true
+        welcomeBackError = nil
+
+        if let session = AuthService.shared.session {
+            data.appleID = session.appleUserID
+            data.persist()
+            Task { @MainActor in await performReturningAction(action) }
+            return
+        }
+
+        welcomeBackProgress = "Connecting with Apple…"
+        signInApple(
+            onID: { userID in
+                Task { @MainActor in
+                    data.appleID = userID
+                    data.persist()
+                    welcomeBackProgress = nil
+                    await performReturningAction(action)
+                }
+            },
+            onError: { error in
+                Task { @MainActor in
+                    isReturningActionBusy = false
+                    welcomeBackProgress = nil
+                    if let appleError = error as? ASAuthorizationError,
+                       appleError.code == .canceled { return }
+                    welcomeBackError = "Apple sign-in didn’t finish. Your iCloud garden is unchanged."
+                }
+            }
+        )
+    }
+
+    @MainActor
+    private func performReturningAction(_ action: ReturningAction) async {
+        isReturningActionBusy = true
+        welcomeBackError = nil
+
+        switch action {
+        case .restore:
+            welcomeBackProgress = "Bringing your garden back…"
+            switch await onRestore() {
+            case .restored:
+                ReturningUser.choiceMade = true
+                showsWelcomeBack = false
+            case .notYet:
+                welcomeBackError = "I couldn’t find a complete garden in iCloud yet. Your iCloud data is safe; try again in a moment."
+            case .iCloudOff:
+                welcomeBackError = "Turn on iCloud Drive in Settings, then try restoring again."
+            }
+        case .startAgain:
+            welcomeBackProgress = "Removing the old iCloud garden…"
+            do {
+                try await onStartAgain()
+                ReturningUser.choiceMade = true
+                showsWelcomeBack = false
+            } catch {
+                welcomeBackError = "I couldn’t delete the iCloud garden. Nothing was changed; please try again."
+            }
+        }
+
+        isReturningActionBusy = false
+        welcomeBackProgress = nil
     }
 
     private func advance() {

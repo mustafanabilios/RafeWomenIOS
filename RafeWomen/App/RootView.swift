@@ -23,6 +23,10 @@ struct RootView: View {
     /// A route handed over by a Control Center or Siri intent.
     @State private var pendingControlURL: URL?
     @State private var controlRouteHandledAt: Date?
+    /// "See Rafe Pro" on the soft ask: open the full plans page once the
+    /// soft sheet has fully gone.
+    @State private var softAskWantsPlans = false
+    @State private var softAskMealCount = FirstPaywallPolicy.mealsBeforeFirstAsk
     @AppStorage("rafe.whatsNew.lastSeenCatalogID") private var lastSeenWhatsNewID = ""
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -50,6 +54,7 @@ struct RootView: View {
         guard launchCurtainHasLifted,
               hasOnboarded,
               paywall.activeTrigger == nil,
+              !softAskWantsPlans,
               pendingControlURL == nil,
               routeHasSettled,
               lastSeenWhatsNewID != WhatsNewContent.presentationID else { return }
@@ -58,6 +63,7 @@ struct RootView: View {
             guard launchCurtainHasLifted,
                   hasOnboarded,
                   paywall.activeTrigger == nil,
+                  !softAskWantsPlans,
                   pendingControlURL == nil,
                   routeHasSettled,
                   lastSeenWhatsNewID != WhatsNewContent.presentationID else { return }
@@ -132,15 +138,16 @@ struct RootView: View {
         .environmentObject(paywall)
         .environment(themeStore)
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { _ in
-            let key = "rafe.hasFirstBloom"
-            guard UserDefaults.standard.object(forKey: key) == nil else { return }
-            UserDefaults.standard.set(true, forKey: key)
+            // Let the review sheet close and the meal land on Home first.
+            // FirstPaywallPolicy decides whether Pro may be mentioned at all.
             Task {
-                try? await Task.sleep(for: .seconds(1.2))
-                await evaluatePaywall(.firstBloom)
+                try? await Task.sleep(for: .seconds(2))
+                await offerFirstPaywallIfDue()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
+            // Never in the first session: the Add meal whisper explains it.
+            guard !RafeSession.isFirstSession else { return }
             Task { await evaluatePaywall(.weeklyLimit) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafePremiumChanged)) { notification in
@@ -150,13 +157,17 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeLaunchCurtainLifted)) { _ in
             launchCurtainHasLifted = true
             presentWhatsNewIfReady()
+            Task { await offerFirstPaywallIfDue() }
         }
-        .fullScreenCover(item: Binding(
-            get: { launchCurtainHasLifted ? paywall.activeTrigger : nil },
-            set: { if $0 == nil { paywall.activeTrigger = nil } }
-        )) { _ in
+        // The full plans page. The first mention of Pro (.firstBloom) is
+        // never this cover; it is the soft sheet below.
+        .fullScreenCover(item: plansCoverItem) { _ in
             PatronPaywallView(coordinator: paywall)
                 .rafeCenteredContent()
+        }
+        // The first mention of Pro: a calm Rafe bottom sheet after 3 meals.
+        .rafeSheet(item: softAskSheetItem, onDismiss: { softAskDismissed() }) { _ in
+            softAskSheetContent
         }
         .sheet(isPresented: $showWhatsNew, onDismiss: {
             if recordWhatsNewOnDismiss {
@@ -229,6 +240,11 @@ struct RootView: View {
             NotificationCenter.default.post(name: .rafeWidgetRepublish, object: nil)
         }
         .onAppear {
+            // A fresh install never sees What's New for the build it
+            // installed; only people who already had Rafe do.
+            if !hasOnboarded, lastSeenWhatsNewID.isEmpty {
+                lastSeenWhatsNewID = WhatsNewContent.presentationID
+            }
             _ = KeyboardMetrics.shared
             onboardingData.restore()
             migrateWeightHistory()
@@ -247,6 +263,44 @@ struct RootView: View {
         .launchCurtain()
     }
 
+    /// The full plans page. `.firstBloom` is the soft sheet, never this cover.
+    private var plansCoverItem: Binding<PaywallTrigger?> {
+        Binding(
+            get: { launchCurtainHasLifted && paywall.activeTrigger != .firstBloom ? paywall.activeTrigger : nil },
+            set: { newValue in if newValue == nil { paywall.activeTrigger = nil } }
+        )
+    }
+
+    /// The soft sheet's item, driven by the coordinator's trigger.
+    private var softAskSheetItem: Binding<PaywallTrigger?> {
+        Binding(
+            get: { launchCurtainHasLifted && paywall.activeTrigger == .firstBloom ? paywall.activeTrigger : nil },
+            set: { newValue in
+                guard newValue == nil, paywall.activeTrigger == .firstBloom else { return }
+                // A swipe down counts as "Not now".
+                if softAskWantsPlans { paywall.activeTrigger = nil } else { paywall.declined() }
+            }
+        )
+    }
+
+    private var softAskSheetContent: PaywallSoftAskSheet {
+        PaywallSoftAskSheet(
+            mealCount: softAskMealCount,
+            onSeePro: {
+                softAskWantsPlans = true
+                paywall.activeTrigger = nil
+            },
+            onLater: { paywall.declined() }
+        )
+    }
+
+    /// After the soft sheet has fully gone: "See Rafe Pro" opens the plans.
+    private func softAskDismissed() {
+        guard softAskWantsPlans else { return }
+        softAskWantsPlans = false
+        paywall.activeTrigger = .upgradeFromSoftAsk
+    }
+
     private func refreshEntitlements() async {
         await Gatekeeper.shared.refresh()
         await PatronStore.shared.refresh()
@@ -258,9 +312,41 @@ struct RootView: View {
     }
 
     private func handleScenePhase(_ phase: ScenePhase) {
+        if phase == .background { RafeSession.noteBackgrounded() }
         guard phase == .active else { return }
+        RafeSession.noteActive()
         drainControlRoute()
-        Task { await refreshEntitlements() }
+        Task {
+            await refreshEntitlements()
+            await offerFirstPaywallIfDue(entitlementsRefreshed: true)
+        }
+    }
+
+    private func loggedMealCount() -> Int {
+        (try? modelContext.fetchCount(
+            FetchDescriptor<Meal>(predicate: #Predicate<Meal> { !$0.isPantryTemplate })
+        )) ?? 0
+    }
+
+    /// The first mention of Pro, only when FirstPaywallPolicy allows it and
+    /// nothing else is on screen. If the moment isn't calm, it waits for the
+    /// next return to Rafe or the next meal.
+    private func offerFirstPaywallIfDue(entitlementsRefreshed: Bool = false) async {
+        guard FirstPaywallPolicy.isDue(loggedMeals: loggedMealCount()) else { return }
+        if !entitlementsRefreshed { await refreshEntitlements() }
+        let routeHasSettled = controlRouteHandledAt.map { Date().timeIntervalSince($0) > 10 } ?? true
+        let count = loggedMealCount()
+        guard FirstPaywallPolicy.isDue(loggedMeals: count),
+              launchCurtainHasLifted,
+              hasOnboarded,
+              paywall.activeTrigger == nil,
+              !showWhatsNew,
+              !softAskWantsPlans,
+              pendingControlURL == nil,
+              routeHasSettled,
+              RafePresentation.isClear else { return }
+        softAskMealCount = count
+        paywall.evaluate(.firstBloom, isPro: Gatekeeper.shared.premium)
     }
 
     private func handleOpenURL(_ url: URL) {
