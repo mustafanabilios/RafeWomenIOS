@@ -24,6 +24,7 @@ struct MainShellView: View {
     }
 
     @State private var selection: Destination = .home
+    @State private var insightsOpenedFromNotification = false
     @State private var isAddMealPresented = false
     @State private var isTalkToLogPresented = false
     @State private var waterExperiencePresented = false
@@ -67,7 +68,11 @@ struct MainShellView: View {
             .tag(Destination.home)
             .toolbar(.hidden, for: .tabBar)
 
-            InsightsV2View()
+            InsightsRoot(
+                isVisible: selection == .insights,
+                openedFromNotification: insightsOpenedFromNotification,
+                onNotificationOpenConsumed: { insightsOpenedFromNotification = false }
+            )
                 .tabItem {
                     Label("Insights", systemImage: "chart.bar")
                 }
@@ -203,6 +208,7 @@ struct MainShellView: View {
             selection = .home
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeOpenInsights)) { _ in
+            insightsOpenedFromNotification = true
             selection = .insights
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeControlWaterQueued)) { _ in

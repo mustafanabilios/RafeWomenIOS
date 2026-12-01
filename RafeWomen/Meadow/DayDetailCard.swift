@@ -5,7 +5,7 @@ struct DayDetailCard: View {
     let snapshot: SixtyDaysSnapshot
     let cycleEnabled: Bool
     var onEditMeal: (SixtyDaysMealEntry) -> Void
-    var onAdjustPortion: (SixtyDaysMealEntry) -> Void = { _ in }
+    var onAdjustPortion: ((SixtyDaysMealEntry) -> Void)? = nil
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -187,10 +187,16 @@ struct DayDetailCard: View {
 
             VStack(spacing: 0) {
                 ForEach(Array(day.meals.enumerated()), id: \.element.id) { index, meal in
-                    MealTimelineRow(meal: meal, index: index, isLast: index == day.meals.count - 1) {
-                        onEditMeal(meal)
-                    } onAdjustPortion: {
-                        onAdjustPortion(meal)
+                    if let onAdjustPortion {
+                        MealTimelineRow(meal: meal, index: index, isLast: index == day.meals.count - 1) {
+                            onEditMeal(meal)
+                        } onAdjustPortion: {
+                            onAdjustPortion(meal)
+                        }
+                    } else {
+                        MealTimelineRow(meal: meal, index: index, isLast: index == day.meals.count - 1) {
+                            onEditMeal(meal)
+                        }
                     }
                 }
             }

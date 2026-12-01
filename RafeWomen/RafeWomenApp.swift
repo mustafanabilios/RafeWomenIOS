@@ -17,6 +17,11 @@ struct RafeWomenApp: App {
     private let authService = AuthService.shared
 
     init() {
+        #if DEBUG
+        if CommandLine.arguments.contains("-insightsIntroReplay") {
+            InsightsIntroPolicy.reset()
+        }
+        #endif
         RafeSession.begin()
         WaterDiagnostics.configureDebugDefaultIfNeeded()
         WaterDiagnostics.recoverIfHomeWasRendered()

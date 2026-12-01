@@ -84,6 +84,7 @@ struct EntitlementsTests {
         #expect(Gate.proBenefits == ProFeature.allCases)
         #expect(ProFeature.allCases.count == Gate.proBenefits.count)
         #expect(ProFeature.allCases.contains(.diaryExport))
+        #expect(ProFeature.allCases.contains(.insights))
         // A new case reaches the paywall with no view edit.
         let titles = Set(Gate.proBenefits.map(\.title))
         #expect(titles.count == Gate.proBenefits.count)

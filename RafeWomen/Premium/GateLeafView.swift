@@ -157,7 +157,7 @@ struct SavedMealsMeter: View {
             Text("\(used) of \(GateConfig.savedMeals) free saves")
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(Color.rafeSub)
-            if used >= GateConfig.savedMeals - 2 && used < GateConfig.savedMeals {
+            if used >= GateConfig.savedMeals - 1 && used < GateConfig.savedMeals {
                 let remaining = GateConfig.savedMeals - used
                 let remainingLabel = remaining == 1 ? "one save" : "\(remaining) saves"
                 Text("\(remainingLabel) left — then the gate opens wider for Premium.")

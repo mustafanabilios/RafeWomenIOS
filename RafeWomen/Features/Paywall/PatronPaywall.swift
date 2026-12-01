@@ -112,6 +112,9 @@ enum PaywallTrigger: String, Identifiable {
     /// (FirstPaywallPolicy), never as the full-screen page.
     case firstBloom
     case weeklyLimit, historyCap, gardenHistory, exportReport
+    /// A locked card in the Insights Deck. Like every trigger except
+    /// .firstBloom, it opens the app's full plans page (RootView).
+    case insights
     /// She tapped "See Rafe Pro" on the soft sheet: the full plans page.
     case upgradeFromSoftAsk
     var id: String { rawValue }
@@ -135,6 +138,14 @@ final class PaywallCoordinator: ObservableObject {
             guard quietDays > 14 else { return }
             activeTrigger = trigger
         }
+    }
+
+    /// An explicit tap on Pro — "unlock" on a locked Insights card. She
+    /// asked for the page, so the 14-day quiet period does not apply.
+    /// It still never stacks a second page and never shows for a Pro user.
+    func present(_ trigger: PaywallTrigger) {
+        guard !Gatekeeper.shared.premium, activeTrigger == nil else { return }
+        activeTrigger = trigger
     }
 
     func declined() {

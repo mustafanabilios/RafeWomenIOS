@@ -1,7 +1,8 @@
 import Foundation
 
 enum RafeLegal {
-    static let privacyURL = URL(string: "https://rafe-marketing-site.replit.app/privacy/index.html")!
+    static let privacyURL = URL(string: "https://rafeapp.surge.sh/privacy/")!
+    static let supportURL = URL(string: "https://rafeapp.surge.sh/support/")!
     static let termsURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
     /// Open Food Facts attribution: the database is ODbL, contents DbCL.
     static let openFoodFactsURL = URL(string: "https://world.openfoodfacts.org")!

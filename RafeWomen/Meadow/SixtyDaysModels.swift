@@ -259,6 +259,11 @@ struct SixtyDaysSnapshot {
     var goalFat: Int
     var statistics: SixtyDaysStatistics
     var hasEverLoggedMeal: Bool
+    var dailyTarget: DailyTarget? = nil
+    var periodLogs: [PeriodLogRecord] = []
+    var cycleSettings: CycleSettingsRecord = CycleSettingsRecord()
+    var pregnancyDueDate: Date? = nil
+    var babyBirthDate: Date? = nil
 
     var selectedDay: DaySummary {
         days.last ?? DaySummary(date: .now)

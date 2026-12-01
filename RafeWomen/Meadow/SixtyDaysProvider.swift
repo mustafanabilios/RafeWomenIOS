@@ -80,6 +80,13 @@ struct SwiftDataSixtyDaysProvider: SixtyDaysProvider {
         )
         let profileSnapshot = profile?.makeSnapshot() ?? WomanProfile().makeSnapshot()
         var liveSnapshot = YouLogic.liveSnapshot(from: onboardingData, fallback: profileSnapshot)
+        if currentStage == .pregnant, let dueDate = pregnancySettings?.dueDate {
+            liveSnapshot.pregnancyWeek = PregnancyEngine.snapshot(
+                now: now,
+                calendar: calendar,
+                dueDate: dueDate
+            ).week
+        }
         if currentStage == .breastfeeding,
            let birthDate = nursingSettings?.babyBirthDate {
             liveSnapshot.babyAgeWeeks = NursingEngine.snapshot(
@@ -174,7 +181,12 @@ struct SwiftDataSixtyDaysProvider: SixtyDaysProvider {
             goalCarbs: Int(currentTarget.carbohydrateTargetGrams.rounded()),
             goalFat: Int(currentTarget.fatTargetGrams.rounded()),
             statistics: SixtyDaysStatistics.calculate(days, calendar: calendar),
-            hasEverLoggedMeal: mealCount > 0
+            hasEverLoggedMeal: mealCount > 0,
+            dailyTarget: currentTarget,
+            periodLogs: periodLogs,
+            cycleSettings: currentCycleSettings,
+            pregnancyDueDate: pregnancySettings?.dueDate,
+            babyBirthDate: nursingSettings?.babyBirthDate
         )
     }
 

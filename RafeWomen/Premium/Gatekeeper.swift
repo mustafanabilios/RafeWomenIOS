@@ -23,7 +23,7 @@ struct GateSpec {
             value: "Three taste scans are yours free — after that, Premium sees every plate with you.")
         case .barcode:        return .init(icon: "barcode.viewfinder", title: "The scanner gate",
             value: "Point, beep, done — taste it three times, then it’s a Premium hand.")
-        case .savedMeals:     return .init(icon: "bookmark.fill", title: "Your five are safe",
+        case .savedMeals:     return .init(icon: "bookmark.fill", title: "Your \(GateConfig.savedMeals) saves are safe",
             value: "Unlimited saves live behind the gate. Nothing you saved is ever held hostage.")
         case .ceremony:       return .init(icon: "sun.max.fill", title: "The bloom ceremony",
             value: "Every morning, yesterday’s flower opens for you — a Premium ritual.")
@@ -53,6 +53,7 @@ struct GateStats { var flowers = 0, bouquets = 0, knocks = 0 }
 final class Gatekeeper: ObservableObject {
     static let shared = Gatekeeper()
     @Published var premium = false
+    @Published private(set) var hasResolvedPremium = false
     @Published var pendingGate: GateID? = nil
     @Published var pendingChip: GateID? = nil
     @Published private(set) var usageRevision = 0
@@ -62,6 +63,7 @@ final class Gatekeeper: ObservableObject {
         if d.object(forKey: "rafe.seed.start") == nil { d.set(Date(), forKey: "rafe.seed.start") }
     }
     func refresh() async {
+        defer { hasResolvedPremium = true }
         let nowPremium = await PremiumStatus.isSubscribed()
         let changed = nowPremium != premium
         if changed { premium = nowPremium }

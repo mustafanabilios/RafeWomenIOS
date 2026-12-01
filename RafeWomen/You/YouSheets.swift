@@ -404,19 +404,27 @@ struct NumbersEditor: View {
 struct LogWeightSheet: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(WeightNumberVisibility.key) private var hideWeightNumbers = false
     @State private var kilograms = 64.0
     @State private var breathing = false
 
     private var lastEntry: WeightRecord? { WeightStore.shared.entries.last }
-    private var delta: Double { lastEntry.map { kilograms - $0.kg } ?? 0 }
+    private var unit: WeightDisplayUnit { .preferred }
+    private var deltaKilograms: Double { lastEntry.map { kilograms - $0.kg } ?? 0 }
+    private var delta: Double { unit.value(fromKilograms: deltaKilograms) }
+    private var currentStage: LifeStage { YouLogic.lifeStage(data.stage) }
     private var tideLine: String {
         guard lastEntry != nil else { return "Your first entry — the trend begins with you." }
-        if abs(delta) < 0.05 { return "Same as last time — steady." }
-        let amount = (delta > 0 ? "+" : "") + String(format: "%.1f", delta)
-        if abs(delta) >= 1 {
-            return "\(amount) — a bigger tide than usual: water, salt, hormones. Trends matter more."
+        if currentStage == .pregnant || currentStage == .breastfeeding {
+            return "A check-in is a note, without a pace to meet."
         }
-        return "\(amount) since last time — tides, not verdicts."
+        if hideWeightNumbers { return "Your check-in is saved; weight numbers stay hidden in your path." }
+        if abs(delta) < 0.05 { return "Same as last time — steady." }
+        let amount = unit.formattedChange(kilograms: deltaKilograms)
+        if abs(delta) >= 1 {
+            return "\(amount) since last time. A longer view can hold more context."
+        }
+        return "\(amount) since last time — a note, not a verdict."
     }
 
     var body: some View {
@@ -426,7 +434,7 @@ struct LogWeightSheet: View {
                 gauge
                 HStack(spacing: 12) {
                     stepper("−", amount: -0.1)
-                    Text("\(kilograms, specifier: "%.1f") kg")
+                    Text(hideWeightNumbers ? "Hidden" : unit.formatted(kilograms: kilograms))
                         .font(.system(size: 30, weight: .heavy, design: .serif))
                         .foregroundStyle(Color.rafeBrand)
                         .contentTransition(.numericText(value: kilograms))
@@ -475,8 +483,10 @@ struct LogWeightSheet: View {
 
     private func stepper(_ title: String, amount: Double) -> some View {
         Button {
-            let next = ((kilograms + amount) * 10).rounded() / 10
-            kilograms = min(180, max(35, next))
+            let displayed = unit.value(fromKilograms: kilograms)
+            let nextDisplayed = ((displayed + amount) * 10).rounded() / 10
+            let nextKilograms = unit.kilograms(fromValue: nextDisplayed)
+            kilograms = min(180, max(35, nextKilograms))
         } label: {
             Text(title)
                 .font(.system(size: 18, weight: .bold))

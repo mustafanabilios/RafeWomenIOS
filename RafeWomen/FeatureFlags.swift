@@ -22,4 +22,10 @@ enum FeatureFlags {
     /// DEBUG only: read OFF from staging instead of production. Default false,
     /// because the staging database lacks most real products.
     static let openFoodFactsStagingInDebug = false
+
+    // MARK: - Insights Deck
+
+    /// Insights Deck. false = route to the existing InsightsV2View.
+    /// on for QA; flip back to false for an instant rollback.
+    static let insightsDeck = true
 }

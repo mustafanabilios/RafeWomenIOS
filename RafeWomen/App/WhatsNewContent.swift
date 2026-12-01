@@ -8,40 +8,34 @@ struct WhatsNewHighlight: Identifiable {
 }
 
 enum WhatsNewContent {
-    static let catalogID = "2026-11-24-first-run"
+    static let catalogID = "2026-12-01-insights-deck"
 
     static var presentationID: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "15"
         return "\(catalogID)-\(build)"
     }
 
-    static let title = "A gentler first week"
-    static let subtitle = "Your first plate is easier to start, and your garden can come home."
+    static let title = "Your story, in cards"
+    static let subtitle = "A new Insights deck, and a gentler way to look at weight."
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
-            id: "first-plate",
-            symbol: "fork.knife",
-            title: "Your first plate",
-            detail: "On an empty Home, Type, Snap, or Say is right there — a quiet way to log your first meal."
+            id: "insights-deck",
+            symbol: "rectangle.stack",
+            title: "Insights, as a deck of cards",
+            detail: "Your week as garden, macros, rhythm, weight, and a summary. The Summary card is free; the others come with Rafe Pro."
         ),
         WhatsNewHighlight(
-            id: "quiet-start",
-            symbol: "leaf",
-            title: "A quieter start",
-            detail: "Rafe Pro waits until you've logged a few meals, and only then in a later session, as a soft sheet you can dismiss."
+            id: "weight-path",
+            symbol: "chart.line.uptrend.xyaxis",
+            title: "A quieter weight path",
+            detail: "Hide the numbers if you like, use the unit you prefer, and check in without a pace to meet if you're pregnant or nursing."
         ),
         WhatsNewHighlight(
-            id: "welcome-back",
-            symbol: "icloud",
-            title: "Welcome back",
-            detail: "If your garden is in iCloud, you can continue with your previous settings or start again."
-        ),
-        WhatsNewHighlight(
-            id: "one-number",
-            symbol: "flame",
-            title: "One calorie number",
-            detail: "Your daily target is the same on every screen, with a safer goal if you're pregnant or nursing."
+            id: "live-links",
+            symbol: "link",
+            title: "Privacy and Support",
+            detail: "In You, Privacy Policy and Support open the live Rafe site."
         )
     ]
 }

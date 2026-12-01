@@ -680,6 +680,7 @@ struct YouView: View {
             prow(.premium, "Rafe Premium", value: nil) { route = .premium }
             prow(.account, "Account", value: data.appleID == nil ? nil : "Synced") { route = .account }
             legalLinkRow("Privacy Policy", symbol: "hand.raised", url: RafeLegal.privacyURL)
+            legalLinkRow("Support", symbol: "questionmark.circle", url: RafeLegal.supportURL)
             legalLinkRow("Terms of Use", symbol: "doc.text", url: RafeLegal.termsURL)
             legalLinkRow("Product data: Open Food Facts (ODbL)", symbol: "barcode", url: RafeLegal.openFoodFactsURL)
             prow(.widget, "Rafe on your Home Screen",

@@ -10,7 +10,6 @@ struct SixtyDaysView: View {
 
     @State private var viewModel: SixtyDaysViewModel
     @State private var editingMeal: Meal?
-    @State private var portionMeal: Meal?
     private let isPreview: Bool
 
     init(previewSnapshot: SixtyDaysSnapshot? = nil) {
@@ -64,9 +63,6 @@ struct SixtyDaysView: View {
                 try? MealRepository(modelContext: modelContext).update(meal)
             }
         }
-        .sheet(item: $portionMeal) { meal in
-            PortionAdjustSheet(meal: meal)
-        }
     }
 
     private var pageContent: some View {
@@ -98,8 +94,7 @@ struct SixtyDaysView: View {
                     day: viewModel.selectedDay,
                     snapshot: viewModel.snapshot,
                     cycleEnabled: viewModel.snapshot.currentStage == .cycle,
-                    onEditMeal: editMeal,
-                    onAdjustPortion: adjustPortion
+                    onEditMeal: editMeal
                 )
                 .id(viewModel.selectedDay.id)
                 .transition(
@@ -279,13 +274,6 @@ struct SixtyDaysView: View {
         var descriptor = FetchDescriptor<Meal>(predicate: #Predicate<Meal> { $0.id == mealID })
         descriptor.fetchLimit = 1
         editingMeal = try? modelContext.fetch(descriptor).first
-    }
-
-    private func adjustPortion(_ entry: SixtyDaysMealEntry) {
-        let mealID = entry.id
-        var descriptor = FetchDescriptor<Meal>(predicate: #Predicate<Meal> { $0.id == mealID })
-        descriptor.fetchLimit = 1
-        portionMeal = try? modelContext.fetch(descriptor).first
     }
 
     @MainActor

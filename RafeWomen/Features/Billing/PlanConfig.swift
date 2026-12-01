@@ -19,6 +19,9 @@ enum PlanConfig {
     static var freeExportsPerMonth: Int? = 0
     /// Free Meadow history days. Pro gets the last 60 days.
     static var freeMeadowHistoryDays = 10
+    /// true = the Summary card is free (computed on freeMeadowHistoryDays),
+    /// the other four cards are Pro. false = the whole deck is Pro.
+    static var insightsDeckSummaryFree = true
     /// Taste-then-gate scans for the camera and the barcode.
     static var tasteScans = 3
     /// Free saved meals cap. Pro is unlimited.

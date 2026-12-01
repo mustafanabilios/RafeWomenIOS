@@ -70,7 +70,6 @@ private final class InsightsDaysCache {
 struct InsightsV2View: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @EnvironmentObject private var paywall: PaywallCoordinator
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var gk = Gatekeeper.shared
 
@@ -159,13 +158,9 @@ struct InsightsV2View: View {
 
     private var targetCalories: Int {
         guard let profile else { return 0 }
-        var snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
-        if snapshot.activeLifeStage == .breastfeeding,
-           let birthDate = PersistentLifeStageRepository(modelContext: modelContext)
-            .nursingSettings().babyBirthDate {
-            snapshot.babyAgeWeeks = NursingEngine.snapshot(now: .now, birthDate: birthDate).ageWeeks
-        }
-        let computed = DailyTargetService.target(for: snapshot, date: .now)
+        let snapshot = YouLogic.liveSnapshot(from: data, fallback: profile.makeSnapshot())
+        let computed = VersionedNutritionCalculator()
+            .calculateTarget(for: snapshot, date: .now)
         return Int(computed.estimatedCalories.rounded())
     }
 

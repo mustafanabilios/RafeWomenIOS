@@ -46,7 +46,6 @@ final class WeightStore: ObservableObject {
         guard (30...300).contains(kilograms) else { return nil }
         let entry = WeightRecord(date: date, kg: kilograms)
         mergeEntries([entry])
-        saveCount += 1
         Task { @MainActor in RafeFeedback.haptic(.success) }
         NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
         return entry
@@ -59,9 +58,11 @@ final class WeightStore: ObservableObject {
     }
 
     func clear() {
+        let hadEntries = !entries.isEmpty
         entries = []
         goalKilograms = nil
         persist()
+        if hadEntries { saveCount += 1 }
     }
 
     func importLegacyEntries(_ entries: [WeightRecord]) {
@@ -106,8 +107,10 @@ final class WeightStore: ObservableObject {
             }) else { continue }
             merged.append(candidate)
         }
+        let didAddEntries = merged.count > entries.count
         entries = merged.sorted { $0.date < $1.date }
         persist()
+        if didAddEntries { saveCount += 1 }
     }
 
     private func persist() {
@@ -118,7 +121,7 @@ final class WeightStore: ObservableObject {
     }
 }
 
-private enum WeightJourneyRange: String, CaseIterable, Identifiable {
+enum WeightJourneyRange: String, CaseIterable, Identifiable, Hashable {
     case week, month, quarter, all
 
     var id: String { rawValue }
@@ -140,11 +143,12 @@ private enum WeightJourneyRange: String, CaseIterable, Identifiable {
     }
 }
 
-private enum WeightPace {
-    static func formattedPerWeek(for entries: [WeightRecord]) -> String? {
+enum WeightPace {
+    static func kilogramsPerWeek(for entries: [WeightRecord]) -> Double? {
         guard entries.count >= 3, let first = entries.first else { return nil }
         let xValues = entries.map { $0.date.timeIntervalSince(first.date) / 86_400 }
         let yValues = entries.map(\.kg)
+        guard xValues.allSatisfy({ $0.isFinite }), yValues.allSatisfy({ $0.isFinite }) else { return nil }
         let meanX = xValues.reduce(0, +) / Double(xValues.count)
         let meanY = yValues.reduce(0, +) / Double(yValues.count)
         let denominator = xValues.reduce(0) { $0 + pow($1 - meanX, 2) }
@@ -154,32 +158,29 @@ private enum WeightPace {
         } / denominator
         let kilogramsPerWeek = slopePerDay * 7
         guard kilogramsPerWeek.isFinite else { return nil }
+        return kilogramsPerWeek
+    }
 
-        let locale = Locale.current
-        let unit: UnitMass = switch locale.measurementSystem {
-        case .us: .pounds
-        case .uk: .stones
-        default: .kilograms
-        }
-        let measurement = Measurement(value: abs(kilogramsPerWeek), unit: UnitMass.kilograms).converted(to: unit)
-        let formatter = MeasurementFormatter()
-        formatter.locale = locale
-        formatter.unitStyle = .short
-        formatter.unitOptions = .providedUnit
-        formatter.numberFormatter.minimumFractionDigits = 1
-        formatter.numberFormatter.maximumFractionDigits = 1
-        let sign = kilogramsPerWeek > 0 ? "+" : (kilogramsPerWeek < 0 ? "−" : "")
-        return "\(sign)\(formatter.string(from: measurement))"
+    static func formattedPerWeek(
+        for entries: [WeightRecord],
+        unit: WeightDisplayUnit = .preferred,
+        locale: Locale = .current
+    ) -> String? {
+        guard let pace = kilogramsPerWeek(for: entries) else { return nil }
+        return unit.formattedChange(kilograms: pace, locale: locale)
     }
 }
 
-private struct WeightJourneyChart: View {
+struct WeightJourneyChart: View {
     @ObservedObject var store: WeightStore
     var range: WeightJourneyRange
     var compact = false
     var interactive = true
 
     @State private var selectedEntryID: UUID?
+    @AppStorage(WeightNumberVisibility.key) private var hideWeightNumbers = false
+
+    private var unit: WeightDisplayUnit { .preferred }
 
     private var visibleEntries: [WeightRecord] {
         guard let days = range.days,
@@ -201,7 +202,7 @@ private struct WeightJourneyChart: View {
         return startDate...endDate
     }
 
-    private var chartValues: [Double] { visibleEntries.map(\.kg) }
+    private var chartValues: [Double] { visibleEntries.map { unit.value(fromKilograms: $0.kg) } }
 
     private var chartYDomain: ClosedRange<Double> {
         guard let minimum = chartValues.min(), let maximum = chartValues.max() else { return 50...70 }
@@ -220,7 +221,7 @@ private struct WeightJourneyChart: View {
                 ForEach(visibleEntries) { entry in
                     LineMark(
                         x: .value("Date", entry.date),
-                        y: .value("Weight", entry.kg),
+                        y: .value("Weight", unit.value(fromKilograms: entry.kg)),
                         series: .value("Line", "Recorded")
                     )
                     .interpolationMethod(.catmullRom)
@@ -230,17 +231,17 @@ private struct WeightJourneyChart: View {
             }
 
             ForEach(visibleEntries) { entry in
-                PointMark(x: .value("Date", entry.date), y: .value("Weight", entry.kg))
+                PointMark(x: .value("Date", entry.date), y: .value("Weight", unit.value(fromKilograms: entry.kg)))
                     .symbolSize(entry.id == selectedEntryID ? 66 : (compact ? 15 : 25))
                     .foregroundStyle(Color.rafeBrand)
             }
 
-            if let selectedEntry, !compact {
+            if let selectedEntry, !compact, !hideWeightNumbers {
                 RuleMark(x: .value("Selected date", selectedEntry.date))
                     .foregroundStyle(Color.rafeSub.opacity(0.45))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     .annotation(position: .top, alignment: .leading) {
-                        Text("\(selectedEntry.kg.formatted(.number.precision(.fractionLength(1)))) kg")
+                        Text(unit.formatted(kilograms: selectedEntry.kg))
                             .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(Color.rafeStroke)
                             .padding(.horizontal, 8)
@@ -261,7 +262,7 @@ private struct WeightJourneyChart: View {
             }
         }
         .chartYAxis {
-            if !compact {
+            if !compact && !hideWeightNumbers {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
                     AxisGridLine().foregroundStyle(Color.rafeTrack.opacity(0.45))
                     AxisValueLabel().foregroundStyle(Color.rafeSub)
@@ -314,6 +315,7 @@ private struct WeightJourneyChart: View {
             }
         }
         .accessibilityLabel(Text("Weight history chart. Drag to inspect recorded check-ins."))
+        .accessibilityHidden(hideWeightNumbers)
     }
 }
 
@@ -455,11 +457,12 @@ private struct WeightJourneyPeek: View {
     }
 }
 
-private struct WeightJourneyPage: View {
+struct WeightJourneyPage: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var store = WeightStore.shared
+    @AppStorage(WeightNumberVisibility.key) private var hideWeightNumbers = false
     @State private var range: WeightJourneyRange = .month
     @State private var selectedFact = 0
     @State private var showingGoalEditor = false
@@ -473,6 +476,16 @@ private struct WeightJourneyPage: View {
     ]
 
     private var currentWeight: Double { YouLogic.currentWeight(data) }
+    private var currentStage: LifeStage { YouLogic.lifeStage(data.stage) }
+    private var showsTrendPace: Bool { currentStage != .pregnant && currentStage != .breastfeeding }
+
+    private func displayedWeight(_ kilograms: Double) -> String {
+        hideWeightNumbers ? "Hidden" : WeightDisplayUnit.preferred.formatted(kilograms: kilograms)
+    }
+
+    private func displayedChange(_ kilograms: Double) -> String {
+        hideWeightNumbers ? "Hidden" : WeightDisplayUnit.preferred.formattedChange(kilograms: kilograms)
+    }
 
     private var recentChange: Double? {
         guard let latest = store.entries.last else { return nil }
@@ -594,15 +607,27 @@ private struct WeightJourneyPage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .topTrailing) {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.rafeStroke)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(Color.rafeOat))
+            HStack(spacing: 6) {
+                Button { hideWeightNumbers.toggle() } label: {
+                    Image(systemName: hideWeightNumbers ? "eye.slash" : "eye")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.rafeStroke)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Color.rafeOat))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(hideWeightNumbers ? "Show weight numbers" : "Hide weight numbers"))
+
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.rafeStroke)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Color.rafeOat))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Close"))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Close"))
         }
     }
 
@@ -613,7 +638,7 @@ private struct WeightJourneyPage: View {
                     .font(.system(size: 9, weight: .bold))
                     .tracking(1.4)
                     .foregroundStyle(Color.rafeSub)
-                Text("\(currentWeight.formatted(.number.precision(.fractionLength(1)))) kg")
+                Text(displayedWeight(currentWeight))
                     .font(.themeSerif(size: 29, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Color.rafeBrand)
@@ -628,15 +653,15 @@ private struct WeightJourneyPage: View {
                 .frame(width: 1, height: 56)
 
             VStack(alignment: .leading, spacing: 5) {
-                Text("RECENT CHANGE")
+                Text(showsTrendPace ? "RECENT CHANGE" : "CHECK-INS")
                     .font(.system(size: 9, weight: .bold))
                     .tracking(1.1)
                     .foregroundStyle(Color.rafeSub)
-                Text(recentChange.map(Self.signedWeight) ?? "—")
+                Text(showsTrendPace ? recentChange.map(displayedChange) ?? "—" : "\(store.entries.count)")
                     .font(.themeSerif(size: 24, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Color.rafeStroke)
-                Text("across your notes")
+                Text(showsTrendPace ? "across your notes" : "moments recorded")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
             }
@@ -659,18 +684,28 @@ private struct WeightJourneyPage: View {
             }
             if let goal = store.goalKilograms {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(goal.formatted(.number.precision(.fractionLength(1)))) kg")
+                    Text(displayedWeight(goal))
                         .font(.themeSerif(size: 21, weight: .bold))
                         .foregroundStyle(Color.rafeBrand)
                     Spacer()
-                    Text("\(Int((goalProgress * 100).rounded()))% of the way")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.rafeSub)
+                    if showsTrendPace {
+                        Text(hideWeightNumbers ? "Hidden" : "\(Int((goalProgress * 100).rounded()))% of the way")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.rafeSub)
+                    } else {
+                        Text("Saved direction")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.rafeSub)
+                    }
                 }
-                ProgressView(value: goalProgress)
-                    .tint(Color.rafeBrand)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: goalProgress)
-                Text(abs(currentWeight - goal) < 0.05 ? "A moment to celebrate, in your own way." : "A direction to hold lightly—not a deadline.")
+                if showsTrendPace && !hideWeightNumbers {
+                    ProgressView(value: goalProgress)
+                        .tint(Color.rafeBrand)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: goalProgress)
+                }
+                Text(showsTrendPace
+                     ? (abs(currentWeight - goal) < 0.05 ? "A moment to celebrate, in your own way." : "A direction to hold lightly—not a deadline.")
+                     : "Your check-ins are a record, never a pace to meet.")
                     .font(.themeSerif(size: 11, weight: .medium).italic())
                     .foregroundStyle(Color.rafeSub)
             } else {
@@ -718,11 +753,11 @@ private struct WeightJourneyPage: View {
             }
             .font(.system(size: 9.5, weight: .medium))
             .foregroundStyle(Color.rafeSub)
-            if let pace = WeightPace.formattedPerWeek(for: selectedRangeEntries) {
+            if showsTrendPace, let pace = WeightPace.formattedPerWeek(for: selectedRangeEntries) {
                 HStack {
                     Text("Trend pace")
                     Spacer()
-                    Text("\(pace)/week")
+                    Text(hideWeightNumbers ? "Hidden" : "\(pace)/week")
                         .fontWeight(.semibold)
                         .monospacedDigit()
                         .foregroundStyle(Color.rafeBrand)
@@ -813,10 +848,6 @@ private struct WeightJourneyPage: View {
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.rafeOat))
     }
 
-    private static func signedWeight(_ value: Double) -> String {
-        let amount = value.formatted(.number.precision(.fractionLength(1)))
-        return "\(value > 0 ? "+" : "")\(amount) kg"
-    }
 }
 
 private struct JourneyMilestone: Identifiable {
@@ -832,6 +863,13 @@ private struct WeightGoalEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var value = ""
 
+    private var unit: WeightDisplayUnit { .preferred }
+    private var parsedKilograms: Double? {
+        guard let entered = Double(value.replacingOccurrences(of: ",", with: ".")) else { return nil }
+        let kilograms = unit.kilograms(fromValue: entered)
+        return kilograms.isFinite && (30...300).contains(kilograms) ? kilograms : nil
+    }
+
     var body: some View {
         VStack(spacing: 15) {
             VStack(spacing: 5) {
@@ -842,7 +880,7 @@ private struct WeightGoalEditor: View {
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
             }
-            TextField("Weight in kg", text: $value)
+            TextField("Weight in \(unit.symbol)", text: $value)
                 .keyboardType(.decimalPad)
                 .font(.themeSerif(size: 24, weight: .bold))
                 .multilineTextAlignment(.center)
@@ -850,8 +888,7 @@ private struct WeightGoalEditor: View {
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.rafeOat))
                 .foregroundStyle(Color.rafeStroke)
             Button {
-                guard let kilograms = Double(value.replacingOccurrences(of: ",", with: ".")),
-                      (30...300).contains(kilograms) else { return }
+                guard let kilograms = parsedKilograms else { return }
                 store.setGoal(kilograms)
                 dismiss()
             } label: {
@@ -863,7 +900,7 @@ private struct WeightGoalEditor: View {
                     .background(Capsule().fill(Color.rafeBrand))
             }
             .buttonStyle(.plain)
-            .disabled(Double(value.replacingOccurrences(of: ",", with: ".")).map { !(30...300).contains($0) } ?? true)
+            .disabled(parsedKilograms == nil)
             if store.goalKilograms != nil {
                 Button("Remove goal") {
                     store.setGoal(nil)
@@ -877,7 +914,9 @@ private struct WeightGoalEditor: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.rafeLinen.ignoresSafeArea())
         .onAppear {
-            value = store.goalKilograms?.formatted(.number.precision(.fractionLength(0...1))) ?? ""
+            value = store.goalKilograms.map {
+                unit.value(fromKilograms: $0).formatted(.number.precision(.fractionLength(0...1)))
+            } ?? ""
         }
     }
 }
