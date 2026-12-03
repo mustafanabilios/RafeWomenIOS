@@ -33,7 +33,7 @@ struct SummaryCardSheet: View {
 
             Text("Information, never a grade.")
                 .font(.rafeSans(12, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.top, 1)
                 .accessibilityLabel(Text("Information, never a grade."))
@@ -49,7 +49,7 @@ struct SummaryCardSheet: View {
                 .foregroundStyle(InsightsDeckPalette.summaryButter)
             Text(model.headline)
                 .font(.rafeSerif(22, .regular).italic())
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
         }
@@ -70,7 +70,7 @@ struct SummaryCardSheet: View {
                     if tile.status == .locked {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(InsightsDeckPalette.softSage)
+                            .foregroundStyle(InsightsDeckPalette.inkSoft)
                             .accessibilityHidden(true)
                     }
                 }
@@ -81,7 +81,7 @@ struct SummaryCardSheet: View {
                     locale: locale
                 ))
                     .font(.rafeSerif(30, .semibold))
-                    .foregroundStyle(InsightsDeckPalette.cream)
+                    .foregroundStyle(InsightsDeckPalette.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .padding(.top, 6)
@@ -89,7 +89,7 @@ struct SummaryCardSheet: View {
                 if let detail = tile.detail {
                     Text(detail)
                         .font(.rafeSans(12.5, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
@@ -138,7 +138,7 @@ struct SummaryCardSheet: View {
                 ForEach(Array(widths.enumerated()), id: \.offset) { index, width in
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(InsightsDeckPalette.cream.opacity(0.10))
+                            Capsule().fill(InsightsDeckPalette.ink.opacity(0.10))
                             Capsule()
                                 .fill(macroColor(at: index))
                                 .frame(width: geometry.size.width * CGFloat(min(max(width ?? 0, 0), 100) / 100))
@@ -164,7 +164,7 @@ struct SummaryCardSheet: View {
         case .cycleRing(let progress):
             ZStack {
                 Circle()
-                    .stroke(InsightsDeckPalette.cream.opacity(0.14), lineWidth: 4)
+                    .stroke(InsightsDeckPalette.ink.opacity(0.14), lineWidth: 4)
                 Circle()
                     .trim(from: 0, to: CGFloat(min(max(progress, 0), 1)))
                     .stroke(InsightsDeckPalette.rhythmAqua, style: StrokeStyle(lineWidth: 4, lineCap: .round))
@@ -185,12 +185,12 @@ struct SummaryCardSheet: View {
                 .background(InsightsDeckPalette.summaryButter, in: Capsule())
             Text(model.gentleTitle)
                 .font(.rafeSerif(20, .semibold))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
             Text(model.gentleBody)
                 .font(.rafeSans(14, .regular))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
@@ -211,7 +211,7 @@ struct SummaryCardSheet: View {
     private func accent(for card: InsightsCardID) -> Color {
         switch card {
         case .summary: InsightsDeckPalette.summaryButter
-        case .garden: InsightsDeckPalette.mintGlow
+        case .garden: InsightsDeckPalette.highlight
         case .macros: InsightsDeckPalette.macrosPeriwinkle
         case .weight: InsightsDeckPalette.weightPetal
         case .rhythm: InsightsDeckPalette.rhythmAqua
@@ -220,10 +220,10 @@ struct SummaryCardSheet: View {
 
     private func gardenDotColor(_ state: SummaryGardenDotState) -> Color {
         switch state {
-        case .bloom: InsightsDeckPalette.mintGlow
+        case .bloom: InsightsDeckPalette.highlight
         case .light: InsightsDeckPalette.summaryButter
-        case .rest: InsightsDeckPalette.cream.opacity(0.16)
-        case .unavailable: InsightsDeckPalette.cream.opacity(0.08)
+        case .rest: InsightsDeckPalette.ink.opacity(0.16)
+        case .unavailable: InsightsDeckPalette.ink.opacity(0.08)
         }
     }
 

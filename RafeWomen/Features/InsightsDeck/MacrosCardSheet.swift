@@ -31,7 +31,7 @@ struct MacrosCardSheet: View {
             waterCard
             Text("Targets come from your profile. Information, never a grade.")
                 .font(.rafeSans(12, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .padding(.horizontal, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,7 +45,7 @@ struct MacrosCardSheet: View {
                 .foregroundStyle(InsightsDeckPalette.macrosPeriwinkle)
             Text("Your plate, averaged. Only the days you logged count.")
                 .font(.rafeSans(14, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 16)
@@ -60,7 +60,7 @@ struct MacrosCardSheet: View {
                 } label: {
                     Text(selection.title)
                         .font(.rafeSans(14, .bold))
-                        .foregroundStyle(isSelected ? InsightsDeckPalette.nightPine : InsightsDeckPalette.cream)
+                        .foregroundStyle(isSelected ? InsightsDeckPalette.nightPine : InsightsDeckPalette.ink)
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .background {
                             if isSelected {
@@ -75,8 +75,8 @@ struct MacrosCardSheet: View {
         }
         .padding(3)
         .frame(height: 44)
-        .background(Capsule().fill(InsightsDeckPalette.cream.opacity(0.06)))
-        .overlay(Capsule().strokeBorder(InsightsDeckPalette.cream.opacity(0.12), lineWidth: 1))
+        .background(Capsule().fill(InsightsDeckPalette.ink.opacity(0.06)))
+        .overlay(Capsule().strokeBorder(InsightsDeckPalette.ink.opacity(0.12), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Average period")
     }
@@ -87,11 +87,11 @@ struct MacrosCardSheet: View {
                 Text("CALORIES")
                     .font(.rafeSans(11, .bold))
                     .tracking(1.5)
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                 Spacer()
                 Text("\(period.calorieDayCount) logged days")
                     .font(.rafeSans(11, .medium).monospacedDigit())
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
             }
 
             CaloriesGauge(averageCalories: period.averageCalories, goalCalories: period.goalCalories)
@@ -99,7 +99,7 @@ struct MacrosCardSheet: View {
 
             Text(period.calorieNote)
                 .font(.rafeSans(13, .medium))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 18)
@@ -132,18 +132,18 @@ struct MacrosCardSheet: View {
                     .accessibilityHidden(true)
                 Text(line.kind.title)
                     .font(.rafeSans(14, .semibold))
-                    .foregroundStyle(InsightsDeckPalette.cream)
+                    .foregroundStyle(InsightsDeckPalette.ink)
                 Spacer(minLength: 8)
                 Text(valueText(line))
                     .font(.rafeSans(12, .medium).monospacedDigit())
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
 
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(InsightsDeckPalette.cream.opacity(0.08))
+                    Capsule().fill(InsightsDeckPalette.ink.opacity(0.08))
                     if line.hasGoal {
                         Capsule()
                             .fill(colour)
@@ -154,7 +154,7 @@ struct MacrosCardSheet: View {
                                 .offset(x: geometry.size.width * baseFraction)
                         }
                         Rectangle()
-                            .fill(InsightsDeckPalette.cream)
+                            .fill(InsightsDeckPalette.ink)
                             .frame(width: 2, height: 14)
                             .offset(x: geometry.size.width / 1.3 - 1)
                     }
@@ -167,7 +167,7 @@ struct MacrosCardSheet: View {
 
             Text(progressNote(for: line, projectedProtein: projectedProtein))
                 .font(.rafeSans(12, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -207,7 +207,7 @@ struct MacrosCardSheet: View {
 
     private func colour(for kind: MacroKind) -> Color {
         switch kind {
-        case .protein: InsightsDeckPalette.mintGlow
+        case .protein: InsightsDeckPalette.highlight
         case .carbs: InsightsDeckPalette.summaryButter
         case .fat: InsightsDeckPalette.macrosPeriwinkle
         }
@@ -217,10 +217,10 @@ struct MacrosCardSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Your \(range.title) macro picture is still forming.")
                 .font(.rafeSerif(19, .semibold))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
             Text("Averages appear once at least three days include macro details. Only your logged notes count.")
                 .font(.rafeSans(13, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
@@ -233,11 +233,11 @@ struct MacrosCardSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("What if you added a little protein?")
                 .font(.rafeSerif(20, .semibold))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Choose a step to preview the striped bar and the orbs above.")
                 .font(.rafeSans(13, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let idea {
@@ -251,20 +251,20 @@ struct MacrosCardSheet: View {
 
                 Text(idea.line)
                     .font(.rafeSans(13, .medium))
-                    .foregroundStyle(InsightsDeckPalette.cream)
+                    .foregroundStyle(InsightsDeckPalette.ink)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let note = idea.note {
                     Text(note)
                         .font(.rafeSans(12, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
             Text(ProteinWhatIf.disclaimer)
                 .font(.rafeSerif(12, .medium).italic())
-                .foregroundStyle(InsightsDeckPalette.softSage.opacity(0.8))
+                .foregroundStyle(InsightsDeckPalette.inkSoft.opacity(0.8))
         }
         .padding(16)
         .background(
@@ -292,13 +292,13 @@ struct MacrosCardSheet: View {
         } label: {
             Text(step == 0 ? "None" : "+\(step) g")
                 .font(.rafeSans(12, .semibold))
-                .foregroundStyle(isSelected ? InsightsDeckPalette.nightPine : InsightsDeckPalette.cream)
+                .foregroundStyle(isSelected ? InsightsDeckPalette.nightPine : InsightsDeckPalette.ink)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(
                     Capsule().fill(
                         isSelected
                             ? InsightsDeckPalette.macrosPeriwinkle
-                            : InsightsDeckPalette.cream.opacity(0.10)
+                            : InsightsDeckPalette.ink.opacity(0.10)
                     )
                 )
                 .contentShape(Capsule())
@@ -318,18 +318,18 @@ struct MacrosCardSheet: View {
                     .foregroundStyle(InsightsDeckPalette.rhythmAqua)
                 Text(waterText)
                     .font(.rafeSerif(30, .semibold))
-                    .foregroundStyle(InsightsDeckPalette.cream)
+                    .foregroundStyle(InsightsDeckPalette.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text("a day, on average")
                     .font(.rafeSans(13, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                 Text("Daily aim: \(litresText(period.waterGoalMilliliters)) L")
                     .font(.rafeSans(12, .medium))
-                    .foregroundStyle(InsightsDeckPalette.cream.opacity(0.92))
+                    .foregroundStyle(InsightsDeckPalette.ink.opacity(0.92))
                 Text(HydrationGoal.note(for: period.currentStage))
                     .font(.rafeSans(11, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -353,10 +353,10 @@ struct MacrosCardSheet: View {
 
     private var cardSurface: some View {
         RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .fill(InsightsDeckPalette.cream.opacity(0.045))
+            .fill(InsightsDeckPalette.ink.opacity(0.045))
             .overlay {
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(InsightsDeckPalette.cream.opacity(0.09), lineWidth: 1)
+                    .strokeBorder(InsightsDeckPalette.ink.opacity(0.09), lineWidth: 1)
             }
     }
 
@@ -395,7 +395,7 @@ private struct CaloriesGauge: View {
 
             ZStack {
                 CaloriesGaugeArc(start: 0, end: 1)
-                    .stroke(InsightsDeckPalette.cream.opacity(0.10), style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                    .stroke(InsightsDeckPalette.ink.opacity(0.10), style: StrokeStyle(lineWidth: 14, lineCap: .round))
                 if goalCalories > 0 {
                     CaloriesGaugeArc(start: 0.85 / maximumRatio, end: 1.15 / maximumRatio)
                         .stroke(InsightsDeckPalette.summaryButter.opacity(0.34), style: StrokeStyle(lineWidth: 14, lineCap: .round))
@@ -404,8 +404,8 @@ private struct CaloriesGauge: View {
                     CaloriesGaugeArc(start: 0, end: progress)
                         .stroke(InsightsDeckPalette.macrosPeriwinkle, style: StrokeStyle(lineWidth: 14, lineCap: .round))
                     Circle()
-                        .fill(InsightsDeckPalette.cream)
-                        .overlay(Circle().strokeBorder(InsightsDeckPalette.nightPine, lineWidth: 3))
+                        .fill(InsightsDeckPalette.ink)
+                        .overlay(Circle().strokeBorder(InsightsDeckPalette.page, lineWidth: 3))
                         .frame(width: 18, height: 18)
                         .position(marker)
                 }
@@ -414,10 +414,10 @@ private struct CaloriesGauge: View {
                     Text(averageCalories.map { $0.formatted(.number.locale(Locale.current)) } ?? "—")
                         .font(.rafeSerif(38, .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                     Text("kcal a day, on average")
                         .font(.rafeSans(12, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                 }
                 .position(x: center.x, y: center.y - radius * 0.42)
             }
@@ -488,14 +488,14 @@ private struct MacrosWaterGlass: View {
         GeometryReader { geometry in
             let glass = WaterGlassShape()
             ZStack(alignment: .bottom) {
-                glass.fill(InsightsDeckPalette.cream.opacity(0.05))
+                glass.fill(InsightsDeckPalette.ink.opacity(0.05))
                 if let ratio {
                     Rectangle()
                         .fill(InsightsDeckPalette.rhythmAqua.opacity(0.82))
                         .frame(height: geometry.size.height * CGFloat(min(max(ratio, 0), 1)))
                         .frame(maxWidth: .infinity)
                 }
-                glass.stroke(InsightsDeckPalette.cream.opacity(0.55), lineWidth: 1.5)
+                glass.stroke(InsightsDeckPalette.ink.opacity(0.55), lineWidth: 1.5)
             }
             .clipShape(glass)
         }

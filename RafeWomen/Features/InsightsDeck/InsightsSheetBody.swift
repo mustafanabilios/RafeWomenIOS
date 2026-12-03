@@ -84,29 +84,29 @@ struct InsightsMessageSheetBody: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title)
                 .font(.rafeSerif(23, .semibold))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
 
             Text(message)
                 .font(.rafeSans(13.5, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let nextStep {
                 Text(nextStep)
                     .font(.rafeSans(13, .medium))
-                    .foregroundStyle(InsightsDeckPalette.cream.opacity(0.9))
+                    .foregroundStyle(InsightsDeckPalette.ink.opacity(0.9))
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             if let actionTitle {
                 Button(actionTitle, action: action)
                     .font(.rafeSans(13, .semibold))
-                    .foregroundStyle(InsightsDeckPalette.pine)
+                    .foregroundStyle(InsightsDeckPalette.page)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 11)
-                    .background(Capsule().fill(InsightsDeckPalette.mintGlow))
+                    .background(Capsule().fill(InsightsDeckPalette.highlight))
                     .padding(.top, 4)
             }
         }

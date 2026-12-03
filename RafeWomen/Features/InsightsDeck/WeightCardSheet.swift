@@ -40,7 +40,7 @@ struct WeightCardSheet: View {
             logButton
             Text("Information, never a grade.")
                 .font(.rafeSans(12, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .padding(.horizontal, 4)
         }
         .padding(.top, 16)
@@ -58,13 +58,13 @@ struct WeightCardSheet: View {
                 .foregroundStyle(InsightsDeckPalette.weightPetal)
             Text(model.copy.headline)
                 .font(.rafeSerif(23, .semibold))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if !model.copy.supportingLine.isEmpty {
                 Text(model.copy.supportingLine)
                     .font(.rafeSans(13, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -81,21 +81,21 @@ struct WeightCardSheet: View {
                     Text(latestWeightText)
                         .font(.rafeSerif(38, .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text("Your latest note")
                         .font(.rafeSans(12, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                 }
                 Spacer(minLength: 0)
                 Button { hideNumbers.toggle() } label: {
                     Image(systemName: hideNumbers ? "eye.slash" : "eye")
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                         .frame(width: 44, height: 44)
-                        .background(Circle().fill(InsightsDeckPalette.cream.opacity(0.08)))
-                        .overlay(Circle().strokeBorder(InsightsDeckPalette.cream.opacity(0.18), lineWidth: 1))
+                        .background(Circle().fill(InsightsDeckPalette.ink.opacity(0.08)))
+                        .overlay(Circle().strokeBorder(InsightsDeckPalette.ink.opacity(0.18), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(hideNumbers ? "Show weight numbers" : "Hide weight numbers"))
@@ -103,7 +103,7 @@ struct WeightCardSheet: View {
             }
 
             Rectangle()
-                .fill(InsightsDeckPalette.cream.opacity(0.12))
+                .fill(InsightsDeckPalette.ink.opacity(0.12))
                 .frame(height: 1)
 
             HStack(alignment: .firstTextBaseline) {
@@ -115,10 +115,10 @@ struct WeightCardSheet: View {
                     Text(recentChangeText)
                         .font(.rafeSerif(25, .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                     Text(hidesPace ? "moments recorded" : "across your notes")
                         .font(.rafeSans(12, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                 }
                 Spacer(minLength: 0)
             }
@@ -155,11 +155,11 @@ struct WeightCardSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Your direction")
                     .font(.rafeSerif(20, .semibold))
-                    .foregroundStyle(InsightsDeckPalette.cream)
+                    .foregroundStyle(InsightsDeckPalette.ink)
                 Spacer()
                 Text(goalLabel)
                     .font(.rafeSans(12, .semibold).monospacedDigit())
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -169,19 +169,19 @@ struct WeightCardSheet: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(visibleWeight(goal))
                             .font(.rafeSerif(22, .semibold))
-                            .foregroundStyle(InsightsDeckPalette.cream)
+                            .foregroundStyle(InsightsDeckPalette.ink)
                         Spacer()
                         Text("Saved direction")
                             .font(.rafeSans(12, .semibold))
-                            .foregroundStyle(InsightsDeckPalette.softSage)
+                            .foregroundStyle(InsightsDeckPalette.inkSoft)
                     }
                     Text("Your check-ins are a record, never a pace to meet.")
                         .font(.rafeSans(12, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                 } else if hideNumbers {
                     Text("Your direction stays private while weight numbers are hidden.")
                         .font(.rafeSans(13, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if let progress = model.directionProgress {
                     WeightDirectionLane(points: model.directionPoints, progress: progress)
@@ -190,18 +190,18 @@ struct WeightCardSheet: View {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text("\(Int((progress * 100).rounded()))% of the way")
                             .font(.rafeSans(13, .bold).monospacedDigit())
-                            .foregroundStyle(InsightsDeckPalette.cream)
+                            .foregroundStyle(InsightsDeckPalette.ink)
                         Spacer(minLength: 0)
                         Text("No deadline. Change it, or let it go, anytime.")
                             .font(.rafeSans(11, .medium))
                             .multilineTextAlignment(.trailing)
-                            .foregroundStyle(InsightsDeckPalette.softSage)
+                            .foregroundStyle(InsightsDeckPalette.inkSoft)
                     }
                 }
             } else {
                 Text("No direction is set. A goal is optional and can be changed or removed anytime.")
                     .font(.rafeSans(13, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Choose a direction", action: onOpenLightnessPath)
                     .font(.rafeSans(12, .semibold))
@@ -232,25 +232,25 @@ struct WeightCardSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Your trend")
                     .font(.rafeSerif(20, .semibold))
-                    .foregroundStyle(InsightsDeckPalette.cream)
+                    .foregroundStyle(InsightsDeckPalette.ink)
                 Spacer()
                 Text("last 60 days")
                     .font(.rafeSans(12, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
             }
 
             if hideNumbers {
                 Text("Your trend stays hidden while weight numbers are hidden.")
                     .font(.rafeSans(12, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .frame(maxWidth: .infinity, minHeight: 124, alignment: .center)
-                    .background(InsightsDeckPalette.cream.opacity(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(InsightsDeckPalette.ink.opacity(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             } else if model.sixtyDayTrend.chartEntries.isEmpty {
                 Text("No check-ins in the last 60 days.")
                     .font(.rafeSans(12, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .frame(maxWidth: .infinity, minHeight: 124, alignment: .center)
-                    .background(InsightsDeckPalette.cream.opacity(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(InsightsDeckPalette.ink.opacity(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             } else {
                 WeightCardTrendChart(summary: model.sixtyDayTrend, unit: unit)
                     .frame(height: 124)
@@ -260,36 +260,36 @@ struct WeightCardSheet: View {
                     Text("Today")
                 }
                 .font(.rafeSans(11, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
             }
 
             HStack(alignment: .firstTextBaseline) {
                 Text("Trend pace")
                     .font(.rafeSans(12, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                 Spacer()
                 if hidesPace {
                     Text("A record, never a pace to meet")
                         .font(.rafeSans(11, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                 } else if hideNumbers {
                     Text("Hidden")
                         .font(.rafeSans(12, .semibold))
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                 } else if let pace = model.sixtyDayTrend.paceKilogramsPerWeek {
                     Text(unit.formattedChange(kilograms: pace) + "/week")
                         .font(.rafeSans(13, .bold).monospacedDigit())
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                 } else {
                     Text("More check-ins will reveal a pace")
                         .font(.rafeSans(11, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                 }
             }
             .padding(.top, 8)
             .overlay(alignment: .top) {
                 Rectangle()
-                    .fill(InsightsDeckPalette.cream.opacity(0.1))
+                    .fill(InsightsDeckPalette.ink.opacity(0.1))
                     .frame(height: 1)
             }
         }
@@ -303,15 +303,15 @@ struct WeightCardSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("A little perspective")
                     .font(.rafeSerif(20, .semibold))
-                    .foregroundStyle(InsightsDeckPalette.cream)
+                    .foregroundStyle(InsightsDeckPalette.ink)
                 Spacer()
                 Text("\(selectedFact + 1) / \(perspectiveFacts.count)")
                     .font(.rafeSans(12, .semibold).monospacedDigit())
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
             }
             Text(perspectiveFacts[selectedFact])
                 .font(.rafeSans(14, .medium))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
             HStack(spacing: 2) {
@@ -321,7 +321,7 @@ struct WeightCardSheet: View {
                         RafeFeedback.haptic(.selection)
                     } label: {
                         Capsule()
-                            .fill(index == selectedFact ? InsightsDeckPalette.weightPetal : InsightsDeckPalette.cream.opacity(0.22))
+                            .fill(index == selectedFact ? InsightsDeckPalette.weightPetal : InsightsDeckPalette.ink.opacity(0.22))
                             .frame(width: index == selectedFact ? 22 : 8, height: 7)
                             .frame(width: 30, height: 40)
                             .contentShape(Rectangle())
@@ -342,21 +342,21 @@ struct WeightCardSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Milestones")
                 .font(.rafeSerif(20, .semibold))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
             ForEach(model.milestones) { milestone in
                 HStack(spacing: 12) {
                     Image(systemName: milestone.achieved ? "checkmark" : milestone.symbol)
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(milestone.achieved ? InsightsDeckPalette.nightPine : InsightsDeckPalette.softSage)
+                        .foregroundStyle(milestone.achieved ? InsightsDeckPalette.nightPine : InsightsDeckPalette.inkSoft)
                         .frame(width: 26, height: 26)
-                        .background(Circle().fill(milestone.achieved ? InsightsDeckPalette.weightPetal : InsightsDeckPalette.cream.opacity(0.06)))
+                        .background(Circle().fill(milestone.achieved ? InsightsDeckPalette.weightPetal : InsightsDeckPalette.ink.opacity(0.06)))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(milestone.title)
                             .font(.rafeSans(13, .semibold))
-                            .foregroundStyle(InsightsDeckPalette.cream)
+                            .foregroundStyle(InsightsDeckPalette.ink)
                         Text(milestone.detail)
                             .font(.rafeSans(11, .medium))
-                            .foregroundStyle(InsightsDeckPalette.softSage)
+                            .foregroundStyle(InsightsDeckPalette.inkSoft)
                     }
                     Spacer(minLength: 0)
                 }
@@ -430,10 +430,10 @@ struct WeightCardSheet: View {
 
     private var cardSurface: some View {
         RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .fill(InsightsDeckPalette.cream.opacity(0.045))
+            .fill(InsightsDeckPalette.ink.opacity(0.045))
             .overlay {
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(InsightsDeckPalette.cream.opacity(0.09), lineWidth: 1)
+                    .strokeBorder(InsightsDeckPalette.ink.opacity(0.09), lineWidth: 1)
             }
     }
 
@@ -490,27 +490,27 @@ private struct WeightCardTrendChart: View {
                     y: .value("Weight", unit.value(fromKilograms: entry.kg))
                 )
                 .symbolSize(22)
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
             }
         }
         .chartXScale(domain: summary.chartDomain)
         .chartYScale(domain: chartYDomain)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisGridLine().foregroundStyle(InsightsDeckPalette.cream.opacity(0.08))
+                AxisGridLine().foregroundStyle(InsightsDeckPalette.ink.opacity(0.08))
                 AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
             }
         }
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
-                AxisGridLine().foregroundStyle(InsightsDeckPalette.cream.opacity(0.08))
-                AxisValueLabel().foregroundStyle(InsightsDeckPalette.softSage)
+                AxisGridLine().foregroundStyle(InsightsDeckPalette.ink.opacity(0.08))
+                AxisValueLabel().foregroundStyle(InsightsDeckPalette.inkSoft)
             }
         }
         .chartPlotStyle { plot in
             plot.background(
-                InsightsDeckPalette.cream.opacity(0.04),
+                InsightsDeckPalette.ink.opacity(0.04),
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
         }
@@ -529,7 +529,7 @@ private struct WeightDirectionLane: View {
             let centerY = geometry.size.height / 2
             ZStack {
                 Capsule()
-                    .fill(InsightsDeckPalette.cream.opacity(0.12))
+                    .fill(InsightsDeckPalette.ink.opacity(0.12))
                     .frame(height: 3)
                     .position(x: geometry.size.width / 2, y: centerY)
                 Path { path in
@@ -542,13 +542,13 @@ private struct WeightDirectionLane: View {
                 .stroke(InsightsDeckPalette.weightPetal.opacity(0.88), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 ForEach(points) { point in
                     Circle()
-                        .fill(InsightsDeckPalette.cream.opacity(0.65))
+                        .fill(InsightsDeckPalette.ink.opacity(0.65))
                         .frame(width: 7, height: 7)
                         .position(x: inset + laneWidth * CGFloat(point.progress), y: centerY)
                 }
                 Circle()
-                    .fill(InsightsDeckPalette.cream)
-                    .overlay(Circle().strokeBorder(InsightsDeckPalette.nightPine, lineWidth: 2.5))
+                    .fill(InsightsDeckPalette.ink)
+                    .overlay(Circle().strokeBorder(InsightsDeckPalette.page, lineWidth: 2.5))
                     .frame(width: 16, height: 16)
                     .position(x: inset + laneWidth * CGFloat(progress), y: centerY)
                 Image(systemName: "leaf.fill")

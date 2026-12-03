@@ -78,7 +78,7 @@ struct InsightsSheet: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            surface.fill(InsightsDeckPalette.deepMoss)
+            surface.fill(InsightsDeckPalette.raised)
 
             if isContentMounted {
                 VStack(spacing: 0) {
@@ -121,7 +121,7 @@ struct InsightsSheet: View {
         .frame(width: canvas.width, height: canvas.height, alignment: .top)
         .clipShape(surface)
         .overlay {
-            surface.strokeBorder(InsightsDeckPalette.cream.opacity(0.08), lineWidth: 1)
+            surface.strokeBorder(InsightsDeckPalette.ink.opacity(0.08), lineWidth: 1)
         }
         .offset(y: top)
         .contentShape(Rectangle())
@@ -141,7 +141,7 @@ struct InsightsSheet: View {
     private var grabber: some View {
         Button(action: onGrabberTap) {
             Capsule()
-                .fill(InsightsDeckPalette.cream.opacity(0.32))
+                .fill(InsightsDeckPalette.ink.opacity(0.32))
                 .frame(width: 40, height: 4)
                 .frame(width: 100, height: 36)
                 .contentShape(Rectangle())
@@ -168,9 +168,9 @@ struct InsightsSheet: View {
     private var headerBand: some View {
         LinearGradient(
             stops: [
-                .init(color: InsightsDeckPalette.nightPine, location: 0),
-                .init(color: InsightsDeckPalette.nightPine, location: 0.52),
-                .init(color: InsightsDeckPalette.nightPine.opacity(0), location: 1)
+                .init(color: InsightsDeckPalette.page, location: 0),
+                .init(color: InsightsDeckPalette.page, location: 0.52),
+                .init(color: InsightsDeckPalette.page.opacity(0), location: 1)
             ],
             startPoint: .top,
             endPoint: .bottom
@@ -186,9 +186,9 @@ struct InsightsSheet: View {
         ZStack(alignment: .top) {
             LinearGradient(
                 colors: [
-                    InsightsDeckPalette.nightPine.opacity(0),
-                    InsightsDeckPalette.nightPine.opacity(0.78),
-                    InsightsDeckPalette.nightPine
+                    InsightsDeckPalette.page.opacity(0),
+                    InsightsDeckPalette.page.opacity(0.78),
+                    InsightsDeckPalette.page
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -202,11 +202,11 @@ struct InsightsSheet: View {
                     Text("Swipe up for more")
                         .font(.rafeSans(12.5, .semibold))
                 }
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
-                .background(Capsule().fill(InsightsDeckPalette.cream.opacity(0.10)))
-                .overlay(Capsule().strokeBorder(InsightsDeckPalette.cream.opacity(0.18), lineWidth: 1))
+                .background(Capsule().fill(InsightsDeckPalette.ink.opacity(0.10)))
+                .overlay(Capsule().strokeBorder(InsightsDeckPalette.ink.opacity(0.18), lineWidth: 1))
                 .padding(.top, 36)
                 .accessibilityHidden(true)
             }
@@ -281,10 +281,10 @@ struct InsightsPlaceholderSheetBody: View {
                 Text(content.eyebrow.uppercased())
                     .font(.rafeSans(10, .semibold))
                     .tracking(2)
-                    .foregroundStyle(InsightsDeckPalette.mintGlow)
+                    .foregroundStyle(InsightsDeckPalette.highlight)
                 Text(content.headline)
                     .font(.rafeSerif(23, .semibold))
-                    .foregroundStyle(InsightsDeckPalette.cream)
+                    .foregroundStyle(InsightsDeckPalette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -298,18 +298,18 @@ struct InsightsPlaceholderSheetBody: View {
                             hidden: hideWeightNumbers
                         ))
                             .font(.rafeSerif(20, .semibold))
-                            .foregroundStyle(InsightsDeckPalette.cream)
+                            .foregroundStyle(InsightsDeckPalette.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                         Text(stat.label)
                             .font(.rafeSans(11, .medium))
-                            .foregroundStyle(InsightsDeckPalette.softSage)
+                            .foregroundStyle(InsightsDeckPalette.inkSoft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
                     .background(
-                        InsightsDeckPalette.cream.opacity(0.07),
+                        InsightsDeckPalette.ink.opacity(0.07),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                     )
                     .accessibilityElement(children: .combine)
@@ -320,7 +320,7 @@ struct InsightsPlaceholderSheetBody: View {
                 ForEach(content.notes, id: \.self) { note in
                     Text(note)
                         .font(.rafeSans(13.5, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
