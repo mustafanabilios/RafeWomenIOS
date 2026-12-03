@@ -460,11 +460,20 @@ struct CameraEstimateCard: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(draft.title.isEmpty ? "Your meal" : draft.title)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(2)
+        VStack(alignment: .leading, spacing: 6) {
+            // The badge takes its own room in the layout: beside the title when
+            // both fit on one line, under it otherwise. It never floats over text.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 10) {
+                    titleText
+                    Spacer(minLength: 0)
+                    estimateBadge
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    titleText
+                    estimateBadge
+                }
+            }
             if let summary = draft.analysisSummary, !summary.isEmpty {
                 Text(summary)
                     .font(.subheadline)
@@ -473,20 +482,30 @@ struct CameraEstimateCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .topTrailing) {
-            if badgeVisible {
-                Text(draft.analysisFinalSource == "model" ? "Estimated by AI" : "Offline estimate — Rafe will refine")
-                    .font(.caption2.weight(.semibold))
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(2)
-                    .frame(maxWidth: 150, alignment: .trailing)
-                    .foregroundStyle(Theme.onPetal)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(Theme.petal))
-                    .transition(.opacity)
-            }
-        }
+    }
+
+    private var titleText: some View {
+        Text(draft.title.isEmpty ? "Your meal" : draft.title)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(Theme.textPrimary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Always laid out, so revealing it fades in without moving anything.
+    private var estimateBadge: some View {
+        Text(draft.analysisFinalSource == "model" ? "Estimated by AI" : "Offline estimate — Rafe will refine")
+            .font(.caption2.weight(.semibold))
+            .multilineTextAlignment(.leading)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Theme.onPetal)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(Theme.petal))
+            .opacity(badgeVisible ? 1 : 0)
+            .animation(.easeOut(duration: 0.25), value: badgeVisible)
+            .accessibilityHidden(!badgeVisible)
     }
 
     private var ringAndMacros: some View {
