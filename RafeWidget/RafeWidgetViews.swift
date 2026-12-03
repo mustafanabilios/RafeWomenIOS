@@ -1,9 +1,12 @@
 //  RafeWidgetViews.swift
 //  RafeWomen — Widget Extension (iOS 17+)
 //
-//  Reads the app-published snapshot only. Actions are deep links back into
-//  the app's existing flows; the widget never writes data.
+//  Reads the app-published snapshot. Most actions are deep links back into the
+//  app's flows; the water buttons are the exception: they run an App Intent in
+//  the widget process, queue the amount for the app and update the widget in
+//  place, without opening the app.
 
+import AppIntents
 import WidgetKit
 import SwiftUI
 
@@ -393,12 +396,15 @@ struct WaterColumn: View {
                 Text(Double(waterMl) / 1000, format: .number.precision(.fractionLength(2)))
                     .font(.system(size: compact ? 13 : 15, weight: .semibold, design: .serif))
                     .foregroundStyle(p.ink)
+                    .contentTransition(.numericText())
                 Text("/ \(Int(Double(waterGoalMl) / 1000)) L")
                     .font(.system(size: 8, weight: .medium))
                     .foregroundStyle(p.secondary)
             }
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
+            // Dims the number briefly while the tap's update is on its way.
+            .invalidatableContent()
 
             HStack(spacing: 5) {
                 WaterButton(amount: 250, filled: true, p: p)
@@ -417,7 +423,10 @@ struct WaterButton: View {
     let p: WP
 
     var body: some View {
-        Link(destination: RafeWidgetRoute.addWater(amount)) {
+        // Runs RafeAddWaterIntent in the widget extension: the amount is queued, both
+        // widget snapshots are bumped and the timeline reloads. The app is not opened;
+        // it saves the queued water the next time it runs.
+        Button(intent: RafeAddWaterIntent(milliliters: amount)) {
             Text("+\(amount)")
                 .font(.system(size: 9, weight: .semibold))
                 .lineLimit(1)
@@ -427,6 +436,8 @@ struct WaterButton: View {
                 .padding(.vertical, 4)
                 .background(Capsule().fill(filled ? p.green : p.sage.opacity(0.35)))
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Add \(amount) millilitres of water"))
     }
 }
 
