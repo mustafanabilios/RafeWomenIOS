@@ -32,12 +32,12 @@ struct RhythmCardSheet: View {
                 .foregroundStyle(InsightsDeckPalette.rhythmAqua)
             Text(model.headline)
                 .font(.rafeSerif(23, .semibold))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(model.supportingLine)
                 .font(.rafeSans(12, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -61,12 +61,12 @@ struct RhythmCardSheet: View {
             if cycle.loggedDays.isEmpty {
                 Text("No cycle-day notes appear in the loaded history. The ring follows your logged period dates.")
                     .font(.rafeSans(12, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             } else if selectedLoggedDay(in: cycle) == nil {
                 Text("Tap a marked day to review the meal notes saved for it.")
                     .font(.rafeSans(12, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             phaseAverages(cycle)
@@ -102,7 +102,7 @@ struct RhythmCardSheet: View {
                         .accessibilityHidden(true)
                     if selectedCycleDay == cycleDay {
                         Circle()
-                            .strokeBorder(InsightsDeckPalette.cream, lineWidth: 1.6)
+                            .strokeBorder(InsightsDeckPalette.ink, lineWidth: 1.6)
                             .frame(width: 18, height: 18)
                             .position(point)
                             .accessibilityHidden(true)
@@ -133,11 +133,11 @@ struct RhythmCardSheet: View {
                     Text("DAY")
                         .font(.rafeSans(9, .semibold))
                         .tracking(1.5)
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                     Text("\(selected?.cycleDay ?? cycle.dayOfCycle)")
                         .font(.rafeSerif(34, .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                     Text(selected?.phase?.title ?? cycle.phaseName ?? "Cycle")
                         .font(.rafeSans(11, .medium))
                         .foregroundStyle(InsightsDeckPalette.rhythmAqua)
@@ -154,13 +154,13 @@ struct RhythmCardSheet: View {
     }
 
     private func cycleDotColor(_ state: RhythmCycleDotState, loggedPhase: SixtyDaysCyclePhase?) -> Color {
-        if state == .today { return InsightsDeckPalette.mintGlow }
+        if state == .today { return InsightsDeckPalette.highlight }
         if let loggedPhase { return cyclePhaseColor(loggedPhase) }
         switch state {
         case .period: return InsightsDeckPalette.rhythmAqua
-        case .passed: return InsightsDeckPalette.cream.opacity(0.64)
-        case .today: return InsightsDeckPalette.mintGlow
-        case .future: return InsightsDeckPalette.cream.opacity(0.22)
+        case .passed: return InsightsDeckPalette.ink.opacity(0.64)
+        case .today: return InsightsDeckPalette.highlight
+        case .future: return InsightsDeckPalette.ink.opacity(0.22)
         }
     }
 
@@ -189,11 +189,11 @@ struct RhythmCardSheet: View {
             Text("MEAL NOTES FROM THIS DAY")
                 .font(.rafeSans(10, .semibold))
                 .tracking(1.5)
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
             HStack(alignment: .firstTextBaseline) {
                 Text(day.mealCount == 1 ? "1 meal note" : "\(day.mealCount) meal notes")
                     .font(.rafeSans(13, .semibold))
-                    .foregroundStyle(InsightsDeckPalette.cream)
+                    .foregroundStyle(InsightsDeckPalette.ink)
                 Spacer()
                 if let calories = day.calories {
                     Text("\(calories.formatted(.number.locale(Locale.current))) kcal")
@@ -202,13 +202,13 @@ struct RhythmCardSheet: View {
                 } else {
                     Text("No meals logged")
                         .font(.rafeSans(12, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                 }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(InsightsDeckPalette.cream.opacity(0.045), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(InsightsDeckPalette.ink.opacity(0.045), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func phaseAverages(_ cycle: CycleRhythmModel) -> some View {
@@ -216,18 +216,18 @@ struct RhythmCardSheet: View {
             Text("AVERAGE CALORIES BY PHASE")
                 .font(.rafeSans(10, .semibold))
                 .tracking(1.5)
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
             if cycle.phaseAverages.count >= RhythmCardBuilder.minimumPhasesForBars {
                 let maximum = cycle.phaseAverages.map(\.averageCalories).max() ?? 0
                 ForEach(cycle.phaseAverages) { phase in
                     HStack(spacing: 8) {
                         Text(phase.phase.title)
                             .font(.rafeSans(10.5, .medium))
-                            .foregroundStyle(InsightsDeckPalette.cream)
+                            .foregroundStyle(InsightsDeckPalette.ink)
                             .frame(width: 72, alignment: .leading)
                         GeometryReader { geometry in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(InsightsDeckPalette.cream.opacity(0.10))
+                                Capsule().fill(InsightsDeckPalette.ink.opacity(0.10))
                                 Capsule()
                                     .fill(InsightsDeckPalette.rhythmAqua.opacity(0.82))
                                     .frame(width: geometry.size.width * barFraction(phase.averageCalories, maximum: maximum))
@@ -237,11 +237,11 @@ struct RhythmCardSheet: View {
                         .accessibilityHidden(true)
                         Text("\(phase.averageCalories.formatted(.number.locale(Locale.current))) kcal")
                             .font(.rafeSans(10, .medium).monospacedDigit())
-                            .foregroundStyle(InsightsDeckPalette.softSage)
+                            .foregroundStyle(InsightsDeckPalette.inkSoft)
                             .frame(width: 70, alignment: .trailing)
                         Text("\(phase.tendedDays)d")
                             .font(.rafeSans(9, .medium).monospacedDigit())
-                            .foregroundStyle(InsightsDeckPalette.softSage.opacity(0.8))
+                            .foregroundStyle(InsightsDeckPalette.inkSoft.opacity(0.8))
                             .frame(width: 26, alignment: .trailing)
                     }
                     .accessibilityElement(children: .combine)
@@ -250,7 +250,7 @@ struct RhythmCardSheet: View {
             } else {
                 Text("Phase averages appear after two phases have at least two tended days each.")
                     .font(.rafeSans(12, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -266,7 +266,7 @@ struct RhythmCardSheet: View {
             )
             Text("Typical size comparison: \(pregnancy.babySize).")
                 .font(.rafeSans(12, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
             focusChips(pregnancy.focusChips)
         }
@@ -284,7 +284,7 @@ struct RhythmCardSheet: View {
                     let progress = Double(currentWeek - 1) / 40.0
                     let angle = progress * 2.0 * Double.pi - Double.pi / 2.0
                     Circle()
-                        .fill(currentWeek == week ? InsightsDeckPalette.mintGlow : InsightsDeckPalette.rhythmAqua.opacity(0.28))
+                        .fill(currentWeek == week ? InsightsDeckPalette.highlight : InsightsDeckPalette.rhythmAqua.opacity(0.28))
                         .frame(width: currentWeek == week ? 9 : 5, height: currentWeek == week ? 9 : 5)
                         .position(
                             x: geometry.size.width / 2 + CGFloat(cos(angle)) * radius,
@@ -295,11 +295,11 @@ struct RhythmCardSheet: View {
                     Text("WEEK")
                         .font(.rafeSans(9, .semibold))
                         .tracking(1.5)
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                     Text("\(week)")
                         .font(.rafeSerif(34, .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                     Text(trimesterTitle)
                         .font(.rafeSans(10, .medium))
                         .foregroundStyle(InsightsDeckPalette.rhythmAqua)
@@ -317,16 +317,16 @@ struct RhythmCardSheet: View {
             Text("THIS TRIMESTER")
                 .font(.rafeSans(10, .semibold))
                 .tracking(1.5)
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 8) {
                 ForEach(chips, id: \.self) { chip in
                     Text(chip)
                         .font(.rafeSans(11, .medium))
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 8)
-                        .background(InsightsDeckPalette.cream.opacity(0.07), in: Capsule())
+                        .background(InsightsDeckPalette.ink.opacity(0.07), in: Capsule())
                 }
             }
         }
@@ -339,10 +339,10 @@ struct RhythmCardSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(nursing.ageWeeks == 1 ? "1 week" : "\(nursing.ageWeeks) weeks")
                         .font(.rafeSerif(22, .semibold))
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                     Text("Baby's age, from the date you entered")
                         .font(.rafeSans(11, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                 }
             }
             factLine(
@@ -357,7 +357,7 @@ struct RhythmCardSheet: View {
             )
             Text("Calorie averages use \(nursing.tendedMealDays) tended days; water averages use \(nursing.waterDays) days with a water entry, over the last 30 days.")
                 .font(.rafeSans(10.5, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage.opacity(0.85))
+                .foregroundStyle(InsightsDeckPalette.inkSoft.opacity(0.85))
                 .fixedSize(horizontal: false, vertical: true)
             if let note = nursing.calorieFloorNote {
                 observationLine(note)
@@ -371,7 +371,7 @@ struct RhythmCardSheet: View {
                 .fill(InsightsDeckPalette.rhythmAqua)
                 .frame(width: 32, height: 32)
             Circle()
-                .fill(InsightsDeckPalette.deepMoss)
+                .fill(InsightsDeckPalette.raised)
                 .frame(width: 31, height: 31)
                 .offset(x: 10, y: -5)
         }
@@ -384,17 +384,17 @@ struct RhythmCardSheet: View {
             Text("AVERAGE CALORIES BY WEEKDAY")
                 .font(.rafeSans(10, .semibold))
                 .tracking(1.5)
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
             let maximum = normal.weekdays.compactMap(\.averageCalories).max() ?? 0
             ForEach(normal.weekdays) { day in
                 HStack(spacing: 9) {
                     Text(day.label)
                         .font(.rafeSans(11, .medium))
-                        .foregroundStyle(InsightsDeckPalette.cream)
+                        .foregroundStyle(InsightsDeckPalette.ink)
                         .frame(width: 35, alignment: .leading)
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(InsightsDeckPalette.cream.opacity(0.10))
+                            Capsule().fill(InsightsDeckPalette.ink.opacity(0.10))
                             if let average = day.averageCalories {
                                 Capsule()
                                     .fill(InsightsDeckPalette.rhythmAqua.opacity(0.82))
@@ -406,11 +406,11 @@ struct RhythmCardSheet: View {
                     .accessibilityHidden(true)
                     Text(day.averageCalories.map { "\($0.formatted(.number.locale(Locale.current))) kcal" } ?? "—")
                         .font(.rafeSans(10, .medium).monospacedDigit())
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                         .frame(width: 68, alignment: .trailing)
                     Text("\(day.tendedDays)d")
                         .font(.rafeSans(9, .medium).monospacedDigit())
-                        .foregroundStyle(InsightsDeckPalette.softSage.opacity(0.8))
+                        .foregroundStyle(InsightsDeckPalette.inkSoft.opacity(0.8))
                         .frame(width: 24, alignment: .trailing)
                 }
                 .accessibilityElement(children: .combine)
@@ -418,7 +418,7 @@ struct RhythmCardSheet: View {
             }
             Text("Averages use \(normal.tendedDays) tended days from your own logs.")
                 .font(.rafeSans(10.5, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage.opacity(0.85))
+                .foregroundStyle(InsightsDeckPalette.inkSoft.opacity(0.85))
             if let observation = normal.observation {
                 observationLine(observation)
             }
@@ -434,7 +434,7 @@ struct RhythmCardSheet: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
                 .font(.rafeSans(12, .semibold))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .frame(width: 82, alignment: .leading)
             Text(value)
                 .font(.rafeSans(12, .medium).monospacedDigit())
@@ -442,7 +442,7 @@ struct RhythmCardSheet: View {
             if let detail {
                 Text(detail)
                     .font(.rafeSans(10.5, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
             }
             Spacer(minLength: 0)
         }
@@ -453,10 +453,10 @@ struct RhythmCardSheet: View {
     private func observationLine(_ text: String) -> some View {
         Text(text)
             .font(.rafeSerif(13, .medium).italic())
-            .foregroundStyle(InsightsDeckPalette.cream.opacity(0.92))
+            .foregroundStyle(InsightsDeckPalette.ink.opacity(0.92))
             .fixedSize(horizontal: false, vertical: true)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(InsightsDeckPalette.cream.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(InsightsDeckPalette.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

@@ -162,10 +162,10 @@ struct PosterGradientTests {
     @Test func allPosterGradientStopsMatchTheApprovedLocationsAndColours() {
         let cases: [(InsightsCardID, [Double], [Color])] = [
             (.summary, [0, 0.42, 0.74, 1], [InsightsDeckPalette.summaryGradientTop, InsightsDeckPalette.summaryButter, InsightsDeckPalette.summaryGradientMid, InsightsDeckPalette.summaryPetal]),
-            (.garden, [0, 0.55, 1], [InsightsDeckPalette.gardenGradientTop, InsightsDeckPalette.gardenGradientMid, InsightsDeckPalette.nightPine]),
+            (.garden, [0, 0.55, 1], [InsightsDeckPalette.gardenGradientTop, InsightsDeckPalette.gardenGradientMid, InsightsDeckPalette.posterNight]),
             (.macros, [0, 0.55, 1], [InsightsDeckPalette.macrosGradientTop, InsightsDeckPalette.macrosGradientMid, InsightsDeckPalette.macrosPeriwinkle]),
             (.weight, [0, 0.55, 1], [InsightsDeckPalette.weightGradientTop, InsightsDeckPalette.weightGradientMid, InsightsDeckPalette.weightPetal]),
-            (.rhythm, [0, 0.48, 1], [InsightsDeckPalette.rhythmGradientTop, InsightsDeckPalette.rhythmGradientMid, InsightsDeckPalette.nightPine])
+            (.rhythm, [0, 0.48, 1], [InsightsDeckPalette.rhythmGradientTop, InsightsDeckPalette.rhythmGradientMid, InsightsDeckPalette.posterNight])
         ]
 
         for (card, locations, colors) in cases {

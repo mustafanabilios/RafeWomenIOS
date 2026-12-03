@@ -27,6 +27,50 @@ enum InsightsDeckPalette {
     static let pine = Color(hex: 0x1F3A34)
     static let posterWhite = Color(hex: 0xFFFFFF)
 
+    // MARK: - Theme-following chrome
+    //
+    // The page, the sheet and their inks follow the app's selected theme and the
+    // light or dark appearance, exactly like Home. The fixed names above stay for
+    // things that must not change with the theme: poster art, the Pro lock
+    // overlay and ink that sits on a fixed pastel fill.
+
+    /// The deck's page surface. (Night Pine in Meadow Linen dark.)
+    static var page: Color { Theme.background }
+    /// The sheet and the first raised surface. (Deep Moss in Meadow Linen dark.)
+    static var raised: Color { Theme.surface }
+    /// Display ink on the page and sheet. (Cream in Meadow Linen dark.)
+    static var ink: Color { Theme.textPrimary }
+    /// Supporting ink on the page and sheet. (Soft Sage in Meadow Linen dark.)
+    static var inkSoft: Color { Theme.textSecondary }
+    /// The one highlight the deck is allowed. (Mint Glow in Meadow Linen dark.)
+    static var highlight: Color { Theme.accent }
+
+    // MARK: - Night posters take the theme's hue
+    //
+    // Garden and Rhythm are night skies. They stay night in every appearance, but
+    // wear the selected theme's hue. Meadow Linen keeps its exact poster colours.
+
+    private static var themeIsMeadow: Bool { ThemeStore.shared.selectedThemeID == .meadowLinen }
+
+    private static func themeNight(_ token: ThemeColorToken) -> Color {
+        ThemeStore.palette(ThemeStore.shared.selectedThemeID, dark: true).color(for: token)
+    }
+
+    /// The night poster's darkest colour: the theme's own dark background.
+    static var posterNight: Color {
+        themeIsMeadow ? nightPine : themeNight(.background)
+    }
+
+    /// A Meadow night colour, re-expressed in the theme's dark background and accent.
+    /// How far `hex` sits between Night Pine and Mint Glow decides the mix.
+    private static func nightTint(_ hex: UInt) -> Color {
+        guard !themeIsMeadow else { return Color(hex: hex) }
+        let low = 0x1F, high = 0xD6
+        let green = Int((hex >> 8) & 0xFF)
+        let fraction = min(1, max(0, Double(green - low) / Double(high - low)))
+        return themeNight(.background).mix(with: themeNight(.accent), by: fraction)
+    }
+
     // MARK: - Intro and locked-page surfaces from Design/InsightsDeck.dc.html
 
     static let introTint = nightPine.opacity(0.56)
@@ -46,13 +90,13 @@ enum InsightsDeckPalette {
     static let summaryGradientMid = Color(hex: 0xEDB99B)
     static let summaryPetal = Color(hex: 0xE8A3AE)
 
-    static let gardenGradientTop = Color(hex: 0x1D4A40)
-    static let gardenGradientMid = Color(hex: 0x12302B)
-    static let gardenDeep = Color(hex: 0x16382F)
-    static let gardenHillNear = Color(hex: 0x1B463B)
-    static let gardenHillFar = Color(hex: 0x215244)
-    static let gardenFrontHill = Color(hex: 0x2A6252)
-    static let gardenStem = Color(hex: 0x5FAF97)
+    static var gardenGradientTop: Color { nightTint(0x1D4A40) }
+    static var gardenGradientMid: Color { nightTint(0x12302B) }
+    static var gardenDeep: Color { nightTint(0x16382F) }
+    static var gardenHillNear: Color { nightTint(0x1B463B) }
+    static var gardenHillFar: Color { nightTint(0x215244) }
+    static var gardenFrontHill: Color { nightTint(0x2A6252) }
+    static var gardenStem: Color { nightTint(0x5FAF97) }
     static let gardenMoon = Color(hex: 0xF2D78C)
     static let gardenPetal = Color(hex: 0xE8A3AE)
     static let gardenPeriwinkle = Color(hex: 0xA9B7E8)
@@ -74,9 +118,9 @@ enum InsightsDeckPalette {
     static let weightHillTwo = Color(hex: 0xF8E4E4)
     static let weightPath = Color(hex: 0xFFF7EC)
 
-    static let rhythmGradientTop = Color(hex: 0x164140)
-    static let rhythmGradientMid = Color(hex: 0x10302F)
-    static let rhythmDeep = Color(hex: 0x12302F)
+    static var rhythmGradientTop: Color { nightTint(0x164140) }
+    static var rhythmGradientMid: Color { nightTint(0x10302F) }
+    static var rhythmDeep: Color { nightTint(0x12302F) }
     static let rhythmAqua = Color(hex: 0x9DD4DB)
 
     // MARK: - SVG-specific poster details from Design/InsightsDeck.dc.html
@@ -110,7 +154,7 @@ enum InsightsDeckPalette {
             stops = [
                 .init(color: gardenGradientTop, location: 0),
                 .init(color: gardenGradientMid, location: 0.55),
-                .init(color: nightPine, location: 1)
+                .init(color: posterNight, location: 1)
             ]
         case .macros:
             stops = [
@@ -128,7 +172,7 @@ enum InsightsDeckPalette {
             stops = [
                 .init(color: rhythmGradientTop, location: 0),
                 .init(color: rhythmGradientMid, location: 0.48),
-                .init(color: nightPine, location: 1)
+                .init(color: posterNight, location: 1)
             ]
         }
         return Gradient(stops: stops)
@@ -151,7 +195,7 @@ enum InsightsDeckPalette {
     static func inverseInk(for card: InsightsCardID) -> Color {
         switch card {
         case .summary, .macros, .weight: cream
-        case .garden, .rhythm: nightPine
+        case .garden, .rhythm: posterNight
         }
     }
 
@@ -168,7 +212,7 @@ enum InsightsDeckPalette {
     static func faceScrimColour(for card: InsightsCardID) -> Color {
         switch card {
         case .summary, .weight: summaryPetal
-        case .garden, .rhythm: nightPine
+        case .garden, .rhythm: posterNight
         case .macros: macrosPeriwinkle
         }
     }
@@ -177,7 +221,7 @@ enum InsightsDeckPalette {
     static func sheetTint(for card: InsightsCardID) -> Color {
         switch card {
         case .summary: summaryButter.opacity(0.14)
-        case .garden: mintGlow.opacity(0.12)
+        case .garden: highlight.opacity(0.12)
         case .macros: macrosPeriwinkle.opacity(0.16)
         case .weight: weightPetal.opacity(0.14)
         case .rhythm: rhythmAqua.opacity(0.14)

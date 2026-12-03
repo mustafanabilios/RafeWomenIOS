@@ -125,7 +125,7 @@ struct InsightsDeckView: View {
             let metrics = DeckMetrics(canvas: proxy.size)
             let safeAreaTopInset = proxy.safeAreaInsets.top
             ZStack(alignment: .topLeading) {
-                InsightsDeckPalette.nightPine.ignoresSafeArea()
+                InsightsDeckPalette.page.ignoresSafeArea()
 
                 browseLayer(metrics: metrics, safeAreaTopInset: safeAreaTopInset)
 
@@ -185,7 +185,7 @@ struct InsightsDeckView: View {
                 }
             }
         }
-        .background(InsightsDeckPalette.nightPine)
+        .background(InsightsDeckPalette.page)
         .fullScreenCover(isPresented: $showingWeightPath) {
             WeightJourneyPage()
                 .environmentObject(settingsData)
@@ -600,7 +600,7 @@ struct InsightsDeckView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Insights")
                     .font(.rafeSerif(32, .semibold))
-                    .foregroundStyle(InsightsDeckPalette.cream)
+                    .foregroundStyle(InsightsDeckPalette.ink)
                     .accessibilityAddTraits(.isHeader)
                     #if DEBUG
                     .simultaneousGesture(
@@ -610,13 +610,13 @@ struct InsightsDeckView: View {
                     #endif
                 Text(cardSubtitle(for: currentCard))
                     .font(.rafeSans(14, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                     .lineLimit(1)
             }
             Spacer(minLength: 12)
             Text("\(currentIndex + 1) / \(cards.count)")
                 .font(.rafeSans(13, .semibold))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .monospacedDigit()
                 .padding(.bottom, 4)
         }
@@ -866,8 +866,8 @@ struct InsightsDeckView: View {
         RafeCarouselDots(
             items: cards,
             selection: currentCard,
-            activeColor: InsightsDeckPalette.mintGlow,
-            inactiveColor: InsightsDeckPalette.softSage.opacity(0.35),
+            activeColor: InsightsDeckPalette.highlight,
+            inactiveColor: InsightsDeckPalette.inkSoft.opacity(0.35),
             reduceMotion: reduceMotion
         )
         .padding(.top, metrics.windowOrigin.y + metrics.cardHeight + 18)

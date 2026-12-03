@@ -27,7 +27,7 @@ struct GardenDeckGrid: View {
                 ForEach(Array(weekdayLabels.enumerated()), id: \.offset) { _, label in
                     Text(label)
                         .font(.rafeSans(11, .bold))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
@@ -59,7 +59,7 @@ struct GardenDeckGrid: View {
                 GardenDateMark(date: date, state: .locked)
                 Image(systemName: "lock.fill")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(InsightsDeckPalette.cream.opacity(0.22))
+                    .foregroundStyle(InsightsDeckPalette.ink.opacity(0.22))
                     .frame(width: Self.flowerBox, height: Self.flowerBox)
             }
             .frame(maxWidth: .infinity)
@@ -91,13 +91,13 @@ struct GardenDeckGrid: View {
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(InsightsDeckPalette.mintGlow.opacity(0.14))
+                        .fill(InsightsDeckPalette.highlight.opacity(0.14))
                 }
             }
             .overlay {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(InsightsDeckPalette.mintGlow, lineWidth: 1.5)
+                        .strokeBorder(InsightsDeckPalette.highlight, lineWidth: 1.5)
                 }
             }
             .contentShape(Rectangle())
@@ -151,17 +151,17 @@ private struct GardenDateMark: View {
             if state == .today {
                 Text(isFirstOfMonth ? monthName : dayNumber)
                     .font(.rafeSans(10.5, .bold).monospacedDigit())
-                    .foregroundStyle(InsightsDeckPalette.gardenNightInk)
+                    .foregroundStyle(InsightsDeckPalette.page)
                     .padding(.horizontal, 6)
                     .frame(height: 15)
-                    .background(InsightsDeckPalette.mintGlow, in: Capsule())
+                    .background(InsightsDeckPalette.highlight, in: Capsule())
             } else if isFirstOfMonth {
                 Text(monthName)
                     .font(.rafeSans(9, .bold))
                     .tracking(0.8)
                     .foregroundStyle(state == .locked
-                        ? InsightsDeckPalette.mintGlow.opacity(0.35)
-                        : InsightsDeckPalette.mintGlow)
+                        ? InsightsDeckPalette.highlight.opacity(0.35)
+                        : InsightsDeckPalette.highlight)
                     .frame(height: 15)
             } else {
                 Text(dayNumber)
@@ -176,9 +176,9 @@ private struct GardenDateMark: View {
 
     private var color: Color {
         switch state {
-        case .selected: InsightsDeckPalette.cream
-        case .locked: InsightsDeckPalette.cream.opacity(0.28)
-        default: InsightsDeckPalette.softSage
+        case .selected: InsightsDeckPalette.ink
+        case .locked: InsightsDeckPalette.ink.opacity(0.28)
+        default: InsightsDeckPalette.inkSoft
         }
     }
 }
@@ -208,12 +208,12 @@ private struct GardenDayFlower: View {
                     .frame(width: bloomSize, height: bloomSize)
             } else if petals == 1 {
                 GardenBudShape()
-                    .fill(InsightsDeckPalette.mintGlow)
+                    .fill(InsightsDeckPalette.highlight)
                     .overlay(GardenBudShape().stroke(InsightsDeckPalette.gardenNightInk.opacity(0.35), lineWidth: 0.5))
                     .frame(width: 11, height: 15)
             } else {
                 Circle()
-                    .fill(InsightsDeckPalette.cream.opacity(0.30))
+                    .fill(InsightsDeckPalette.ink.opacity(0.30))
                     .frame(width: 6, height: 6)
             }
         }
@@ -289,11 +289,11 @@ struct GardenDeckLegend: View {
     private let items: [Item] = [
         Item(title: "One petal per meal", mark: .petals),
         Item(title: "A bud: one meal", mark: .bud),
-        Item(title: "Protein", mark: .dot(InsightsDeckPalette.mintGlow)),
+        Item(title: "Protein", mark: .dot(InsightsDeckPalette.highlight)),
         Item(title: "Carbs", mark: .dot(InsightsDeckPalette.summaryButter)),
         Item(title: "Fat", mark: .dot(InsightsDeckPalette.macrosPeriwinkle)),
         Item(title: "Coral heart: over goal", mark: .dot(InsightsDeckPalette.gardenOverGoal)),
-        Item(title: "Seed: a rest day", mark: .dot(InsightsDeckPalette.cream.opacity(0.35)))
+        Item(title: "Seed: a rest day", mark: .dot(InsightsDeckPalette.ink.opacity(0.35)))
     ]
 
     var body: some View {
@@ -305,7 +305,7 @@ struct GardenDeckLegend: View {
                         .accessibilityHidden(true)
                     Text(item.title)
                         .font(.rafeSans(12, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
@@ -321,7 +321,7 @@ struct GardenDeckLegend: View {
                 .fill(InsightsDeckPalette.summaryButter)
         case .bud:
             GardenBudShape()
-                .fill(InsightsDeckPalette.mintGlow)
+                .fill(InsightsDeckPalette.highlight)
                 .frame(width: 9, height: 13)
         case .dot(let color):
             Circle().fill(color).frame(width: 10, height: 10)

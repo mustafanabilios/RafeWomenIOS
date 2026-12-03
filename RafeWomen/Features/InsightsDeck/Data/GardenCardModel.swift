@@ -22,7 +22,7 @@ struct GardenDay: Identifiable, Equatable {
         let fat = summary.fatGrams
         if protein + carbs + fat > 0 {
             if protein >= carbs && protein >= fat {
-                flowerColor = InsightsDeckPalette.mintGlow
+                flowerColor = InsightsDeckPalette.highlight
             } else if carbs >= fat {
                 flowerColor = InsightsDeckPalette.summaryButter
             } else {

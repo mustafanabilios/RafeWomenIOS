@@ -75,7 +75,7 @@ struct InsightsCardDetail: View {
     }
     private var titleInk: Color {
         switch DeckLayout.titleColour(card: card, sheetProgress: sheetProgress) {
-        case .cream: InsightsDeckPalette.cream
+        case .cream: InsightsDeckPalette.ink
         case .cardInk(_): InsightsDeckPalette.ink(for: card)
         }
     }
@@ -112,10 +112,10 @@ struct InsightsCardDetail: View {
         Button(action: onClose) {
             Image(systemName: "chevron.left")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(InsightsDeckPalette.deepMoss.opacity(0.92)))
-                .overlay(Circle().strokeBorder(InsightsDeckPalette.cream.opacity(0.10), lineWidth: 1))
+                .background(Circle().fill(InsightsDeckPalette.raised.opacity(0.92)))
+                .overlay(Circle().strokeBorder(InsightsDeckPalette.ink.opacity(0.10), lineWidth: 1))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

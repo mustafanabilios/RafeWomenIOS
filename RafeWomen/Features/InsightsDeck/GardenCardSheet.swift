@@ -45,7 +45,7 @@ struct GardenCardSheet: View {
             streakNote
             Text("Information, never a grade.")
                 .font(.rafeSans(12, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .padding(.horizontal, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -66,10 +66,10 @@ struct GardenCardSheet: View {
             Text("YOUR · LAST \(model.dayCount) DAYS")
                 .font(.rafeSans(11.5, .bold))
                 .tracking(1.84)
-                .foregroundStyle(InsightsDeckPalette.mintGlow)
+                .foregroundStyle(InsightsDeckPalette.highlight)
             Text("One flower for every day. Tap any day to open it.")
                 .font(.rafeSans(14, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 16)
@@ -77,9 +77,9 @@ struct GardenCardSheet: View {
 
     private var statistics: some View {
         HStack(spacing: 10) {
-            statistic(value: model.bloomingDays, label: "blooming days", color: InsightsDeckPalette.mintGlow)
+            statistic(value: model.bloomingDays, label: "blooming days", color: InsightsDeckPalette.highlight)
             statistic(value: model.lightDays, label: "light days", color: InsightsDeckPalette.summaryButter)
-            statistic(value: model.restingDays, label: "rest days", color: InsightsDeckPalette.cream)
+            statistic(value: model.restingDays, label: "rest days", color: InsightsDeckPalette.ink)
         }
     }
 
@@ -92,18 +92,18 @@ struct GardenCardSheet: View {
                 .minimumScaleFactor(0.7)
             Text(label)
                 .font(.rafeSans(12, .medium))
-                .foregroundStyle(InsightsDeckPalette.softSage)
+                .foregroundStyle(InsightsDeckPalette.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(InsightsDeckPalette.cream.opacity(0.045))
+                .fill(InsightsDeckPalette.ink.opacity(0.045))
         )
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(InsightsDeckPalette.cream.opacity(0.09), lineWidth: 1)
+                .strokeBorder(InsightsDeckPalette.ink.opacity(0.09), lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
     }
@@ -126,11 +126,11 @@ struct GardenCardSheet: View {
         .padding(.bottom, 8)
         .background(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(InsightsDeckPalette.cream.opacity(0.04))
+                .fill(InsightsDeckPalette.ink.opacity(0.04))
         )
         .overlay {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(InsightsDeckPalette.cream.opacity(0.08), lineWidth: 1)
+                .strokeBorder(InsightsDeckPalette.ink.opacity(0.08), lineWidth: 1)
         }
     }
 
@@ -143,11 +143,11 @@ struct GardenCardSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(day.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                             .font(.rafeSerif(20, .semibold))
-                            .foregroundStyle(InsightsDeckPalette.cream)
+                            .foregroundStyle(InsightsDeckPalette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(selectedDayLine(day))
                             .font(.rafeSans(13, .medium).monospacedDigit())
-                            .foregroundStyle(InsightsDeckPalette.softSage)
+                            .foregroundStyle(InsightsDeckPalette.inkSoft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -159,26 +159,26 @@ struct GardenCardSheet: View {
                                 .accessibilityHidden(true)
                             Text(badge.title)
                                 .font(.rafeSans(12, .bold))
-                                .foregroundStyle(InsightsDeckPalette.cream)
+                                .foregroundStyle(InsightsDeckPalette.ink)
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 10)
                         .frame(height: 28)
-                        .background(InsightsDeckPalette.cream.opacity(0.07), in: Capsule())
+                        .background(InsightsDeckPalette.ink.opacity(0.07), in: Capsule())
                         .fixedSize(horizontal: true, vertical: false)
                     }
                 }
 
                 if day.isTended, hasMacroValues(day) {
                     HStack(spacing: 14) {
-                        macroText(day.proteinGrams, label: "protein", color: InsightsDeckPalette.mintGlow)
+                        macroText(day.proteinGrams, label: "protein", color: InsightsDeckPalette.highlight)
                         macroText(day.carbohydrateGrams, label: "carbs", color: InsightsDeckPalette.summaryButter)
                         macroText(day.fatGrams, label: "fat", color: InsightsDeckPalette.macrosPeriwinkle)
                     }
                     .padding(.top, 12)
                     .overlay(alignment: .top) {
                         Rectangle()
-                            .fill(InsightsDeckPalette.cream.opacity(0.10))
+                            .fill(InsightsDeckPalette.ink.opacity(0.10))
                             .frame(height: 1)
                             .offset(y: 9)
                     }
@@ -187,13 +187,13 @@ struct GardenCardSheet: View {
                 if let topMeal = day.meals.max(by: { $0.calories < $1.calories }) {
                     Text("Top meal: \(topMeal.title)")
                         .font(.rafeSans(13, .medium))
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 10)
                 } else {
                     Text("A resting day. The meadow waits for you.")
                         .font(.rafeSerif(15, .medium).italic())
-                        .foregroundStyle(InsightsDeckPalette.softSage)
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 10)
                 }
@@ -207,11 +207,11 @@ struct GardenCardSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(InsightsDeckPalette.cream.opacity(0.045))
+                    .fill(InsightsDeckPalette.ink.opacity(0.045))
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(InsightsDeckPalette.cream.opacity(0.10), lineWidth: 1)
+                    .strokeBorder(InsightsDeckPalette.ink.opacity(0.10), lineWidth: 1)
             }
             .environment(\.colorScheme, .dark)
             .id(gardenDay.id)
@@ -224,11 +224,11 @@ struct GardenCardSheet: View {
                 Text("MEALS")
                     .font(.rafeSans(9, .bold))
                     .tracking(1.5)
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
                 Spacer()
                 Text("\(day.mealCount) logged")
                     .font(.rafeSans(9, .medium))
-                    .foregroundStyle(InsightsDeckPalette.softSage)
+                    .foregroundStyle(InsightsDeckPalette.inkSoft)
             }
 
             VStack(spacing: 0) {
@@ -248,7 +248,7 @@ struct GardenCardSheet: View {
         let dayWord = model.longestBloomStreak == 1 ? "day" : "days"
         return Text("Your longest bloom streak is \(model.longestBloomStreak) \(dayWord). Rest days never break a garden.")
             .font(.rafeSerif(17, .regular).italic())
-            .foregroundStyle(InsightsDeckPalette.cream)
+            .foregroundStyle(InsightsDeckPalette.ink)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 4)
             .padding(.top, 1)
@@ -271,7 +271,7 @@ struct GardenCardSheet: View {
                 .accessibilityHidden(true)
             Text("\(amount) g \(label)")
                 .font(.rafeSans(13, .semibold).monospacedDigit())
-                .foregroundStyle(InsightsDeckPalette.cream)
+                .foregroundStyle(InsightsDeckPalette.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
@@ -288,7 +288,7 @@ struct GardenCardSheet: View {
         case .cycle:
             guard day.lifeStage.stage == .cycle else { return nil }
             guard let phase = day.lifeStage.phase else {
-                return GardenStageBadge(title: "Cycle details unavailable", color: InsightsDeckPalette.softSage)
+                return GardenStageBadge(title: "Cycle details unavailable", color: InsightsDeckPalette.inkSoft)
             }
             return GardenStageBadge(title: phase.title, color: phaseColor(phase))
         case .pregnant:
