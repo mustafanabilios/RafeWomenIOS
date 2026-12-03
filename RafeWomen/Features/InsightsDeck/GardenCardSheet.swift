@@ -118,21 +118,7 @@ struct GardenCardSheet: View {
                 onSelect: selectDay
             )
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 9) {
-                ForEach(GardenLegendItem.items) { item in
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(item.color)
-                            .frame(width: 10, height: 10)
-                            .accessibilityHidden(true)
-                        Text(item.title)
-                            .font(.rafeSans(12, .medium))
-                            .foregroundStyle(InsightsDeckPalette.softSage)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
+            GardenDeckLegend()
             .padding(.horizontal, 4)
         }
         .padding(.top, 12)
@@ -356,18 +342,4 @@ struct GardenCardSheet: View {
 private struct GardenStageBadge {
     let title: String
     let color: Color
-}
-
-private struct GardenLegendItem: Identifiable {
-    let title: String
-    let color: Color
-    var id: String { title }
-
-    static let items = [
-        GardenLegendItem(title: "Protein", color: InsightsDeckPalette.mintGlow),
-        GardenLegendItem(title: "Carbs", color: InsightsDeckPalette.summaryButter),
-        GardenLegendItem(title: "Fat", color: InsightsDeckPalette.macrosPeriwinkle),
-        GardenLegendItem(title: "Coral heart: over goal", color: InsightsDeckPalette.gardenOverGoal),
-        GardenLegendItem(title: "Seed: a rest day", color: InsightsDeckPalette.cream.opacity(0.35))
-    ]
 }

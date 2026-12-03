@@ -199,8 +199,10 @@ enum GardenCardBuilder {
     }
 
     private static func weekdayLabels(calendar: Calendar) -> [String] {
-        let symbols = calendar.veryShortStandaloneWeekdaySymbols
-        let labels = symbols.isEmpty ? calendar.veryShortWeekdaySymbols : symbols
+        // Short names ("Sat", "Sun") rather than single letters: S/S and T/T on a
+        // seven-column calendar cannot be told apart.
+        let symbols = calendar.shortStandaloneWeekdaySymbols
+        let labels = symbols.isEmpty ? calendar.shortWeekdaySymbols : symbols
         guard !labels.isEmpty else { return [] }
         let firstWeekday = min(max(calendar.firstWeekday, 1), labels.count)
         return (0..<7).map { offset in
