@@ -1609,6 +1609,9 @@ struct DailySummaryCard: View {
                 }
                 Spacer(minLength: 0)
             }
+            // The ring sits inside the meadow band with room around it, never
+            // flush against (or past) the band's leading edge.
+            .padding(.leading, gardenEnabled ? 22 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: gardenEnabled ? GrowthPlantMetrics.bandHeight : nil)
             .background {
@@ -1832,6 +1835,10 @@ struct HomeRing: View {
                 }
             }
         }
+        // Strokes are centred on the circle's edge, so inset by half the widest
+        // one: the ring's visible outer edge then equals `diameter` and never
+        // spills past the frame it is laid out in.
+        .padding((lineWidth + 2) / 2)
         .onAppear {
             animateToCurrent()
         }
