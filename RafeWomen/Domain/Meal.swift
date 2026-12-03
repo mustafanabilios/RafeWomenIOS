@@ -91,6 +91,10 @@ final class Meal {
     var isPantryTemplate: Bool = false
     var pantrySlotCounted: Bool = false
     var pantrySavedAt: Date?
+    /// JSON of a `MealBreakdownSnapshot` — the per-item breakdown the meal was
+    /// logged with. Optional and additive: meals saved before it existed, and
+    /// meals with no items, keep it nil.
+    var breakdownData: Data?
 
     init(
         id: UUID = UUID(),
@@ -110,7 +114,8 @@ final class Meal {
         isPantryTemplate: Bool = false,
         pantrySlotCounted: Bool = false,
         pantrySavedAt: Date? = nil,
-        servingMultiplier: Double = 1
+        servingMultiplier: Double = 1,
+        breakdownData: Data? = nil
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -130,9 +135,15 @@ final class Meal {
         self.pantrySlotCounted = pantrySlotCounted
         self.pantrySavedAt = pantrySavedAt
         self.servingMultiplier = servingMultiplier
+        self.breakdownData = breakdownData
     }
 
     // MARK: - Typed accessors
+
+    /// The stored per-item breakdown, if this meal kept one.
+    var breakdown: MealBreakdownSnapshot? {
+        MealBreakdownSnapshot.decoded(from: breakdownData)
+    }
 
     var mealType: MealType {
         get { MealType(rawValue: mealTypeRaw) ?? .breakfast }

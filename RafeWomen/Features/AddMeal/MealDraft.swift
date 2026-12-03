@@ -53,6 +53,18 @@ struct MealDraft: Hashable {
         }
     }
 
+    /// The per-item breakdown to keep with the saved meal, or nil when this
+    /// draft has no items (manual entry, a barcode with no parts, an old meal).
+    var breakdownSnapshot: MealBreakdownSnapshot? {
+        guard !items.isEmpty else { return nil }
+        return MealBreakdownSnapshot(
+            items: items,
+            summary: analysisSummary,
+            confidence: analysisConfidence,
+            isModelGenerated: analysisIsModelGenerated
+        )
+    }
+
     /// Builds the stored meal once the user confirms the review.
     func makeMeal() -> Meal {
         Meal(
@@ -69,7 +81,8 @@ struct MealDraft: Hashable {
             analysisStatus: analysisStatus,
             userEditedAfterAnalysis: userEditedAfterAnalysis,
             notes: notes.isEmpty ? nil : notes,
-            servingMultiplier: servingMultiplier
+            servingMultiplier: servingMultiplier,
+            breakdownData: MealBreakdownSnapshot.encoded(breakdownSnapshot)
         )
     }
 
@@ -113,6 +126,12 @@ struct MealDraft: Hashable {
         notes = meal.notes ?? ""
         source = .saved
         analysisStatus = .notAnalyzed
+        // Carry the breakdown through reuse (pantry, log again) so it is not lost.
+        if let snapshot = meal.breakdown {
+            items = snapshot.items
+            analysisConfidence = snapshot.confidence
+            analysisIsModelGenerated = snapshot.isModelGenerated
+        }
     }
 
     private init() {}

@@ -593,6 +593,8 @@ private struct MealSyncValue: Codable {
     var edited: Bool; var notes: String?
     var isPantryTemplate: Bool?; var pantrySlotCounted: Bool?; var pantrySavedAt: Date?
     var servingMultiplier: Double?
+    /// Optional so records written before breakdowns existed still decode.
+    var breakdownData: Data?
     init(_ model: Meal) {
         id = model.id; createdAt = model.createdAt; mealType = model.mealType.rawValue; title = model.title
         calories = model.calories; protein = model.proteinGrams; carbohydrates = model.carbohydrateGrams
@@ -602,6 +604,7 @@ private struct MealSyncValue: Codable {
         isPantryTemplate = model.isPantryTemplate; pantrySlotCounted = model.pantrySlotCounted
         pantrySavedAt = model.pantrySavedAt
         servingMultiplier = model.servingMultiplier
+        breakdownData = model.breakdownData
     }
     func makeModel() -> Meal {
         Meal(id: id, createdAt: createdAt, mealType: MealType(rawValue: mealType) ?? .breakfast,
@@ -611,7 +614,8 @@ private struct MealSyncValue: Codable {
              analysisStatus: AnalysisStatus(rawValue: analysisStatus) ?? .notAnalyzed,
              userEditedAfterAnalysis: edited, notes: notes,
              isPantryTemplate: isPantryTemplate ?? false, pantrySlotCounted: pantrySlotCounted ?? false,
-             pantrySavedAt: pantrySavedAt, servingMultiplier: servingMultiplier ?? 1)
+             pantrySavedAt: pantrySavedAt, servingMultiplier: servingMultiplier ?? 1,
+             breakdownData: breakdownData)
     }
     func apply(to model: Meal) {
         model.createdAt = createdAt; model.mealType = MealType(rawValue: mealType) ?? .breakfast
@@ -624,6 +628,8 @@ private struct MealSyncValue: Codable {
         model.pantrySlotCounted = pantrySlotCounted ?? false
         model.pantrySavedAt = pantrySavedAt
         if let servingMultiplier { model.servingMultiplier = servingMultiplier }
+        // A record from an older build has no breakdown; keep what this device has.
+        if let breakdownData { model.breakdownData = breakdownData }
     }
 }
 

@@ -13,6 +13,11 @@ struct MealEntry: Identifiable {
     var multiplier: Double = 1
     var portionLabel: String
     var date: Date
+    /// What the meal was made of, at its logged serving. Empty for a meal
+    /// logged before breakdowns were kept — its stem then grows bare.
+    var leaves: [MealBreakdownLeaf] = []
+    /// Where the numbers came from, shown under a grown stem.
+    var sourceNote: StemSourceNote = .noBreakdown
 }
 
 struct PlotCard: View {
@@ -24,7 +29,8 @@ struct PlotCard: View {
     var onEdit: (MealEntry) -> Void
     var onPantry: (MealEntry) -> Void
     var onDelete: (MealEntry) -> Void
-    var onOpen: (MealEntry) -> Void
+    /// Kept for callers that still pass it; a meal now opens in place, as a stem.
+    var onOpen: (MealEntry) -> Void = { _ in }
     /// Opens the portion slider for one row.
     var onAdjustPortion: (MealEntry) -> Void = { _ in }
     var onPlant: () -> Void
@@ -114,7 +120,7 @@ struct PlotCard: View {
 
     private func mealRow(_ meal: MealEntry, index: Int) -> some View {
         StemRow(meal: meal, onEdit: { onEdit(meal) }, onPantry: { onPantry(meal) },
-                onDelete: { onDelete(meal) }, onOpen: { onOpen(meal) },
+                onDelete: { onDelete(meal) },
                 onAdjustPortion: { onAdjustPortion(meal) },
                 showsPortionHint: showsPortionHint && index == 0)
             .transition(reduce ? .identity : .opacity.combined(with: .move(edge: .top)))
@@ -144,10 +150,15 @@ struct StemRow: View {
     var onEdit: () -> Void
     var onPantry: () -> Void
     var onDelete: () -> Void
-    var onOpen: () -> Void
     var onAdjustPortion: () -> Void
     var showsPortionHint = false
     @State private var asking = false
+    /// Seconds into the stem's opening film; the one value everything reads.
+    @State private var stemTime: Double = 0
+    @State private var stemOpen = false
+    @State private var rowHeight: CGFloat = 60
+    @AppStorage("rafe.stem.hintSeen") private var stemHintSeen = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         VStack(spacing: 0) {
@@ -167,50 +178,120 @@ struct StemRow: View {
                 }
                 .padding(.horizontal, 15).padding(.vertical, 10)
             } else {
-                HStack(spacing: 9) {
-                    SproutStem().stroke(Color.rafeBrand,
-                        style: .init(lineWidth: 1.6, lineCap: .round))
-                        .frame(width: 15, height: 19)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Button(action: onOpen) {
-                            Text(meal.name).font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(Color.rafeStroke).lineLimit(1)
-                        }
-                        .buttonStyle(.plain)
-                        HStack(spacing: 5) {
-                            Text(meal.time)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(Color.rafeSub)
-                                .lineLimit(1)
-                            PortionBadge(multiplier: meal.multiplier,
-                                         gramsPerServing: meal.grams,
-                                         onTap: onAdjustPortion)
-                            Text("\(Int(meal.kcal)) kcal")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(Color.rafeSub)
-                                .fixedSize()
-                            Spacer(minLength: 0)
-                        }
-                        if showsPortionHint {
-                            Text("Tap to adjust how much you ate")
-                                .font(.themeSerif(size: 9.5, weight: .medium).italic())
-                                .foregroundStyle(Color.rafeSub)
-                                .transition(.opacity)
-                        }
-                    }
-                    Spacer()
-                    HStack(spacing: 6) {
-                        mini("pencil", "Edit meal", onEdit)
-                        mini("bookmark", "Save to pantry", onPantry)
-                        mini("trash", "Remove meal", {
-                            withAnimation(.rafeFade) { asking = true }
-                        }, danger: true)
-                    }
-                }
-                .padding(.horizontal, 15).padding(.vertical, 10)
+                stemRow
             }
         }
         .background(Color.rafeOat.opacity(0.35))
+    }
+
+    // MARK: - The row and its stem
+
+    private var showsStemHint: Bool {
+        !stemHintSeen && !showsPortionHint
+    }
+
+    private var stemRow: some View {
+        ZStack(alignment: .topLeading) {
+            // A tap anywhere on the row or the grown stem folds or opens it.
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(perform: toggleStem)
+
+            MealStemView(
+                t: stemTime,
+                leaves: meal.leaves,
+                totalCalories: Int(meal.kcal.rounded()),
+                proteinGrams: Int(meal.p.rounded()),
+                carbohydrateGrams: Int(meal.c.rounded()),
+                fatGrams: Int(meal.f.rounded()),
+                note: meal.sourceNote,
+                rowHeight: rowHeight
+            )
+
+            rowContent
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var rowContent: some View {
+        HStack(spacing: 9) {
+            // The sprout lives on the stem canvas; this keeps its place.
+            Color.clear.frame(width: 28, height: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(meal.name).font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Color.rafeStroke).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: toggleStem)
+                    .accessibilityAddTraits(.isButton)
+                HStack(spacing: 5) {
+                    Text(meal.time)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                        .lineLimit(1)
+                    PortionBadge(multiplier: meal.multiplier,
+                                 gramsPerServing: meal.grams,
+                                 onTap: onAdjustPortion)
+                    Text("\(Int(meal.kcal)) kcal")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.rafeSub)
+                        .fixedSize()
+                    Spacer(minLength: 0)
+                }
+                if showsPortionHint {
+                    Text("Tap to adjust how much you ate")
+                        .font(.themeSerif(size: 9.5, weight: .medium).italic())
+                        .foregroundStyle(Color.rafeSub)
+                        .transition(.opacity)
+                } else if showsStemHint {
+                    Text("tap to see what grew")
+                        .font(.themeSerif(size: 10.5, weight: .medium).italic())
+                        .foregroundStyle(Color.rafeSub)
+                        .opacity(1 - StemEase.clamp(stemTime / 0.15))
+                }
+            }
+            HStack(spacing: 6) {
+                mini("pencil", "Edit meal", onEdit)
+                mini("bookmark", "Save to pantry", onPantry)
+                mini("trash", "Remove meal", {
+                    withAnimation(.rafeFade) { asking = true }
+                }, danger: true)
+            }
+        }
+        .padding(.horizontal, 15).padding(.vertical, 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: Text(stemOpen ? "Fold what grew" : "Show what grew"), toggleStem)
+        .accessibilityValue(Text(stemSpokenSummary))
+    }
+
+    /// Spoken once, in place of the drawing: "Falafel 340, hummus 210 … total 820".
+    private var stemSpokenSummary: String {
+        guard stemOpen else { return "" }
+        let parts = meal.leaves.map { leaf -> String in
+            let name = leaf.isAdjustment ? String(localized: "Your adjustment") : leaf.name
+            return "\(name) \(leaf.calories)"
+        }
+        let total = String(localized: "total \(Int(meal.kcal.rounded())) kilocalories")
+        return (parts + [total]).joined(separator: ", ")
+    }
+
+    /// Opens or folds the stem. One explicit animation drives the whole film,
+    /// so an interrupted tap simply retargets from wherever `stemTime` is now.
+    private func toggleStem() {
+        let opening = !stemOpen
+        stemOpen = opening
+        if opening { RafeFeedback.haptic(.light(0.5)) }
+        else { stemHintSeen = true }
+
+        let target: Double = opening ? StemLayout.duration : 0
+        guard !reduce else {
+            stemTime = target
+            return
+        }
+        let speed = opening ? 1.0 : 1.9
+        let duration = max(0.15, abs(target - stemTime) / speed)
+        withAnimation(.linear(duration: duration)) { stemTime = target }
     }
 
     private func mini(_ icon: String, _ label: String, _ act: @escaping () -> Void,
