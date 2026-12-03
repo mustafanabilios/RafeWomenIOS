@@ -44,7 +44,9 @@ enum RootNorm {
         return value.trimmingCharacters(in: .whitespaces)
     }
 
-    static func grams(in label: String) -> Double? {
+    static func grams(in rawLabel: String) -> Double? {
+        // Any spelling of the unit ("جم", "غرام", "grams", "ग्राम") reads the same.
+        let label = FoodUnitNormalizer.normalize(rawLabel)
         guard let match = quantityPattern.firstMatch(
             in: label, range: NSRange(label.startIndex..., in: label)
         ) else { return nil }
