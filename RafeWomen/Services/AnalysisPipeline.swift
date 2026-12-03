@@ -291,9 +291,12 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
     }
 
     func analyzeMealText(_ text: String, options: AnalysisOptions) async throws -> MealAnalysisResult {
-        let normalized = RootNorm.key(text)
+        // "200 جم", "200 غرام" and "200 g" are the same meal: spell every amount one
+        // way first, so the cache, the pantry match and the model all see one text.
+        let canonical = FoodUnitNormalizer.normalize(text)
+        let normalized = RootNorm.key(canonical)
         let key = normalized.count >= 3 ? Self.textCacheKey(normalized) : nil
-        return try await analyze(.text(text), key: key, options: options)
+        return try await analyze(.text(canonical), key: key, options: options)
     }
 
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
@@ -708,7 +711,7 @@ enum LocalPantryDB {
     private static let stopWords: Set<String> = [
         "a", "an", "the", "of", "with", "and", "plus", "one", "two", "three", "small", "medium", "large",
         "plate", "bowl", "serving", "portion", "pieces", "piece", "cup", "spoon", "spoons", "tablespoon", "tbsp",
-        "teaspoon", "tsp", "can", "glass", "g", "gram", "grams", "kg", "ml", "for", "on", "in", "و", "مع", "من", "في", "كوب", "ملعقة",
+        "teaspoon", "tsp", "can", "glass", "g", "gram", "grams", "kg", "ml", "kcal", "for", "on", "in", "و", "مع", "من", "في", "كوب", "ملعقة",
         "جرام", "جرامات", "غرام", "غرامات", "مل"
     ]
 
@@ -1001,6 +1004,7 @@ enum LocalPantryDB {
 
     static func match(_ text: String, minimumCoverage: Double, confidence: Double, note: String,
                       allowsFuzzy: Bool = true) -> Match? {
+        let text = FoodUnitNormalizer.normalize(text)
         let words = tokens(in: RootNorm.key(text)).filter { !stopWords.contains($0) && !$0.allSatisfy(\.isNumber) }
         guard !words.isEmpty else { return nil }
 
