@@ -108,7 +108,6 @@ struct HomeDashboardView: View {
     @State private var plotCascadeToken = UUID()
     @State private var portionMeal: Meal?
     @AppStorage("rafe.portion.hintShown") private var portionHintShown = false
-    @State private var breakdown: MealMemory? = nil
     @State private var homeEcho: String? = nil
     @State private var showHistory = false
     @AppStorage(WaterGate.key) private var waterEnabled = true
@@ -681,18 +680,6 @@ struct HomeDashboardView: View {
             }
         }
         .kindWordHost(show: $showKind)
-        .sheet(item: $breakdown) { memory in
-            OfflineBreakdown(
-                memory: memory,
-                mealType: "",
-                onAdd: nil,
-                footerLine: "your edit wins over any analysis",
-                onDismiss: { breakdown = nil }
-            )
-            .rafeCenteredContent()
-            .presentationDetents([.medium])
-            .presentationBackground(Color.rafeSurf)
-        }
         .overlay(alignment: .top) {
             if let echo = homeEcho {
                 Text(echo)
@@ -880,7 +867,6 @@ struct HomeDashboardView: View {
                 delete(meal)
                 echo("the stem returns to soil — totals updated")
             },
-            onOpen: { entry in breakdown = memory(for: entry) },
             onAdjustPortion: { entry in
                 guard let meal = storedMeal(for: entry) else { return }
                 portionHintShown = true
@@ -911,6 +897,13 @@ struct HomeDashboardView: View {
             .sorted { $0.createdAt > $1.createdAt }
             .map { meal in
                 let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
+                let leaves = meal.breakdown.map {
+                    MealBreakdownMath.leaves(
+                        items: $0.items,
+                        multiplier: meal.portionMultiplier,
+                        totalCalories: meal.calories
+                    )
+                } ?? []
                 return MealEntry(
                     id: meal.id,
                     name: meal.title,
@@ -922,22 +915,20 @@ struct HomeDashboardView: View {
                     grams: grams,
                     multiplier: meal.portionMultiplier,
                     portionLabel: grams.map { "\(Int($0)) g" } ?? "",
-                    date: meal.createdAt
+                    date: meal.createdAt,
+                    leaves: leaves,
+                    sourceNote: StemSourceNote.make(
+                        source: meal.source,
+                        status: meal.analysisStatus,
+                        editedByUser: meal.userEditedAfterAnalysis,
+                        hasBreakdown: !leaves.isEmpty
+                    )
                 )
             }
     }
 
     private func storedMeal(for entry: MealEntry) -> Meal? {
         allMeals.first { $0.id == entry.id }
-    }
-
-    private func memory(for entry: MealEntry) -> MealMemory {
-        MealMemory(
-            key: RootNorm.key(entry.name), name: entry.name, portionLabel: entry.portionLabel,
-            grams: entry.grams, kcalPerG: nil, pPerG: nil, cPerG: nil, fPerG: nil,
-            kcal: entry.kcal, p: entry.p, c: entry.c, f: entry.f,
-            count: 1, lastUsed: entry.date
-        )
     }
 
     private func saveToPantry(_ entry: MealEntry) {

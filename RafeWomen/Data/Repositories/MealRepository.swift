@@ -90,7 +90,8 @@ struct MealRepository {
             isPantryTemplate: true,
             pantrySlotCounted: countSlot,
             pantrySavedAt: .now,
-            servingMultiplier: 1
+            servingMultiplier: 1,
+            breakdownData: MealBreakdownSnapshot.encoded(baseDraft.breakdownSnapshot)
         )
         return try add(template)
     }
