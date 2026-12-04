@@ -213,7 +213,6 @@ struct GardenCardSheet: View {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .strokeBorder(InsightsDeckPalette.ink.opacity(0.10), lineWidth: 1)
             }
-            .environment(\.colorScheme, .dark)
             .id(gardenDay.id)
         }
     }
