@@ -1,0 +1,400 @@
+"""Motion films (1080x1920, 30 fps). Every frame is drawn by the browser from a
+deterministic render(t) function, captured as JPEG and encoded with ffmpeg.
+
+    python3 films.py                 # all films
+    python3 films.py v01 v03         # some films
+    python3 films.py --stills v01    # key frames only, for checking
+"""
+import os
+import subprocess
+import sys
+
+from kit import (C, phone, screen_home, screen_result, screen_stem, screen_garden, screen_stages, widget_medium, flower, bud,
+                 seed, icon, logo_svg, apple_glyphless_pill, scaled)
+from layouts import GROUNDS, F, text_css
+import posters as P
+import render
+
+W, H, FPS = 1080, 1920, 30
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.abspath(os.path.join(HERE, "..", "assets", "video"))
+BLOOM = os.path.join(HERE, "rafe_bloom.caf")
+
+JS = r"""
+const cl=x=>Math.max(0,Math.min(1,x));
+const E={out:t=>1-Math.pow(1-t,3),back:t=>{const c1=1.5,c3=c1+1;return 1+c3*Math.pow(t-1,3)+c1*Math.pow(t-1,2)},io:t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
+function fmt(n){return Math.round(n).toLocaleString('en-US')}
+function render(t){
+  document.querySelectorAll('.scene').forEach(s=>{const a=+s.dataset.s,b=+s.dataset.e,f=.35;
+    let o=(t<a||t>=b)?0:Math.min(a==0?1:cl((t-a)/f),cl((b-t)/f)); if(s.dataset.last&&t>=a) o=cl((t-a)/f);
+    s.style.opacity=o; s.style.visibility=o>0?'visible':'hidden';});
+  document.querySelectorAll('[data-a]').forEach(el=>{const a=+el.dataset.a,d=+(el.dataset.d||.6),k=el.dataset.k||'up';
+    const p=cl((t-a)/d), e=E.out(p);
+    if(k=='up'){el.style.opacity=e;el.style.transform=`translateY(${(1-e)*70}px)`}
+    else if(k=='fade'){el.style.opacity=e}
+    else if(k=='pop'){el.style.opacity=cl(p*3);el.style.transform=`scale(${p<=0?0:E.back(p)})`}
+    else if(k=='rise'){const q=E.io(p);el.style.opacity=cl(p*2.5);el.style.transform=`translateY(${(1-q)*900}px)`}
+    else if(k=='left'){el.style.opacity=e;el.style.transform=`translateX(${(1-e)*-90}px)`}
+    else if(k=='strike'){el.style.setProperty('--s',E.io(p))}
+    else if(k=='wipe'){el.style.clipPath=`inset(0 ${(1-E.io(p))*100}% 0 0)`}
+    else if(k=='out'){el.style.opacity=1-e}
+  });
+  document.querySelectorAll('[data-ra]').forEach(c=>{const p=E.io(cl((t-c.dataset.ra)/c.dataset.rd));const L=c.dataset.circ*c.dataset.frac*p;
+    c.setAttribute('stroke-dasharray',`${Math.max(L,0.01)} ${c.dataset.circ}`)});
+  document.querySelectorAll('[data-count]').forEach(el=>{const p=E.io(cl((t-el.dataset.ca)/el.dataset.cd));el.textContent=fmt(el.dataset.count*p)});
+  if(window.custom) custom(t);
+}
+"""
+
+CSS = """
+.scene{position:absolute;inset:0;overflow:hidden}
+.strk{position:relative;display:inline-block}
+.strk::after{content:'';position:absolute;left:-2%;top:54%;height:7px;border-radius:4px;background:#C96B5B;width:calc(var(--s,0)*104%)}
+.ab{position:absolute}
+"""
+
+
+def A(html, a, d=0.6, k="up", style=""):
+    init = "opacity:0;" if k not in ("strike", "out") else ""
+    return f'<div data-a="{a}" data-d="{d}" data-k="{k}" style="{init}{style}">{html}</div>'
+
+
+def at(html, css):
+    return f'<div class="ab" style="{css}">{html}</div>'
+
+
+def ground(g):
+    gr = GROUNDS[g]
+    return f'<div class="grain {"dark" if gr["dark"] else ""}" style="position:absolute;inset:0;background:{gr["bg"]}"></div>'
+
+
+_N = [0]
+
+
+def scene(s, e, g, inner, last=False):
+    import re
+    gr = GROUNDS[g]
+    _N[0] += 1
+    cls = f"sc{_N[0]}"
+    css = re.sub(r"(^|\n)\.(eb|hl|sub|small)", lambda m: f"{m.group(1)}.{cls} .{m.group(2)}", text_css(gr, F("story")))
+    return (f'<div class="scene {cls}" data-s="{s}" data-e="{e}" {"data-last=1" if last else ""} style="opacity:0;color:{gr["ink"]}">'
+            f'<style>{css}</style>{ground(g)}{inner}</div>')
+
+
+def hl(text, size=120, g="night"):
+    return f'<div class="hl" style="font-size:{size}px">{text}</div>'
+
+
+def eb(text):
+    return f'<div class="eb" style="font-size:26px">{text}</div>'
+
+
+def sub(text, size=36, w=900):
+    return f'<div class="sub" style="font-size:{size}px;max-width:{w}px">{text}</div>'
+
+
+def brand_tag(g, a=0.2):
+    gr = GROUNDS[g]
+    return at(A(f'<div style="display:flex;align-items:center;gap:14px">{logo_svg(60, gr["dark"])}'
+                f'<span style="font:700 34px Playfair;color:{gr["ink"]}">Rafe</span></div>', a, .5, "fade"), "left:70px;top:150px")
+
+
+def end_card(s, e, g="night", line="Lose weight. <em>Not yourself.</em>"):
+    gr = GROUNDS[g]
+    inner = (at(f'<div style="display:flex;flex-direction:column;align-items:center;text-align:center">'
+                f'{A(logo_svg(230, gr["dark"]), s+.1, .7, "pop")}'
+                f'{A(hl(line, 112), s+.45, .7, "up", "margin-top:50px")}'
+                f'{A(sub("The calm calorie tracker for every season of you.", 34, 760), s+.8, .6, "up", "margin-top:30px")}'
+                f'{A(apple_glyphless_pill("Free on the App Store", 100, gr["dark"]), s+1.1, .6, "pop", "margin-top:60px")}'
+                f'{A(f"<div style=\'font:500 26px Inter;color:{gr["soft"]}\'>iPhone · No card · No countdown</div>", s+1.4, .6, "fade", "margin-top:28px")}</div>',
+                "left:80px;right:80px;top:480px"))
+    return scene(s, e, g, inner, last=True)
+
+
+# ---------------------------------------------------------------------------
+# V01 Launch film (24 s)
+# ---------------------------------------------------------------------------
+
+def v01():
+    s = []
+    # 1. Most apps keep score
+    s.append(scene(0, 3.2, "night",
+                   at(A(f'<div style="font:800 104px/1.02 Inter;letter-spacing:-.04em;color:{C["sage"]}">Most calorie<br>apps keep score.</div>', .15, .6),
+                      "left:70px;top:520px") +
+                   at(A(f'<div style="display:inline-block;background:#D0453A;color:#fff;border-radius:18px;padding:18px 30px;font:800 58px Inter;letter-spacing:-.02em">'
+                        f'<span class="strk" data-a="2.25" data-d=".45" data-k="strike">+215 OVER</span></div>', 1.1, .35, "pop"), "left:70px;top:860px") +
+                   at(A(f'<div style="font:700 44px Inter;color:{C["sage"]};opacity:.8">Streak: <span class="strk" data-a="2.45" data-d=".4" data-k="strike">0 days</span></div>', 1.5, .4, "up"),
+                      "left:70px;top:1010px")))
+    # 2. Rafe grows a garden
+    strip = P.week_strip(1.0, 1.1, dark=True)
+    s.append(scene(3.2, 6.4, "night",
+                   brand_tag("night", 3.3) +
+                   at(A(hl("Rafe grows<br><em>a garden.</em>", 136), 3.4, .7), "left:70px;top:430px") +
+                   at(A(strip, 4.2, .8, "fade"), "left:70px;right:70px;top:960px") +
+                   at(A(sub("Every day you log grows a flower. Every meal is a petal.", 36, 860), 4.6, .6), "left:70px;top:1260px")))
+    # 3. Phone: snap say scan, ring fills
+    chips = "".join(A(f'<span style="display:inline-flex;align-items:center;gap:10px;background:rgba(242,238,230,.1);border:1px solid rgba(242,238,230,.16);'
+                      f'border-radius:40px;padding:14px 24px;font:600 28px Inter;color:{C["cream"]}">{icon(i,30,C["mint"],2)}{t}</span>', 7.0 + n * .2, .45, "pop",
+                      "display:inline-block;margin:0 10px 12px 0")
+                    for n, (i, t) in enumerate((("camera", "Photo"), ("mic", "Voice"), ("barcode", "Barcode"), ("pen", "Words"))))
+    s.append(scene(6.4, 10.6, "night",
+                   at(A(hl("Snap it. Say it. <em>Scan it.</em>", 96), 6.5, .6), "left:70px;right:70px;top:300px") +
+                   at(chips, "left:70px;right:90px;top:560px") +
+                   at(A(phone(screen_home(anim=(8.0, 1.6)), 640), 6.7, 1.1, "rise"), "left:220px;top:760px")))
+    # 4. Garden reveal
+    s.append(scene(10.6, 14.6, "night",
+                   at(A(hl("One flower for every day <em>you show up.</em>", 92), 10.7, .6), "left:70px;right:70px;top:300px") +
+                   at(A(phone(screen_garden(), 660), 10.8, 1.0, "rise"), "left:210px;top:640px")))
+    # 5. Rest days
+    s.append(scene(14.6, 17.8, "linen",
+                   at(A(hl("Rest days never <em>break a garden.</em>", 120), 14.7, .6), "left:70px;right:70px;top:430px") +
+                   at(A(P.week_strip(1.0, 1.15), 15.3, .7, "fade"), "left:70px;right:70px;top:1000px") +
+                   at(A(sub("A day off is a seed, not a failure.", 38), 15.8, .6), "left:70px;top:1300px")))
+    # 6. Seasons
+    words = ["Everyday.", "Cycle-aware.", "Pregnant.", "Nursing."]
+    wl = "".join(A(f'<div class="hl" style="font-size:118px;line-height:1.08"><em>{w}</em></div>', 18.4 + i * .45, .5, "left") for i, w in enumerate(words))
+    s.append(scene(17.8, 21.4, "petal",
+                   at(A(eb("Every season of you"), 17.9, .5, "fade"), "left:70px;top:400px") +
+                   at(A(hl("Your body has seasons.", 84), 18.0, .6), "left:70px;right:70px;top:470px") +
+                   at(wl, "left:70px;top:700px") +
+                   at(A(sub("Pregnant? Rafe never sets a weight‑loss goal.", 36, 860), 20.3, .5), "left:70px;top:1280px")))
+    s.append(end_card(21.4, 24.0))
+    custom = """
+window.custom=function(t){
+  document.querySelectorAll('.gf').forEach(el=>{const i=+el.dataset.i;const a=11.5+i*0.06;const p=cl((t-a)/.35);
+    el.style.opacity=p;el.style.transform=`scale(${p<=0?0:E.back(p)})`});
+};"""
+    return dict(id="v01-launch-film", dur=24.0, html="".join(s), custom=custom, chimes=[3.9, 11.6, 21.6], keys=[1.0, 2.9, 5.2, 9.5, 13.8, 16.5, 20.4, 23.0])
+
+
+# ---------------------------------------------------------------------------
+# V02 Snap it (14 s)
+# ---------------------------------------------------------------------------
+
+def v02():
+    s = []
+    timer = (f'<div style="display:flex;align-items:baseline;gap:12px"><span class="num" style="font-size:160px;color:{C["ink"]}" id="tm">0.0</span>'
+             f'<span style="font:600 40px Inter;color:{C["ink2"]}">sec</span></div>')
+    s.append(scene(0, 7.4, "linen",
+                   at(A(hl("I logged lunch in <em>4 seconds.</em>", 100), .1, .6), "left:70px;right:70px;top:300px") +
+                   at(A(timer, .4, .4, "fade"), "left:70px;top:560px") +
+                   at(A(phone(screen_result(), 620), 1.6, 1.0, "rise"), "left:230px;top:820px")))
+    s.append(scene(7.4, 11.4, "night",
+                   at(A(hl("See what's inside. <em>Fix any leaf.</em>", 96), 7.5, .6), "left:70px;right:70px;top:300px") +
+                   at(A(phone(screen_stem(), 660), 7.6, .9, "rise"), "left:210px;top:620px")))
+    s.append(end_card(11.4, 14.0, "night", "Snap it. Say it.<br><em>Scan it.</em>"))
+    custom = """
+window.custom=function(t){
+  const tm=document.getElementById('tm'); if(tm){tm.textContent=Math.min(4.0,Math.max(0,(t-.6)*1.0)).toFixed(1)}
+  document.querySelectorAll('.lf').forEach(el=>{const i=+el.dataset.i;const p=cl((t-(8.6+i*.35))/.45);el.style.opacity=p;el.style.transform=`scale(${p<=0?0:E.back(p)})`});
+  document.querySelectorAll('.ll').forEach(el=>{const i=+el.dataset.i;const p=E.out(cl((t-(8.7+i*.35))/.45));el.style.opacity=p;el.style.transform=`translateX(${(1-p)*-30}px)`});
+  document.querySelectorAll('.lb,.lt').forEach(el=>{const p=cl((t-10.2)/.5);el.style.opacity=p});
+};"""
+    return dict(id="v02-snap-it", dur=14.0, html="".join(s), custom=custom, chimes=[4.6, 10.2], keys=[.8, 4.0, 6.8, 9.4, 11.0, 13.5])
+
+
+# ---------------------------------------------------------------------------
+# V03 Garden (12 s)
+# ---------------------------------------------------------------------------
+
+def v03():
+    s = []
+    s.append(scene(0, 9.0, "night",
+                   at(A(eb("Your last 34 days"), .1, .5, "fade"), "left:70px;top:290px") +
+                   at(A(hl("Drawn in <em>flowers.</em>", 120), .2, .6), "left:70px;right:70px;top:350px") +
+                   at(A(phone(screen_garden(), 680), .5, 1.0, "rise"), "left:200px;top:620px")))
+    s.append(scene(9.0, 12.0, "linen",
+                   at(A(hl("Rest days never <em>break a garden.</em>", 120), 9.1, .6), "left:70px;right:70px;top:500px") +
+                   at(A(P.week_strip(1.0, 1.15), 9.6, .7, "fade"), "left:70px;right:70px;top:1050px") +
+                   brand_tag("linen", 9.2), last=True))
+    custom = """
+window.custom=function(t){
+  document.querySelectorAll('.gf').forEach(el=>{const i=+el.dataset.i;const a=1.6+i*0.17;const p=cl((t-a)/.35);
+    el.style.opacity=p;el.style.transform=`scale(${p<=0?0:E.back(p)})`});
+};"""
+    return dict(id="v03-garden", dur=12.0, html="".join(s), custom=custom, chimes=[1.7, 4.5, 7.4], keys=[.9, 3.5, 7.8, 11.5])
+
+
+# ---------------------------------------------------------------------------
+# V04 Every season (14 s)
+# ---------------------------------------------------------------------------
+
+def v04():
+    lines = [("Everyday", "Balance, <em>tuned to you.</em>"), ("Cycle-aware", "Notes, <em>not rules.</em>"),
+             ("Pregnant", "No weight‑loss goals. <em>Ever.</em>"), ("Breastfeeding", "Energy <em>comes first.</em>")]
+    inner = at(A(eb("Every season of you"), .1, .5, "fade"), "left:70px;top:290px")
+    for i, (stage, line) in enumerate(lines):
+        a = .3 + i * 2.6
+        inner += at(f'<div data-a="{a}" data-d=".5" data-k="up" style="opacity:0">'
+                    f'<div data-a="{a+2.35}" data-d=".3" data-k="out">{hl(line, 104)}</div></div>', "left:70px;right:70px;top:350px")
+    phones = "".join(at(f'<div class="stg" data-i="{i}" style="opacity:{1 if i==0 else 0}">{phone(screen_stages(i), 640)}</div>', "left:0;top:0")
+                     for i in range(4))
+    inner += at(A(f'<div style="position:relative;width:640px;height:1342px">{phones}</div>', .3, 1.0, "rise"), "left:220px;top:640px")
+    s = [scene(0, 11.2, "night", inner), end_card(11.2, 14.0, "night", "Every season <em>of you.</em>")]
+    custom = """
+window.custom=function(t){
+  document.querySelectorAll('.stg').forEach(el=>{const i=+el.dataset.i;const a=.3+i*2.6;
+    const pin=i==0?1:cl((t-a)/.35); const pout=i==3?0:cl((t-(a+2.6))/.35); el.style.opacity=Math.min(pin,1-pout)});
+};"""
+    return dict(id="v04-every-season", dur=14.0, html="".join(s), custom=custom, chimes=[], keys=[1.2, 3.8, 6.4, 9.0, 12.8])
+
+
+# ---------------------------------------------------------------------------
+# V05 Coral heart vs red alarm (12 s)
+# ---------------------------------------------------------------------------
+
+def v05():
+    alarm = (f'<div id="alarm" style="width:820px;border-radius:44px;background:#ECE7E1;padding:56px">'
+             f'<div style="font:600 26px Inter;letter-spacing:.2em;color:#9A948C">OTHER APPS</div>'
+             f'<div style="font:800 150px Inter;color:#D0453A;margin-top:20px;letter-spacing:-.04em;line-height:1">+215</div>'
+             f'<div style="font:800 44px Inter;color:#D0453A">OVER YOUR LIMIT</div>'
+             f'<div style="height:18px;border-radius:10px;background:#D0453A;margin-top:34px"></div></div>')
+    ours = (f'<div style="width:860px;border-radius:44px;background:#fff;padding:56px;box-shadow:0 50px 100px -40px rgba(31,58,52,.45)">'
+            f'<div style="font:600 26px Inter;letter-spacing:.2em;color:{C["ink2"]}">RAFE · THURSDAY</div>'
+            f'<div style="display:flex;align-items:center;gap:40px;margin-top:30px"><div id="heart">{flower(6, 230, C["butter"], over=True)}</div>'
+            f'<div><div style="font:500 70px Playfair;color:{C["ink"]}">1,890 kcal</div>'
+            f'<div style="font:500 34px/1.4 Inter;color:{C["ink2"]};margin-top:10px">A little over your target.<br>Information, never a grade.</div></div></div></div>')
+    s = [scene(0, 4.4, "linen", at(A(hl("You went over <em>your calories.</em>", 104), .1, .6), "left:70px;right:70px;top:320px") +
+               at(A(alarm, .8, .4, "pop"), "left:130px;top:760px")),
+         scene(4.4, 9.4, "linen", at(A(hl("A coral heart.<br><em>Not a red alarm.</em>", 118), 4.5, .6), "left:70px;right:70px;top:320px") +
+               at(A(ours, 5.0, .7, "pop"), "left:110px;top:820px")),
+         end_card(9.4, 12.0, "linen")]
+    custom = """
+window.custom=function(t){
+  const a=document.getElementById('alarm'); if(a){const p=cl((t-1.6)/1.4); a.style.transform=`translateX(${Math.sin(t*38)*14*(p>0&&p<1?1-p:0)}px)`}
+};"""
+    return dict(id="v05-coral-heart", dur=12.0, html="".join(s), custom=custom, chimes=[5.2], keys=[1.8, 3.6, 6.5, 11.5])
+
+
+# ---------------------------------------------------------------------------
+# V06 Water widget (10 s)
+# ---------------------------------------------------------------------------
+
+def v06():
+    wid = widget_medium(water=0.25, scale=2.6)
+    finger = (f'<div id="tap" style="position:absolute;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.35);'
+              f'border:3px solid rgba(255,255,255,.7);opacity:0"></div>')
+    s = [scene(0, 7.6, "dusk",
+               at(A(hl("Water in one tap. <em>Rafe stays closed.</em>", 100), .1, .6), "left:70px;right:70px;top:320px") +
+               at(A(f'<div style="position:relative">{wid}{finger}</div>', .6, .7, "pop"), "left:67px;top:800px") +
+               at(A(sub("+250 or +500 ml, straight from your Home Screen widget.", 36, 880), 1.2, .6), "left:70px;top:1370px")),
+         end_card(7.6, 10.0, "dusk", "Water in <em>one tap.</em>")]
+    custom = """
+window.custom=function(t){
+  const taps=[[2.0,0.5,'b250'],[4.2,1.0,'b500']]; let w=0.25;
+  taps.forEach(([a,to])=>{ if(t>=a+.15){ const p=E.out(cl((t-a-.15)/.8)); w=w+(to-w)*p; } });
+  const f=document.getElementById('wfill'); if(f){ f.setAttribute('y', (62-62*(w/2)).toFixed(2)) }
+  const tx=document.getElementById('wtext'); if(tx){ tx.textContent=w.toFixed(2) }
+  const tap=document.getElementById('tap'); if(tap){ let o=0,x=0,y=0,sc=1;
+    taps.forEach(([a,to,id])=>{ const p=(t-a)/.6; if(p>-0.5&&p<1){ const b=document.getElementById(id).getBoundingClientRect(); const r=tap.parentElement.getBoundingClientRect();
+      x=b.left-r.left+b.width/2-60; y=b.top-r.top+b.height/2-60; o=p<0?(p+.5)*2:1-p; sc=p<0?1:1+p*.6; } });
+    tap.style.left=x+'px'; tap.style.top=y+'px'; tap.style.opacity=Math.max(0,o); tap.style.transform=`scale(${sc})`; }
+};"""
+    return dict(id="v06-water-widget", dur=10.0, html="".join(s), custom=custom, chimes=[2.15, 4.35], keys=[1.5, 2.3, 5.2, 9.5])
+
+
+# ---------------------------------------------------------------------------
+# V07 Things Rafe will never say (16 s)
+# ---------------------------------------------------------------------------
+
+def v07():
+    pairs = [(["You broke your", "12-day streak."], "Rest days never <em>break a garden.</em>", "night"),
+             (["215 kcal over.", "Burn it off?"], "A coral heart. <em>Never a grade.</em>", "night"),
+             (["Pregnant? Set a", "weight-loss goal!"], "Not in pregnancy. <em>Not ever.</em>", "petal"),
+             (["Your free trial", "ends in 3 days."], "No card. <em>No countdown.</em>", "linen")]
+    s = [scene(0, 2.6, "night", at(A(hl("Things Rafe will <em>never</em> say to you.", 116), .1, .7), "left:70px;right:70px;top:560px") +
+               at(A(f'<div style="display:flex;gap:28px;align-items:center">{flower(6,120,C["butter"])}{bud(80)}{seed(22,"rgba(242,238,230,.35)")}{flower(4,96,C["petal"])}</div>',
+                    .9, .7, "fade"), "left:70px;top:1180px"))]
+    t0 = 2.6
+    for i, (said, says, g) in enumerate(pairs):
+        a = t0 + i * 2.9
+        gr = GROUNDS[g]
+        said_html = "".join(f'<div><span class="strk" data-a="{a+1.0+j*.15}" data-d=".45" data-k="strike" '
+                            f'style="font:700 86px/1.12 Inter;letter-spacing:-.03em;color:{gr["soft"]}">{ln}</span></div>' for j, ln in enumerate(said))
+        inner = (at(A(eb("Other apps say"), a + .05, .4, "fade"), "left:70px;top:420px") +
+                 at(A(said_html, a + .1, .5), "left:70px;right:90px;top:490px") +
+                 at(A(f'<div style="display:flex;align-items:center;gap:16px">{logo_svg(70, gr["dark"])}<span class="eb" style="font-size:26px">Rafe says</span></div>', a + 1.5, .4, "fade"),
+                    "left:70px;top:900px") +
+                 at(A(hl(says, 118), a + 1.6, .6), "left:70px;right:90px;top:990px"))
+        s.append(scene(a, a + 2.9, g, inner))
+    end = t0 + 4 * 2.9
+    s.append(end_card(end, end + 2.6))
+    return dict(id="v07-never-say", dur=end + 2.6, html="".join(s), custom="", chimes=[], keys=[1.5, 4.9, 7.8, 10.6, 13.5, 16.0])
+
+
+FILMS = {"v01": v01, "v02": v02, "v03": v03, "v04": v04, "v05": v05, "v06": v06, "v07": v07}
+
+
+def page(film):
+    return (f'<style>{CSS}</style>{film["html"]}<script>{JS}{film["custom"]}</script>')
+
+
+def soundtrack(dur, chimes, out):
+    """A quiet A-major pad with the app's own bloom sound on key moments."""
+    pad = ("aevalsrc='0.05*sin(2*PI*110*t)+0.045*sin(2*PI*164.81*t)+0.035*sin(2*PI*220*t)+0.03*sin(2*PI*277.18*t)"
+           f"+0.02*sin(2*PI*329.63*t)+0.012*sin(2*PI*415.30*t)':s=44100:d={dur}")
+    inputs = ["-f", "lavfi", "-i", pad]
+    filt = [f"[0]tremolo=f=0.18:d=0.35,lowpass=f=1400,aecho=0.8:0.6:180|340:0.22|0.14,afade=t=in:d=1.2,afade=t=out:st={dur-1.6}:d=1.6,volume=0.9[pad]"]
+    mix = ["[pad]"]
+    for i, c in enumerate(chimes):
+        inputs += ["-i", BLOOM]
+        filt.append(f"[{i+1}]adelay={int(c*1000)}|{int(c*1000)},volume=0.55[c{i}]")
+        mix.append(f"[c{i}]")
+    filt.append(f"{''.join(mix)}amix=inputs={len(mix)}:normalize=0,atrim=0:{dur}[a]")
+    cmd = ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filt), "-map", "[a]", "-c:a", "aac", "-b:a", "160k", out]
+    subprocess.run(cmd, check=True)
+
+
+def build(film, stills_only=False, r=None):
+    os.makedirs(OUT, exist_ok=True)
+    own = r is None
+    r = r or render.Renderer()
+    p = r.load(render.page_html(page(film), W, H, "#000"), W, H)
+    if stills_only:
+        paths = []
+        for k in film["keys"]:
+            p.evaluate(f"render({k})")
+            path = os.path.join(OUT, "_stills", f'{film["id"]}_{k:05.2f}.jpg')
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            p.screenshot(path=path, type="jpeg", quality=85)
+            paths.append(path)
+        if own:
+            r.close()
+        return paths
+    tmp_v = os.path.join(OUT, f'.{film["id"]}.video.tmp.mp4')
+    tmp_a = os.path.join(OUT, f'.{film["id"]}.audio.tmp.m4a')
+    tmp = os.path.join(OUT, f'.{film["id"]}.tmp.mp4')
+    final = os.path.join(OUT, f'{film["id"]}.mp4')
+    n = int(round(film["dur"] * FPS))
+    ff = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-",
+                           "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp_v],
+                          stdin=subprocess.PIPE)
+    for i in range(n):
+        p.evaluate(f"render({i / FPS})")
+        ff.stdin.write(p.screenshot(type="jpeg", quality=92))
+    ff.stdin.close()
+    if ff.wait() != 0:
+        raise RuntimeError("ffmpeg failed")
+    soundtrack(film["dur"], film["chimes"], tmp_a)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", tmp_v, "-i", tmp_a, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "copy",
+                    "-shortest", "-movflags", "+faststart", tmp], check=True)
+    os.replace(tmp, final)
+    # cover image for platforms that ask for one
+    p.evaluate(f"render({film['keys'][1]})")
+    p.screenshot(path=os.path.join(OUT, f'{film["id"]}_cover.jpg'), type="jpeg", quality=90)
+    for t in (tmp_v, tmp_a):
+        os.path.exists(t) and os.remove(t)
+    if own:
+        r.close()
+    return final
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    stills = "--stills" in args
+    names = [a for a in args if not a.startswith("--")] or list(FILMS)
+    r = render.Renderer()
+    for nm in names:
+        res = build(FILMS[nm](), stills, r)
+        print(nm, res if not stills else len(res))
+    r.close()
