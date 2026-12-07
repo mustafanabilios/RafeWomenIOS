@@ -10,6 +10,7 @@
 
 | If you are… | Read |
 |---|---|
+| Anyone who wants to see everything | `gallery.html` (open it in a browser: every design, film and the calendar on one page) |
 | The publishing agent (Grok) | `GROK_BRIEF.md`, then `calendar/calendar.json` |
 | The founder | `strategy/01-campaign-strategy.md` (pick a budget tier), then `strategy/05-launch-moments.md` |
 | Running ads | `strategy/03-paid-media-playbook.md` + `assets/ads/` |

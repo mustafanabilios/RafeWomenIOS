@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafe Launch Kit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap">
+<style>
+/* VOICE: calm, editorial, botanical — the campaign's own press room.
+   IDEA: a printed lookbook from a seed catalogue: every asset laid out like plates.
+   PICTURE: the launch film playing beside the first poster.
+   COLOUR+TYPE: Meadow Linen (linen / night pine, petal accent); Playfair Display + Inter.
+   LAYOUT: hero, then one band per asset family, rows that scroll sideways on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#F6F1EA,#0F1F1C);--card:light-dark(#EBE2D6,#1B2B27);--ink:light-dark(#1F3A34,#F2EEE6);--soft:light-dark(#506259,#A9BDB5);--acc:light-dark(#2F6B5A,#8FD6BA);--pet:#E8A3AE;--line:light-dark(#D8CDBD,#33463C)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Playfair Display",Georgia,serif;font-weight:500;line-height:1.05;text-wrap:balance;margin:0}
+h2{font-size:clamp(28px,4vw,40px)}h3{font-size:20px}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);max-width:1340px;margin:0 auto}
+.lede{color:var(--soft);max-width:62ch;margin:10px 0 0}
+.row{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:16px 2px 10px;scrollbar-width:thin}
+.row>*{scroll-snap-align:start;flex:none}
+.row img,.grid img,.row video{display:block;border-radius:14px;background:var(--card)}
+.cap{font-size:13px;color:var(--soft);margin-top:6px;max-width:260px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));margin-top:16px}
+.grid img{width:100%;height:auto}
+a{color:var(--acc)}
+.seg{display:inline-flex;gap:6px;background:var(--card);border-radius:22px;padding:4px;margin-top:16px;flex-wrap:wrap}
+.seg button{font:600 14px Inter;border:0;border-radius:18px;padding:10px 16px;min-height:40px;background:transparent;color:var(--soft);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(40px,6vw,64px)}.hero h1 em{color:var(--acc);font-style:italic}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:26px}
+.stat{background:var(--card);border-radius:16px;padding:14px 16px}.stat b{display:block;font:500 30px/1 "Playfair Display",serif}.stat span{font-size:13px;color:var(--soft)}
+.pic{display:flex;gap:14px;justify-content:center;align-items:flex-end}
+.pic video{width:min(46%,280px);aspect-ratio:9/16;border-radius:22px;box-shadow:0 30px 60px -30px #0008;background:#0F1F1C}
+.pic img{width:min(50%,300px);border-radius:18px;box-shadow:0 30px 60px -30px #0008}
+@media(max-width:760px){.hero{grid-template-columns:1fr}}
+</style>
+<header class="band hero">
+  <div>
+    <h1>Rafe launch kit. <em>Lose weight. Not yourself.</em></h1>
+    <p class="lede">Everything for Rafe's first 30 days on the App Store: the calendar, every design, every film and the brief the publishing agent follows. The goal is 10,000 downloads in 30 days.</p>
+    <div class="stats">
+      <div class="stat"><b>225</b><span>scheduled posts on 10 platforms</span></div>
+      <div class="stat"><b>185</b><span>designs, in every size</span></div>
+      <div class="stat"><b>7</b><span>motion films with sound</span></div>
+      <div class="stat"><b>30</b><span>days, four movements</span></div>
+    </div>
+  </div>
+  <div class="pic">
+    <video src="assets/video/v01-launch-film.mp4" poster="assets/video/v01-launch-film_cover.jpg" autoplay muted loop playsinline controls></video>
+    <img src="assets/posters/p01-lose-weight-not-yourself/p01-lose-weight-not-yourself_feed.jpg" alt="Launch poster: Lose weight. Not yourself.">
+  </div>
+</header>
+
+<section class="band">
+  <h2>Films</h2>
+  <p class="lede">1080×1920 at 30 fps, with a quiet pad and the app's own bloom sound. Tap to play.</p>
+  <div class="row" id="films"></div>
+</section>
+
+<section class="band">
+  <h2>Posters</h2>
+  <p class="lede">Twenty-one posters, numbered like a magazine. Each comes as a feed post, a story and a square.</p>
+  <div class="seg" id="pfmt" role="group" aria-label="Poster size"></div>
+  <div class="grid" id="posters"></div>
+</section>
+
+<section class="band">
+  <h2>Carousels</h2>
+  <p class="lede">Seven swipeable stories for Instagram and TikTok photo mode.</p>
+  <div id="carousels"></div>
+</section>
+
+<section class="band">
+  <h2>Comparisons and quotes</h2>
+  <p class="lede">The quote cards use real lines from inside the app.</p>
+  <div class="grid" id="cq"></div>
+</section>
+
+<section class="band">
+  <h2>Ads</h2>
+  <p class="lede">Eight ads with a “Free on the App Store” call to action, in four sizes for Meta, TikTok and link placements.</p>
+  <div class="seg" id="afmt" role="group" aria-label="Ad size"></div>
+  <div class="grid" id="ads"></div>
+</section>
+
+<section class="band">
+  <h2>App Store, Pinterest, Product Hunt</h2>
+  <h3 style="margin-top:22px">App Store screenshots, in upload order</h3><div class="row" id="as"></div>
+  <h3 style="margin-top:22px">Pinterest pins</h3><div class="row" id="pins"></div>
+  <h3 style="margin-top:22px">Product Hunt gallery</h3><div class="row" id="ph"></div>
+  <h3 style="margin-top:22px">Banners and brand</h3><div class="row" id="banners"></div>
+</section>
+
+<style>
+.day{border-top:1px solid var(--line);padding:12px 0}
+.day summary{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:12px;align-items:baseline;cursor:pointer;list-style:none;min-height:44px}
+.day summary::-webkit-details-marker{display:none}
+.day .d{font:500 22px "Playfair Display",serif;white-space:nowrap}.day .d small{display:block;font:500 12px Inter;color:var(--soft)}
+.day .n{font-size:13px;color:var(--soft);white-space:nowrap}
+.post{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;padding:12px 0 12px 0;border-top:1px dashed var(--line)}
+.post .meta{font-size:13px;color:var(--soft)}.post .meta b{display:block;color:var(--ink);font-weight:600}
+.post p{margin:0;white-space:pre-wrap;font-size:15px}.flag{display:inline-block;margin-top:6px;background:var(--pet);color:#3E2130;border-radius:10px;padding:2px 8px;font-size:12px;font-weight:600}
+@media(max-width:600px){.post{grid-template-columns:1fr}.day summary{grid-template-columns:70px minmax(0,1fr)}.day .n{display:none}}
+</style>
+<section class="band">
+  <h2>The 30-day calendar</h2>
+  <p class="lede" id="calnote">Loading the calendar…</p>
+  <div id="cal"></div>
+</section>
+
+<footer class="band" style="color:var(--soft);font-size:14px">
+  Source: the <a href="https://github.com/mustafanabilios/rafewomenios/tree/marketing/launch-campaign/marketing/launch-campaign">marketing/launch-campaign</a> branch of the Rafe repository. The publishing agent starts at GROK_BRIEF.md. App screens are redrawn from the real app with sample data for a user named Maya.
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nice=s=>s.replace(/^[a-z]+-?\d*-/,'').replace(/-/g,' ').replace(/^./,c=>c.toUpperCase());
+const P=["p01-lose-weight-not-yourself","p02-snap-say-scan","p03-one-flower-a-day","p04-rest-days","p05-every-season","p06-pregnancy","p07-whats-inside","p08-write-it-your-way","p09-privacy","p10-coral-heart","p11-water-widget","p12-five-themes","p13-notes-not-rules","p14-nursing","p15-levels","p16-talk-to-log","p17-insights","p18-no-card-no-countdown","p19-thirty-days-in-bloom","p20-30daygarden-challenge","p21-your-meadow"];
+const CAR={"c01-how-rafe-works":7,"c02-diet-apps-vs-rafe":5,"c03-every-season":6,"c04-read-your-garden":7,"c05-30daygarden":6,"c06-things-rafe-will-never-say":7,"c07-rafe-honestly-faq":7};
+const ADS=["ad-01-lose-weight-not-yourself","ad-02-snap-say-scan","ad-03-rest-days","ad-04-coral-heart","ad-05-every-season","ad-06-pregnancy","ad-07-water-widget","ad-08-no-card"];
+const FILMS=[["v01-launch-film","Launch film · 24 s"],["v02-snap-it","Snap it · 14 s"],["v03-garden","The garden · 12 s"],["v04-every-season","Every season · 14 s"],["v05-coral-heart","Coral heart · 12 s"],["v06-water-widget","Water widget · 10 s"],["v07-never-say","Things Rafe will never say · 17 s"]];
+const img=(src,w,alt)=>`<img src="assets/${src}" loading="lazy" alt="${esc(alt)}" style="width:${w}px;height:auto">`;
+
+$('films').innerHTML=FILMS.map(([f,t])=>`<div><video src="assets/video/${f}.mp4" poster="assets/video/${f}_cover.jpg" controls playsinline preload="none" style="width:220px;aspect-ratio:9/16"></video><div class="cap">${esc(t)}</div></div>`).join('');
+
+function seg(el,opts,cur,on){el.innerHTML=opts.map(([k,l])=>`<button type="button" data-k="${k}" aria-pressed="${k===cur}">${l}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;[...el.children].forEach(x=>x.setAttribute('aria-pressed',x===b));on(b.dataset.k)};}
+const drawP=f=>{$('posters').innerHTML=P.map(p=>`<figure style="margin:0"><img src="assets/posters/${p}/${p}_${f}.jpg" loading="lazy" alt="${esc(nice(p))} poster"><div class="cap">${esc(nice(p))}</div></figure>`).join('')};
+seg($('pfmt'),[["feed","Feed 4:5"],["story","Story 9:16"],["square","Square"]],"feed",drawP);drawP("feed");
+
+$('carousels').innerHTML=Object.entries(CAR).map(([c,n])=>`<h3 style="margin-top:22px">${esc(nice(c))}</h3><div class="row">${Array.from({length:n},(_,i)=>img(`carousels/${c}/${c}_slide-${String(i+1).padStart(2,'0')}.jpg`,220,`${nice(c)} slide ${i+1}`)).join('')}</div>`).join('');
+
+$('cq').innerHTML=["comparisons/cmp-01-most-apps-vs-rafe_feed.jpg","comparisons/cmp-02-counting-vs-noticing_feed.jpg","quotes/q01-snapshot-not-a-score_feed.jpg","quotes/q02-resting-soil_feed.jpg","quotes/q03-dewdrop_feed.jpg","quotes/q04-never-a-grade_feed.jpg","quotes/q05-every-day-a-seed_feed.jpg"].map(s=>`<img src="assets/${s}" loading="lazy" alt="${esc(nice(s.split('/')[1].replace('_feed.jpg','')))}">`).join('');
+
+const drawA=f=>{$('ads').style.gridTemplateColumns=f==='landscape'?'repeat(auto-fill,minmax(260px,1fr))':'';$('ads').innerHTML=ADS.map(a=>`<img src="assets/ads/${a}/${a}_${f}.jpg" loading="lazy" alt="${esc(nice(a))} ad">`).join('')};
+seg($('afmt'),[["feed","Feed"],["story","Story"],["square","Square"],["landscape","1200×628"]],"feed",drawA);drawA("feed");
+
+$('as').innerHTML=["as-01-lose-weight-not-yourself","as-02-snap-say-scan","as-03-whats-inside","as-04-rest-days","as-05-every-season","as-06-water-widget"].map(a=>img(`app-store/${a}.jpg`,170,nice(a))).join('');
+$('pins').innerHTML=["pin-01-lose-weight-not-yourself","pin-02-one-flower-a-day","pin-03-rest-days","pin-04-every-season","pin-05-notes-not-rules","pin-06-30daygarden-challenge","pin-07-pregnancy","pin-08-write-it-your-way"].map(a=>img(`pinterest/${a}.jpg`,180,nice(a))).join('');
+$('ph').innerHTML=[1,2,3,4,5].map(i=>img(`product-hunt/ph-gallery-0${i}.jpg`,380,`Product Hunt gallery ${i}`)).join('');
+$('banners').innerHTML=[["banners/x-header-1500x500.jpg",420],["banners/linkedin-cover-1584x396.jpg",420],["banners/facebook-cover-1640x624.jpg",420],["banners/youtube-channel-2560x1440.jpg",320],["brand/rafe-avatar-night-1080.png",150],["brand/rafe-avatar-linen-1080.png",150],["brand/rafe-lockup-light.png",300]].map(([s,w])=>img(s,w,nice(s.split('/')[1].split('.')[0]))).join('');
+
+fetch('calendar.json').then(r=>r.json()).then(d=>{
+  const days={};d.posts.forEach(p=>(days[p.day]=days[p.day]||[]).push(p));
+  $('calnote').textContent=`${d.posts.length} posts. Launch date ${d.meta.launch_date} (change it with build_calendar.py). Times are ${d.meta.timezone}. Pink flags need a human before posting.`;
+  $('cal').innerHTML=Object.entries(days).map(([n,ps])=>{const p0=ps[0];const plats=[...new Set(ps.map(p=>p.platform.replace('_',' ')))].join(' · ');
+    return `<details class="day"><summary><span class="d">Day ${n}<small>${esc(p0.weekday)} ${esc(p0.date)}</small></span><span>${esc(p0.theme)}</span><span class="n">${ps.length} posts</span></summary>
+    <div style="font-size:13px;color:var(--soft);margin:4px 0 8px">${esc(plats)}</div>
+    ${ps.map(p=>`<div class="post"><div class="meta"><b>${esc(p.time)} · ${esc(p.platform.replace('_',' '))}</b>${esc(p.format.replace('_',' '))}${p.requires_approval?'<br><span class="flag">Needs a human</span>':''}</div>
+      <div><p>${esc(p.caption)}${p.hashtags.length?'\n\n'+esc(p.hashtags.join(' ')):''}</p>${p.assets.length?`<div class="cap" style="max-width:none">${p.assets.map(a=>esc(a.replace('assets/',''))).join(' · ')}</div>`:''}</div></div>`).join('')}</details>`}).join('');
+}).catch(()=>{$('calnote').textContent='The calendar file could not be loaded here. It is calendar/calendar.json in the repository.'});
+}
+</script>
+</body>
+</html>
