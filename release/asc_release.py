@@ -226,6 +226,37 @@ def set_app_info(api, app_id, locale, info):
             log(f"WARNING: could not set {field}: {err}")
 
 
+def fill_whats_new(api, app_id, version, primary, cfg):
+    """Apple needs What's New in every language of an update, not only the primary one.
+
+    Each localization without it gets the translation for its language from
+    `whats_new_localized` (keyed by language, e.g. "ar", "pt"), else the
+    primary text. The primary locale itself is written by the publish step.
+    """
+    base = (cfg.get("version_localization") or {}).get("whats_new")
+    if not base:
+        return
+    table = cfg.get("whats_new_localized") or {}
+    versions = api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&filter[versionString]={version}")
+    if not versions:
+        log("WARNING: version not found while filling What's New")
+        return
+    locs = api.get_all(f"/appStoreVersions/{versions[0]['id']}/appStoreVersionLocalizations")
+    log("Version languages: " + ", ".join(l["attributes"].get("locale", "?") for l in locs))
+    for l in locs:
+        loc = l["attributes"].get("locale", "")
+        if loc == primary:
+            continue
+        lang = loc.split("-")[0]
+        text = table.get(loc) or table.get(lang) or base
+        try:
+            api.call("PATCH", f"/appStoreVersionLocalizations/{l['id']}", {"data": {
+                "type": "appStoreVersionLocalizations", "id": l["id"], "attributes": {"whatsNew": text}}})
+            log(f"What's New set for {loc}{'' if text is not base else ' (English)'}")
+        except RuntimeError as err:
+            log(f"WARNING: What's New for {loc}: {err}")
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -249,6 +280,7 @@ def main():
         ok, reason = ensure_version(api, app_id, version, cfg.get("release_type", "MANUAL"))
         if ok:
             set_app_info(api, app_id, locale, cfg.get("app_info"))
+            fill_whats_new(api, app_id, version, locale, cfg)
         write_outputs(cfg, locale, ok, reason)
     except Exception as err:  # never stop the build here
         log(f"WARNING: {err}")
