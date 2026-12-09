@@ -12,13 +12,14 @@ Only state facts listed in `strategy/02-brand-kit.md` → "Facts we can say".
 
 | Path | What it is |
 |---|---|
-| `calendar/calendar.json` | **Your source of truth.** 225 posts with day, date, time (America/New_York), platform, format, asset paths, caption, hashtags, alt text, link and approval flags |
+| `calendar/calendar.json` | **Your source of truth.** 250 posts (225 from wave 1, 25 from wave 2, see `wave`) with day, date, time (America/New_York), platform, format, asset paths, caption, hashtags, alt text, link and approval flags |
 | `calendar/calendar.csv` / `calendar.md` | The same plan for spreadsheets and humans |
 | `calendar/build_calendar.py` | Recomputes every date if the launch date changes: `python3 build_calendar.py --launch YYYY-MM-DD` |
 | `assets/` | Every image and video (paths in the calendar are relative to this folder) |
 | `copy/community-replies.md` | How to answer comments and DMs, with ready answers |
-| `copy/hooks-bank.md` | Extra approved hooks for replies, quote posts and fill-in posts |
-| `strategy/*.md` | Strategy, brand kit, paid media, creators, launch moments, App Store page |
+| `copy/hooks-bank.md`, `copy/hooks-bank-v2.md` | Extra approved hooks for replies, quote posts and fill-in posts |
+| `copy/real-reviews.json`, `copy/real-comments.json` | Real reviews and comments, word for word, with permission (start empty). See `copy/real-words-README.md` |
+| `strategy/*.md` | Strategy, brand kit, paid media, creators, launch moments, App Store page, competitor study (07) and wave-2 playbook (08) |
 
 Assets are served raw from GitHub at:
 `https://raw.githubusercontent.com/mustafanabilios/rafewomenios/marketing/launch-campaign/marketing/launch-campaign/<path>`
@@ -47,6 +48,19 @@ Assets are served raw from GitHub at:
 8. **Platform rules first.** No engagement pods, no buying followers or likes, no posting from multiple accounts, no mass-tagging strangers. Reddit and Product Hunt are human-only.
 9. **Words we never use:** cheat, guilt, sinful, clean eating, detox, burn it off, skinny, bikini body, flat tummy, "bad food", "free forever".
 
+10. **Never post anything from `assets/wave-2/templates/`.** Those images are watermarked layouts, not posts.
+11. **Real words only for social proof.** Review cards and reply cards come only from `copy/real-reviews.json` / `copy/real-comments.json` entries with `"permission": true`, rendered by `python3 source/wave2.py reviews`, and a human approves each post.
+12. **Before/after is for the experience only** (a garden, a notes app, a streak). Never a body, a weight or a size.
+13. **Don't use "Snap it. Say it. Scan it."** in anything new (replies, captions, fill-in posts). It is too close to another app's feature names; see `strategy/07-competitor-study.md` §4. Wave-1 items that still carry it stay as scheduled until a human swaps them.
+
+## 4b. Wave 2 (formats from the competitor study)
+
+- Items with `"wave": 2` come from `strategy/08-wave-2-playbook.md`. Publish them exactly like wave-1 items.
+- Most wave-2 posts are **TikTok photo-mode slideshows at 13:00**: post every image in `assets` in order, as one photo post. The last slide asks a question, so check comments within 2 hours and reply with `copy/community-replies.md`.
+- **Re-runs (Days 25 and 27):** pick the wave-2 slideshow with the most saves (then shares) from Days 3–17. Re-post it with slides 1 and 2 swapped and the same caption. Tell the human which one you chose and why.
+- **Reply cards (Days 10, 19) and review cards (Days 21, 28)** need approval. Collect 3 real candidates (link, exact words) for the human; render only after they confirm permission.
+- **Before Day 1 (Rafe is already live):** follow the warm-up in `strategy/08-wave-2-playbook.md` §6 only if a human says to start it.
+
 ## 5. Replies and community
 
 Use `copy/community-replies.md`. Reply within 2 hours in week 1, 6 hours after. Tone: calm, warm, specific, max one emoji. Escalate to a human: press, partnerships, refunds, bugs with data loss, legal threats, anything about a minor, and any health crisis.
@@ -62,3 +76,4 @@ From Day 7, search the tag daily. Collect public posts (handle, link, date) into
 - Comments needing a human answer
 - #30DayGarden entries this week
 - Suggestion: which organic post should become a paid ad (see `strategy/03-paid-media-playbook.md`)
+- Wave 2: saves and shares per 1,000 views for each slideshow, comments per post, and v08 vs v01 hold rate

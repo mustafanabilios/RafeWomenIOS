@@ -94,7 +94,7 @@ def carousels():
         "c03-every-season": ("night", [
             _cover(f, "night", "Every season of you", "One app. <em>Four seasons.</em>", "Rafe shapes its guidance around the stage of life you're in.",
                    place(phone(screen_stages(1), 540 * u), f"left:50%;transform:translateX(-50%);bottom:{-560*u:.0f}px")),
-            slide_text(f, "night", "Season 01 · Everyday", "Balance, <em>tuned to you.</em>", "Targets from your body, activity and goal: lose, maintain or nourish.",
+            slide_text(f, "night", "Season 01 · Everyday", "Balance, <em>tuned to you.</em>", "Targets from your body, activity and goal: lose weight, maintain or build strength.",
                        place(phone(screen_home(), 520 * u), f"left:50%;transform:translateX(-50%);bottom:{-600*u:.0f}px"), hl=104, top=220),
             slide_text(f, "petal", "Season 02 · Cycle-aware", "Notes, <em>not rules.</em>", "A gentle note for each phase. Period dates from Apple Health stay on your iPhone.",
                        place(phone(screen_cycle(), 520 * u), f"left:50%;transform:translateX(-50%);bottom:{-600*u:.0f}px"), hl=110, top=220),
@@ -150,7 +150,7 @@ def carousels():
             _faq(f, "linen", "Is it free?", "Free to start: no card, no countdown. You get 3 AI photo scans and 3 voice logs. Rafe Pro unlocks unlimited, weekly, monthly or yearly. Prices are in the App Store for your country."),
             _faq(f, "linen", "Is the AI accurate?", "It gives an <b>estimate</b>, and you can edit every number. Tap “what's inside” to fix a single item. Barcodes and nutrition labels give you the printed values."),
             _faq(f, "night", "Where does my data go?", "Period dates from Apple Health stay on your iPhone. Meal photos and voice go to Google's Gemini only when you choose to use them; voice isn't stored. Nutrition labels are read on your device."),
-            _faq(f, "linen", "Do I have to lose weight?", "No. Choose lose, maintain or nourish. If you're pregnant, weight loss isn't offered at all, and for the first 8 weeks of nursing there's no deficit."),
+            _faq(f, "linen", "Do I have to lose weight?", "No. Choose lose weight, maintain or build strength. If you're pregnant, weight loss isn't offered at all, and for the first 8 weeks of nursing there's no deficit."),
             _faq(f, "petal", "Android?", "iPhone only for now. It's built with the newest iOS features: Home Screen and Lock Screen widgets, Control Center, Apple Health."),
             _cta(f, "linen", "Any other <em>questions?</em>", "Ask in the comments. A real person answers."),
         ]),

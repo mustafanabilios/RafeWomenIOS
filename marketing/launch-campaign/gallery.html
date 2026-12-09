@@ -51,9 +51,9 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <h1>Rafe launch kit. <em>Lose weight. Not yourself.</em></h1>
     <p class="lede">Everything for Rafe's first 30 days on the App Store: the calendar, every design, every film and the brief the publishing agent follows. The goal is 10,000 downloads in 30 days.</p>
     <div class="stats">
-      <div class="stat"><b>225</b><span>scheduled posts on 10 platforms</span></div>
-      <div class="stat"><b>185</b><span>designs, in every size</span></div>
-      <div class="stat"><b>7</b><span>motion films with sound</span></div>
+      <div class="stat"><b>250</b><span>scheduled posts on 10 platforms</span></div>
+      <div class="stat"><b>272</b><span>designs, in every size</span></div>
+      <div class="stat"><b>10</b><span>motion films with sound</span></div>
       <div class="stat"><b>30</b><span>days, four movements</span></div>
     </div>
   </div>
@@ -62,6 +62,16 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <img src="assets/posters/p01-lose-weight-not-yourself/p01-lose-weight-not-yourself_feed.jpg" alt="Launch poster: Lose weight. Not yourself.">
   </div>
 </header>
+
+<section class="band">
+  <h2>Wave 2 · <em style="color:var(--acc)">what worked for others, in Rafe's voice</em></h2>
+  <p class="lede">Built from a study of Cal AI, Noom, MyFitnessPal, Yazio, Finch and Flo (strategy/07-competitor-study.md). Slideshows for TikTok photo mode, three new films and ten new ads. Before/after is only ever about the experience, never a body.</p>
+  <h3 style="margin-top:22px">Films</h3><div class="row" id="w2films"></div>
+  <div id="w2ss"></div>
+  <h3 style="margin-top:22px">Ads</h3>
+  <div class="seg" id="w2fmt" role="group" aria-label="Wave 2 ad size"></div>
+  <div class="grid" id="w2ads"></div>
+</section>
 
 <section class="band">
   <h2>Films</h2>
@@ -133,8 +143,14 @@ const P=["p01-lose-weight-not-yourself","p02-snap-say-scan","p03-one-flower-a-da
 const CAR={"c01-how-rafe-works":7,"c02-diet-apps-vs-rafe":5,"c03-every-season":6,"c04-read-your-garden":7,"c05-30daygarden":6,"c06-things-rafe-will-never-say":7,"c07-rafe-honestly-faq":7};
 const ADS=["ad-01-lose-weight-not-yourself","ad-02-snap-say-scan","ad-03-rest-days","ad-04-coral-heart","ad-05-every-season","ad-06-pregnancy","ad-07-water-widget","ad-08-no-card"];
 const FILMS=[["v01-launch-film","Launch film · 24 s"],["v02-snap-it","Snap it · 14 s"],["v03-garden","The garden · 12 s"],["v04-every-season","Every season · 14 s"],["v05-coral-heart","Coral heart · 12 s"],["v06-water-widget","Water widget · 10 s"],["v07-never-say","Things Rafe will never say · 17 s"]];
+const W2F=[["v08-make-a-meal","Make a meal · 20 s"],["v09-a-real-week","A real week · 21 s"],["v10-now-on-the-app-store","Now on the App Store · 10 s"]];
+const W2S={"ss01-what-kind-of-logger":10,"ss02-day-1-vs-day-30":2,"ss03-missed-a-day":2,"ss04-7-calm-rules":10,"ss05-log-a-meal-you-didnt-cook":10,"ss06-notes-app-vs-rafe":2,"ss07-a-day-logged-4-ways":10,"ss08-went-over":2};
+const W2A=["w2-quiz-season","w2-quiz-logger","w2-moment-dinner-out","w2-moment-busy-day","w2-moment-family-cooking","w2-moment-night-feed","w2-relief-not-a-verdict","w2-relief-no-ads","w2-relief-your-cycle","w2-now-on-the-app-store"];
+const W2L=["w2-moment-dinner-out","w2-moment-busy-day","w2-moment-night-feed","w2-relief-no-ads","w2-relief-your-cycle","w2-now-on-the-app-store"];
 const img=(src,w,alt)=>`<img src="assets/${src}" loading="lazy" alt="${esc(alt)}" style="width:${w}px;height:auto">`;
 
+$('w2films').innerHTML=W2F.map(([f,t])=>`<div><video src="assets/wave-2/video/${f}.mp4" poster="assets/wave-2/video/${f}_cover.jpg" controls playsinline preload="none" style="width:220px;aspect-ratio:9/16"></video><div class="cap">${esc(t)}</div></div>`).join('');
+$('w2ss').innerHTML=Object.entries(W2S).map(([c,n])=>`<h3 style="margin-top:22px">${esc(nice(c))} <small style="font:500 13px Inter;color:var(--soft)">· ${n} slides</small></h3><div class="row">${Array.from({length:n},(_,i)=>img(`wave-2/slideshows/${c}/${c}_${String(i+1).padStart(2,'0')}.jpg`,170,`${nice(c)} slide ${i+1}`)).join('')}</div>`).join('');
 $('films').innerHTML=FILMS.map(([f,t])=>`<div><video src="assets/video/${f}.mp4" poster="assets/video/${f}_cover.jpg" controls playsinline preload="none" style="width:220px;aspect-ratio:9/16"></video><div class="cap">${esc(t)}</div></div>`).join('');
 
 function seg(el,opts,cur,on){el.innerHTML=opts.map(([k,l])=>`<button type="button" data-k="${k}" aria-pressed="${k===cur}">${l}</button>`).join('');
@@ -148,6 +164,8 @@ $('cq').innerHTML=["comparisons/cmp-01-most-apps-vs-rafe_feed.jpg","comparisons/
 
 const drawA=f=>{$('ads').style.gridTemplateColumns=f==='landscape'?'repeat(auto-fill,minmax(260px,1fr))':'';$('ads').innerHTML=ADS.map(a=>`<img src="assets/ads/${a}/${a}_${f}.jpg" loading="lazy" alt="${esc(nice(a))} ad">`).join('')};
 seg($('afmt'),[["feed","Feed"],["story","Story"],["square","Square"],["landscape","1200×628"]],"feed",drawA);drawA("feed");
+const drawW=f=>{$('w2ads').style.gridTemplateColumns=f==='landscape'?'repeat(auto-fill,minmax(260px,1fr))':'';$('w2ads').innerHTML=(f==='landscape'?W2L:W2A).map(a=>`<img src="assets/wave-2/ads/${a}/${a}_${f}.jpg" loading="lazy" alt="${esc(nice(a))} ad">`).join('')};
+seg($('w2fmt'),[["feed","Feed"],["story","Story"],["square","Square"],["landscape","1200×628"]],"feed",drawW);drawW("feed");
 
 $('as').innerHTML=["as-01-lose-weight-not-yourself","as-02-snap-say-scan","as-03-whats-inside","as-04-rest-days","as-05-every-season","as-06-water-widget"].map(a=>img(`app-store/${a}.jpg`,170,nice(a))).join('');
 $('pins').innerHTML=["pin-01-lose-weight-not-yourself","pin-02-one-flower-a-day","pin-03-rest-days","pin-04-every-season","pin-05-notes-not-rules","pin-06-30daygarden-challenge","pin-07-pregnancy","pin-08-write-it-your-way"].map(a=>img(`pinterest/${a}.jpg`,180,nice(a))).join('');
@@ -156,11 +174,11 @@ $('banners').innerHTML=[["banners/x-header-1500x500.jpg",420],["banners/linkedin
 
 fetch('calendar.json').then(r=>r.json()).then(d=>{
   const days={};d.posts.forEach(p=>(days[p.day]=days[p.day]||[]).push(p));
-  $('calnote').textContent=`${d.posts.length} posts. Launch date ${d.meta.launch_date} (change it with build_calendar.py). Times are ${d.meta.timezone}. Pink flags need a human before posting.`;
+  $('calnote').textContent=`${d.posts.length} posts. Launch date ${d.meta.launch_date} (change it with build_calendar.py). Times are ${d.meta.timezone}. Pink flags need a human before posting; green flags are wave 2.`;
   $('cal').innerHTML=Object.entries(days).map(([n,ps])=>{const p0=ps[0];const plats=[...new Set(ps.map(p=>p.platform.replace('_',' ')))].join(' · ');
     return `<details class="day"><summary><span class="d">Day ${n}<small>${esc(p0.weekday)} ${esc(p0.date)}</small></span><span>${esc(p0.theme)}</span><span class="n">${ps.length} posts</span></summary>
     <div style="font-size:13px;color:var(--soft);margin:4px 0 8px">${esc(plats)}</div>
-    ${ps.map(p=>`<div class="post"><div class="meta"><b>${esc(p.time)} · ${esc(p.platform.replace('_',' '))}</b>${esc(p.format.replace('_',' '))}${p.requires_approval?'<br><span class="flag">Needs a human</span>':''}</div>
+    ${ps.map(p=>`<div class="post"><div class="meta"><b>${esc(p.time)} · ${esc(p.platform.replace('_',' '))}</b>${esc(p.format.replace('_',' '))}${p.wave===2?'<br><span class="flag" style="background:var(--acc);color:var(--bg)">Wave 2</span>':''}${p.requires_approval?'<br><span class="flag">Needs a human</span>':''}</div>
       <div><p>${esc(p.caption)}${p.hashtags.length?'\n\n'+esc(p.hashtags.join(' ')):''}</p>${p.assets.length?`<div class="cap" style="max-width:none">${p.assets.map(a=>esc(a.replace('assets/',''))).join(' · ')}</div>`:''}</div></div>`).join('')}</details>`}).join('');
 }).catch(()=>{$('calnote').textContent='The calendar file could not be loaded here. It is calendar/calendar.json in the repository.'});
 }

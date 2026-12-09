@@ -17,7 +17,7 @@ For whoever answers comments, including the publishing agent. Reply within 2 hou
 |---|---|
 | Is it free? | Free to start: no card, no countdown. You get 3 AI photo scans and 3 voice logs free; Rafe Pro unlocks unlimited. 🌿 |
 | Android? | iPhone only for now. We'll share news if that changes. |
-| Is it just for losing weight? | Not at all. You can choose to lose, maintain or nourish. Rafe adapts to your season. |
+| Is it just for losing weight? | Not at all. You can choose to lose weight, maintain or build strength. Rafe adapts to your season. |
 | I'm pregnant. Will it put me on a diet? | No. Rafe won't set a weight-loss goal during pregnancy. It helps you notice what you eat; your midwife or doctor guides what you need. |
 | I'm breastfeeding | For the first 8 weeks Rafe keeps you out of a calorie deficit. After that, the choice is yours (and your doctor's). |
 | Is cycle syncing real? | Honest answer: the science is still young. That's why Rafe's cycle notes are notes, not rules: gentle ideas, never requirements. |

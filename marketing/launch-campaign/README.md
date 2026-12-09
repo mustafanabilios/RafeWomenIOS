@@ -1,6 +1,8 @@
 # Rafe: 30-Day Launch Campaign
 
 > **بالعربي باختصار:** هذا مجلد حملة إطلاق Rafe لأول ٣٠ يوم، والهدف أكثر من ١٠٬٠٠٠ تنزيل. فيه الاستراتيجية وتقويم النشر (٢٢٥ منشور موزعة على ١٠ منصات)، و١٨٥ تصميم، و٧ فيديوهات موشن، ونصوص الإعلانات والردود. جروك بوت يبدأ من `GROK_BRIEF.md`، وبعدين يقرأ `calendar/calendar.json`.
+>
+> **الموجة الثانية (٩ ديسمبر ٢٠٢٦):** دراسة المنافسين (Cal AI، Noom، MyFitnessPal، Yazio، Finch، Flo، وتطبيقات السعرات حسب الدورة) في `strategy/07-competitor-study.md`، وخطة التنفيذ في `strategy/08-wave-2-playbook.md`، والمواد الجديدة في `assets/wave-2/`: ٨ سلايدشو تيك توك (٤٨ شريحة)، ٣ فيديوهات، و١٠ إعلانات. أُضيف ٢٥ منشور للتقويم (الحقل `wave: 2`).
 
 **Campaign line:** Lose weight. Not yourself.
 **Promise:** Your calm nutrition companion through every season of you.
@@ -28,12 +30,15 @@ strategy/
   04-creators-and-ugc.md    who to recruit, outreach templates, brief, 6 UGC scripts
   05-launch-moments.md      Product Hunt, Reddit, press pitch, X launch thread
   06-app-store-aso.md       name, subtitle, keywords, description, screenshot plan
+  07-competitor-study.md    wave 2: what worked for Cal AI, Noom, MyFitnessPal, Yazio, Finch, Flo… and what Rafe takes
+  08-wave-2-playbook.md     wave 2: slideshow account, creator brief v2, paid test grid, social-proof loop, warm-up
 calendar/
-  calendar.json / .csv / .md   225 scheduled posts (day, time, platform, assets, caption, alt text, approvals)
+  calendar.json / .csv / .md   250 scheduled posts (225 wave 1 + 25 wave 2; day, time, platform, assets, caption, alt text, approvals)
   build_calendar.py            re-date the whole plan: python3 build_calendar.py --launch YYYY-MM-DD
 copy/
-  community-replies.md · hooks-bank.md · press-release.md · challenge-rules-template.md
-assets/                     185 images + 7 films (see below)
+  community-replies.md · hooks-bank.md · hooks-bank-v2.md · press-release.md · challenge-rules-template.md
+  real-reviews.json · real-comments.json · real-words-README.md   (real words only, start empty)
+assets/                     185 images + 7 films, plus wave-2/ (see below)
 source/                     the design system and build scripts that drew every asset
 ```
 
@@ -53,6 +58,11 @@ source/                     the design system and build scripts that drew every 
 | `banners/` | 4 | X, LinkedIn, Facebook, YouTube | |
 | `brand/` | logos, lockups, avatars | PNG + SVG | Logo traced from the app's own vector |
 
+| `wave-2/slideshows/` | 8 slideshows, 48 slides | 1080×1920 | TikTok photo mode: quiz, listicle, tutorial, day-in-the-life, 2-slide before/after (never bodies) |
+| `wave-2/video/` | 3 films + covers | 1080×1920, 30 fps, with sound | Make a meal (20 s) · A real week (20.6 s) · Now on the App Store (10 s) |
+| `wave-2/ads/` | 10 ads, 36 files | feed, story, square (+ 1200×628 for 6) | Quiz · Real life moments · Relief · Now live |
+| `wave-2/templates/` | 3 | | Review and reply card layouts. Watermarked: never post |
+
 All app screens in the designs are redrawn from Rafe's real SwiftUI screens and theme values (Meadow Linen), with sample data for a user named "Maya".
 
 ## Rebuilding or editing the designs
@@ -65,9 +75,12 @@ python3 build_static.py            # all images (about 1 minute)
 python3 build_static.py posters    # one group
 python3 films.py                   # all films (about 5 minutes)
 python3 films.py v01 --stills      # key frames only
+python3 wave2.py                   # wave-2 slideshows, ads, templates
+python3 films.py v08 v09 v10       # wave-2 films
+python3 wave2.py reviews           # real reviews/comments from copy/*.json
 ```
 
-Copy lives next to the layouts in `source/posters.py`, `source/extras.py`, `source/films.py` and `source/build_static.py`.
+Copy lives next to the layouts in `source/posters.py`, `source/extras.py`, `source/films.py`, `source/wave2.py` and `source/build_static.py`.
 
 ## Before Day 1 (human checklist)
 
@@ -79,3 +92,5 @@ Copy lives next to the layouts in `source/posters.py`, `source/extras.py`, `sour
 - [ ] 20+ creators contacted (`strategy/04-creators-and-ugc.md`)
 - [ ] Product Hunt page scheduled for Day 2
 - [ ] Grok given read access to this folder and the brief
+- [ ] Decide on a replacement for "Snap it. Say it. Scan it." (too close to Lose It!; see `strategy/07-competitor-study.md` §4)
+- [ ] Rafe is live: decide whether to run the warm-up (`strategy/08-wave-2-playbook.md` §6) before Day 1

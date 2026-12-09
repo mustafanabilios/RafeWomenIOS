@@ -18,7 +18,7 @@ DEFAULT_LAUNCH = "2027-01-05"  # a Tuesday, in the New Year intent peak. Change 
 
 TIMES = {"instagram_story": "09:00", "x": "09:30", "linkedin": "08:30", "threads": "11:00", "instagram": "12:00",
          "facebook": "12:30", "youtube_shorts": "17:00", "instagram_reel": "18:00", "tiktok": "19:00", "pinterest": "20:00",
-         "reddit": "10:00", "product_hunt": "03:01"}
+         "reddit": "10:00", "product_hunt": "03:01", "tiktok_2": "13:00", "instagram_story_2": "15:00"}
 
 TAGS = {
     "core": ["#EverySeasonOfYou", "#CalorieTracker", "#CalorieCounting", "#GentleNutrition", "#WomensWellness", "#FoodJournal", "#iPhoneApps"],
@@ -237,7 +237,7 @@ DAYS = [
          hook="Rafe, honestly: your questions answered.",
          ig="Rafe, honestly. Your top questions, answered plainly:\n\nIs it free? Is the AI accurate? Where does my data go? Do I have to lose weight? Android?\n\nSwipe through, and ask us anything else in the comments. A real person answers.",
          short="Your questions about Rafe, answered honestly.",
-         x="Rafe, honestly:\n\nFree? Yes to start: no card, no countdown.\nAccurate? Estimates you can edit.\nData? Period dates stay on your iPhone.\nMust I lose weight? No: lose, maintain or nourish.\nAndroid? iPhone only for now.",
+         x="Rafe, honestly:\n\nFree? Yes to start: no card, no countdown.\nAccurate? Estimates you can edit.\nData? Period dates stay on your iPhone.\nMust I lose weight? No: lose weight, maintain or build strength.\nAndroid? iPhone only for now.",
          pin="Rafe app FAQ: free, AI accuracy, privacy",
          alt="Carousel cover: 'Rafe, honestly.' FAQ with the Rafe logo."),
     dict(theme="Best of week 1, re-run", pid="p01-lose-weight-not-yourself", video="v01-launch-film", cmp="cmp-01-most-apps-vs-rafe", tags="core",
@@ -266,6 +266,108 @@ DAYS = [
 assert len(DAYS) == 30
 
 
+# ---------------------------------------------------------------------------
+# Wave 2 (strategy/07-competitor-study.md, strategy/08-wave-2-playbook.md):
+# formats that worked for other apps, layered on top of the 30 days.
+# ---------------------------------------------------------------------------
+
+def ss(sid, n):
+    return [f"wave-2/slideshows/{sid}/{sid}_{i:02d}.jpg" for i in range(1, n + 1)]
+
+
+def w2ad(aid, fmt="story"):
+    return [f"wave-2/ads/{aid}/{aid}_{fmt}.jpg"]
+
+
+def w2v(vid):
+    return f"wave-2/video/{vid}.mp4"
+
+
+TT = "#calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou"
+SLIDE_NOTE = "TikTok photo mode, slides in order. Soft trending sound, low volume. Reply to comments within 2 hours."
+
+# day: list of (platform, format, slot, theme, assets, caption, alt, notes, approval)
+W2 = {
+    1: [("instagram", "story", "instagram_story_2", "Now on the App Store", [w2v("v10-now-on-the-app-store")],
+         "Rafe is on the App Store. 🌿", "Short film: the Rafe logo, then three iPhone screens, then 'Lose weight. Not yourself.'",
+         "Video story with the link sticker. Also pin the v10 Reel on the profile.", None)],
+    3: [("tiktok", "photo_carousel", "tiktok_2", "Quiz: what kind of logger are you?", ss("ss01-what-kind-of-logger", 10),
+         f"Which one are you? Comment your letter and we'll reply with the quickest way to log like that 👇 {TT}",
+         "Slideshow quiz: five kinds of food logger, A to E, and how each one logs in Rafe.", SLIDE_NOTE, None)],
+    4: [("tiktok", "photo_carousel", "tiktok_2", "Missed a day: streak vs garden", ss("ss03-missed-a-day", 2),
+         f"One missed day shouldn't erase a month 🌱 {TT}",
+         "Two slides: a broken '0 days' streak, then Rafe's week where the missed day is a seed.", SLIDE_NOTE, None)],
+    6: [("instagram", "reel", "instagram_reel", "A real week", [w2v("v09-a-real-week"), "wave-2/video/v09-a-real-week_cover.jpg"],
+         "A real week of logging food. Not a perfect one. 🌱\n\nForgot lunch on Monday. Pizza with friends on Tuesday. Didn't open the app on Wednesday. "
+         "Every day still found its place in the garden.\n\nRest days never break a garden.",
+         "Animated week: each day gets a bud, a flower, a coral heart or a seed. It ends 'Not a perfect week. Still a garden.'",
+         "Use the cover image.", None),
+        ("tiktok", "video", "tiktok_2", "A real week", [w2v("v09-a-real-week")], f"A real week. Not a perfect one. 🌱 {TT}",
+         None, "Post natively. App Store link in bio.", None),
+        ("youtube_shorts", "short", "youtube_shorts", "A real week", [w2v("v09-a-real-week")],
+         "A real week of logging food #Shorts", None, "Title: A real week of logging food (not a perfect one)", None)],
+    8: [("tiktok", "photo_carousel", "tiktok_2", "Notes app vs Rafe", ss("ss06-notes-app-vs-rafe", 2),
+         f"The Notes app era was something 😅 Be honest: what's your system right now? {TT}",
+         "Two slides: a messy food log in a notes app, then Rafe's calm home screen.", SLIDE_NOTE, None)],
+    9: [("tiktok", "photo_carousel", "tiktok_2", "7 calm rules", ss("ss04-7-calm-rules", 10),
+         f"Save this for the day you feel like quitting 🤍 Which rule do you need most? {TT}",
+         "Ten slides: seven calm rules for counting calories, each shown in the Rafe app.", SLIDE_NOTE, None)],
+    10: [("tiktok", "photo_carousel", "tiktok_2", "Reply to a real comment", [],
+          "Reply to a real comment from the Day 3 or Day 9 slideshows.", "",
+          "Add the comment to copy/real-comments.json, run `python3 source/wave2.py reviews`, post the rendered reply card.",
+          "Needs a real comment and the commenter's OK. Never write or edit a comment.")],
+    11: [("instagram", "story", "instagram_story_2", "Quiz: what season are you in?", w2ad("w2-quiz-season"),
+          "What season of life are you in? Rafe asks this first. 🌸", "Quiz card: Normal, Cycle, Pregnant, Breastfeeding.",
+          "Add a poll sticker with the four seasons, then the link sticker.", None)],
+    12: [("instagram", "reel", "instagram_reel", "Make a meal", [w2v("v08-make-a-meal"), "wave-2/video/v08-make-a-meal_cover.jpg"],
+          "Making a 10-minute salmon bowl after work 🥗\n\nRice from yesterday, salmon, half an avocado, greens. One photo before the first bite, "
+          "one small fix, done.\n\nLunch: logged. Dishes: tomorrow.",
+          "A salmon bowl is built ingredient by ingredient, snapped with Rafe, checked, and becomes a flower.", "Use the cover image.", None),
+         ("tiktok", "video", "tiktok_2", "Make a meal", [w2v("v08-make-a-meal")], f"Lunch: logged. Dishes: tomorrow. 🥗 {TT}",
+          None, "Post natively. App Store link in bio.", None),
+         ("youtube_shorts", "short", "youtube_shorts", "Make a meal", [w2v("v08-make-a-meal")],
+          "A 10-minute salmon bowl, logged in one photo #Shorts", None, "Title: A 10-minute salmon bowl, logged in one photo", None)],
+    15: [("instagram", "story", "instagram_story_2", "Your cycle is your business", w2ad("w2-relief-your-cycle"),
+          "Your cycle is your business. Period dates from Apple Health stay on your iPhone.", "Card: 'Your cycle is your business.' with the cycle screen.",
+          "Link sticker.", None)],
+    16: [("tiktok", "photo_carousel", "tiktok_2", "How to log a meal you didn't cook", ss("ss05-log-a-meal-you-didnt-cook", 10),
+          f"Save this for your next dinner out 🍝 Which way would you log it? {TT}",
+          "Tutorial slideshow: snap, say or write a meal you didn't cook, with real-life amounts in any language.", SLIDE_NOTE, None)],
+    17: [("tiktok", "photo_carousel", "tiktok_2", "Went over: alarm vs coral heart", ss("ss08-went-over", 2),
+          f"Same 215 calories. Very different feeling. {TT}",
+          "Two slides: a red '+215 over your limit' card, then Rafe's coral heart card.", SLIDE_NOTE, None)],
+    19: [("tiktok", "photo_carousel", "tiktok_2", "Reply to a real comment", [],
+          "Reply to a real comment from the Day 16 or Day 17 slideshows.", "",
+          "Add the comment to copy/real-comments.json, run `python3 source/wave2.py reviews`, post the rendered reply card.",
+          "Needs a real comment and the commenter's OK. Never write or edit a comment.")],
+    21: [("instagram", "story", "instagram_story_2", "Real review", [],
+          "A real App Store review, word for word.", "",
+          "Add the review to copy/real-reviews.json, run `python3 source/wave2.py reviews`, post the story version.",
+          "Needs a real review and permission to share it. Never edit or invent a review.")],
+    23: [("tiktok", "photo_carousel", "tiktok_2", "A day logged 4 ways", ss("ss07-a-day-logged-4-ways", 10),
+          f"4 ways to log, zero food scales. Which would you use? 👇 {TT}",
+          "Slideshow: breakfast said out loud, lunch photographed, snack scanned, dinner typed, then the day as one flower.", SLIDE_NOTE, None)],
+    24: [("instagram", "story", "instagram_story_2", "A starting point, not a verdict", w2ad("w2-relief-not-a-verdict"),
+          "Your number is a starting point, not a verdict. Rafe shows how it got there.", "Card: Rafe's starting number and the three things behind it.",
+          "Link sticker.", None)],
+    25: [("tiktok", "photo_carousel", "tiktok_2", "Re-run the best slideshow", [],
+          "Re-post the best wave-2 slideshow so far with slides 1 and 2 swapped.", "",
+          "Pick by saves, then shares (Days 3–17). Same caption, new first slide. Assets: assets/wave-2/slideshows/<id>/.", None)],
+    26: [("instagram", "story", "instagram_story_2", "No ads between your meals", w2ad("w2-relief-no-ads"),
+          "No ads between your meals. There are none inside Rafe.", "Card: 'No ads between your meals.' with the Rafe home screen.",
+          "Link sticker.", None)],
+    27: [("tiktok", "photo_carousel", "tiktok_2", "Re-run the second-best slideshow", [],
+          "Re-post the second-best wave-2 slideshow with slides 1 and 2 swapped.", "",
+          "Pick by saves, then shares. Skip it if the Day 25 re-run did worse than the original.", None)],
+    28: [("instagram", "story", "instagram_story_2", "Real review", [],
+          "A real App Store review, word for word.", "",
+          "Same as Day 21, with a different review.", "Needs a real review and permission to share it. Never edit or invent a review.")],
+    29: [("tiktok", "photo_carousel", "tiktok_2", "Day 1 vs day 30", ss("ss02-day-1-vs-day-30", 2),
+          f"Day 1 vs day 30 of logging without the guilt 🌸 #30DayGarden {TT}",
+          "Two slides: a garden with one flower on day 1, then a full garden on day 30 with seeds and hearts.", SLIDE_NOTE, None)],
+}
+
+
 def first_image(day):
     if day.get("pid"):
         return poster(day["pid"], "feed")
@@ -290,7 +392,7 @@ def entries(launch):
                 timezone=TZ, platform=platform, format=fmt, theme=day["theme"], assets=A(*assets) if assets else [],
                 caption=caption, hashtags=hashtags or [], alt_text=day["alt"] if alt is None else alt,
                 link=link(platform), requires_approval=bool(approval), approval_reason=approval or "", notes=notes or "",
-                status="scheduled"))
+                status="scheduled", wave=1))
 
         pid, cid, vid = day.get("pid"), day.get("cid"), day.get("video")
         ig_tags = TAGS["core"][:6] + extra_tags
@@ -368,7 +470,16 @@ def entries(launch):
                         time=TIMES.get(platform, "09:00"), timezone=TZ, platform=platform, format=fmt, theme=DAYS[d - 1]["theme"],
                         assets=assets, caption=caption.replace("{link}", link(platform)), hashtags=[], alt_text="",
                         link=link(platform), requires_approval=bool(approval), approval_reason=approval or "", notes="",
-                        status="scheduled"))
+                        status="scheduled", wave=1))
+    for d, items in W2.items():
+        date = launch + dt.timedelta(days=d - 1)
+        for platform, fmt, slot, theme, assets, caption, alt, notes, approval in items:
+            k = len([e for e in out if e["day"] == d]) + 1
+            out.append(dict(id=f"D{d:02d}-{k:02d}", day=d, date=date.isoformat(), weekday=date.strftime("%a"), time=TIMES[slot],
+                            timezone=TZ, platform=platform, format=fmt, theme=f"Wave 2 · {theme}", assets=A(*assets) if assets else [],
+                            caption=caption, hashtags=[], alt_text=alt if alt is not None else "", link=link(platform),
+                            requires_approval=bool(approval), approval_reason=approval or "", notes=notes or "",
+                            status="scheduled", wave=2))
     out.sort(key=lambda e: (e["day"], e["time"], e["platform"]))
     return out
 
@@ -382,11 +493,12 @@ def main():
                 placeholders={"{PRODUCT_HUNT_URL}": "the Product Hunt launch page, known on Day 2",
                               "{RULES_URL}": "the link to the #30DayGarden rules page"},
                 rules="Read GROK_BRIEF.md before posting. Never post an item with requires_approval=true without a human's OK.",
-                posts=len(items))
+                posts=len(items), wave_2_posts=sum(1 for e in items if e["wave"] == 2),
+                waves={"1": "The original 30-day plan.", "2": "Formats from the competitor study (strategy/07, strategy/08)."})
     with open(os.path.join(HERE, "calendar.json"), "w", encoding="utf-8") as fh:
         json.dump(dict(meta=meta, posts=items), fh, ensure_ascii=False, indent=2)
     cols = ["id", "day", "date", "weekday", "time", "timezone", "platform", "format", "theme", "assets", "caption", "hashtags",
-            "alt_text", "link", "requires_approval", "approval_reason", "notes", "status"]
+            "alt_text", "link", "requires_approval", "approval_reason", "notes", "status", "wave"]
     with open(os.path.join(HERE, "calendar.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(cols)

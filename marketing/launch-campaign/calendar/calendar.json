@@ -9,7 +9,12 @@
       "{RULES_URL}": "the link to the #30DayGarden rules page"
     },
     "rules": "Read GROK_BRIEF.md before posting. Never post an item with requires_approval=true without a human's OK.",
-    "posts": 225
+    "posts": 250,
+    "wave_2_posts": 25,
+    "waves": {
+      "1": "The original 30-day plan.",
+      "2": "Formats from the competitor study (strategy/07, strategy/08)."
+    }
   },
   "posts": [
     {
@@ -32,7 +37,8 @@
       "requires_approval": true,
       "approval_reason": "Founder voice: the founder posts this from their own account.",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D01-01",
@@ -54,7 +60,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D01-07",
@@ -76,7 +83,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D01-10",
@@ -101,7 +109,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D01-08",
@@ -123,7 +132,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D01-02",
@@ -152,7 +162,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D01-06",
@@ -174,7 +185,31 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D01-12",
+      "day": 1,
+      "date": "2027-01-05",
+      "weekday": "Tue",
+      "time": "15:00",
+      "timezone": "America/New_York",
+      "platform": "instagram",
+      "format": "story",
+      "theme": "Wave 2 · Now on the App Store",
+      "assets": [
+        "assets/wave-2/video/v10-now-on-the-app-store.mp4"
+      ],
+      "caption": "Rafe is on the App Store. 🌿",
+      "hashtags": [],
+      "alt_text": "Short film: the Rafe logo, then three iPhone screens, then 'Lose weight. Not yourself.'",
+      "link": "https://apps.apple.com/app/id6821346711?ct=instagram",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Video story with the link sticker. Also pin the v10 Reel on the profile.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D01-05",
@@ -196,7 +231,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: Most calorie apps keep score. Rafe grows a garden.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D01-03",
@@ -226,7 +262,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D01-04",
@@ -248,7 +285,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D01-09",
@@ -270,7 +308,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: Lose weight, not yourself: a calm calorie tracker for women. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D02-08",
@@ -298,7 +337,8 @@
       "requires_approval": true,
       "approval_reason": "Must be posted by the maker's own Product Hunt account.",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D02-06",
@@ -320,7 +360,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D02-09",
@@ -340,7 +381,8 @@
       "requires_approval": true,
       "approval_reason": "Reddit bans automated and repeated self-promotion. A human founder posts, after reading each subreddit's rules.",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D02-07",
@@ -362,7 +404,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D02-01",
@@ -397,7 +440,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D02-05",
@@ -419,7 +463,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D02-04",
@@ -441,7 +486,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: How Rafe works, in 30 seconds.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D02-02",
@@ -471,7 +517,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D02-03",
@@ -493,7 +540,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D03-01",
@@ -515,7 +563,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D03-07",
@@ -537,7 +586,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D03-08",
@@ -559,7 +609,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D03-02",
@@ -590,7 +641,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D03-06",
@@ -612,7 +664,40 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D03-10",
+      "day": 3,
+      "date": "2027-01-07",
+      "weekday": "Thu",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · Quiz: what kind of logger are you?",
+      "assets": [
+        "assets/wave-2/slideshows/ss01-what-kind-of-logger/ss01-what-kind-of-logger_01.jpg",
+        "assets/wave-2/slideshows/ss01-what-kind-of-logger/ss01-what-kind-of-logger_02.jpg",
+        "assets/wave-2/slideshows/ss01-what-kind-of-logger/ss01-what-kind-of-logger_03.jpg",
+        "assets/wave-2/slideshows/ss01-what-kind-of-logger/ss01-what-kind-of-logger_04.jpg",
+        "assets/wave-2/slideshows/ss01-what-kind-of-logger/ss01-what-kind-of-logger_05.jpg",
+        "assets/wave-2/slideshows/ss01-what-kind-of-logger/ss01-what-kind-of-logger_06.jpg",
+        "assets/wave-2/slideshows/ss01-what-kind-of-logger/ss01-what-kind-of-logger_07.jpg",
+        "assets/wave-2/slideshows/ss01-what-kind-of-logger/ss01-what-kind-of-logger_08.jpg",
+        "assets/wave-2/slideshows/ss01-what-kind-of-logger/ss01-what-kind-of-logger_09.jpg",
+        "assets/wave-2/slideshows/ss01-what-kind-of-logger/ss01-what-kind-of-logger_10.jpg"
+      ],
+      "caption": "Which one are you? Comment your letter and we'll reply with the quickest way to log like that 👇 #calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou",
+      "hashtags": [],
+      "alt_text": "Slideshow quiz: five kinds of food logger, A to E, and how each one logs in Rafe.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "TikTok photo mode, slides in order. Soft trending sound, low volume. Reply to comments within 2 hours.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D03-05",
@@ -634,7 +719,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: I logged lunch in 4 seconds.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D03-03",
@@ -666,7 +752,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D03-04",
@@ -688,7 +775,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D03-09",
@@ -710,7 +798,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: Log meals in seconds with photo, voice or barcode. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D04-06",
@@ -732,7 +821,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D04-07",
@@ -754,7 +844,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D04-01",
@@ -789,7 +880,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D04-05",
@@ -811,7 +903,32 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D04-08",
+      "day": 4,
+      "date": "2027-01-08",
+      "weekday": "Fri",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · Missed a day: streak vs garden",
+      "assets": [
+        "assets/wave-2/slideshows/ss03-missed-a-day/ss03-missed-a-day_01.jpg",
+        "assets/wave-2/slideshows/ss03-missed-a-day/ss03-missed-a-day_02.jpg"
+      ],
+      "caption": "One missed day shouldn't erase a month 🌱 #calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou",
+      "hashtags": [],
+      "alt_text": "Two slides: a broken '0 days' streak, then Rafe's week where the missed day is a seed.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "TikTok photo mode, slides in order. Soft trending sound, low volume. Reply to comments within 2 hours.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D04-04",
@@ -833,7 +950,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: Things Rafe will never say to you.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D04-02",
@@ -863,7 +981,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D04-03",
@@ -885,7 +1004,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D05-01",
@@ -907,7 +1027,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D05-07",
@@ -929,7 +1050,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D05-08",
@@ -951,7 +1073,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D05-02",
@@ -982,7 +1105,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D05-06",
@@ -1004,7 +1128,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D05-05",
@@ -1026,7 +1151,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: 34 days of eating, drawn in flowers.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D05-03",
@@ -1058,7 +1184,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D05-04",
@@ -1080,7 +1207,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D05-09",
@@ -1102,7 +1230,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: A calorie tracker that grows a flower garden as you log. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D06-01",
@@ -1124,7 +1253,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D06-02",
@@ -1146,7 +1276,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Second story, three hours after the first.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D06-06",
@@ -1168,7 +1299,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D06-07",
@@ -1190,7 +1322,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D06-03",
@@ -1221,7 +1354,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D06-05",
@@ -1243,7 +1377,78 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D06-10",
+      "day": 6,
+      "date": "2027-01-10",
+      "weekday": "Sun",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "video",
+      "theme": "Wave 2 · A real week",
+      "assets": [
+        "assets/wave-2/video/v09-a-real-week.mp4"
+      ],
+      "caption": "A real week. Not a perfect one. 🌱 #calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou",
+      "hashtags": [],
+      "alt_text": "",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Post natively. App Store link in bio.",
+      "status": "scheduled",
+      "wave": 2
+    },
+    {
+      "id": "D06-11",
+      "day": 6,
+      "date": "2027-01-10",
+      "weekday": "Sun",
+      "time": "17:00",
+      "timezone": "America/New_York",
+      "platform": "youtube_shorts",
+      "format": "short",
+      "theme": "Wave 2 · A real week",
+      "assets": [
+        "assets/wave-2/video/v09-a-real-week.mp4"
+      ],
+      "caption": "A real week of logging food #Shorts",
+      "hashtags": [],
+      "alt_text": "",
+      "link": "https://apps.apple.com/app/id6821346711?ct=youtube_shorts",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Title: A real week of logging food (not a perfect one)",
+      "status": "scheduled",
+      "wave": 2
+    },
+    {
+      "id": "D06-09",
+      "day": 6,
+      "date": "2027-01-10",
+      "weekday": "Sun",
+      "time": "18:00",
+      "timezone": "America/New_York",
+      "platform": "instagram",
+      "format": "reel",
+      "theme": "Wave 2 · A real week",
+      "assets": [
+        "assets/wave-2/video/v09-a-real-week.mp4",
+        "assets/wave-2/video/v09-a-real-week_cover.jpg"
+      ],
+      "caption": "A real week of logging food. Not a perfect one. 🌱\n\nForgot lunch on Monday. Pizza with friends on Tuesday. Didn't open the app on Wednesday. Every day still found its place in the garden.\n\nRest days never break a garden.",
+      "hashtags": [],
+      "alt_text": "Animated week: each day gets a bud, a flower, a coral heart or a seed. It ends 'Not a perfect week. Still a garden.'",
+      "link": "https://apps.apple.com/app/id6821346711?ct=instagram",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Use the cover image.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D06-04",
@@ -1265,7 +1470,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D06-08",
@@ -1287,7 +1493,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: Rest days never break a garden: calorie tracking without streak guilt. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D07-01",
@@ -1309,7 +1516,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D07-05",
@@ -1331,7 +1539,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D07-06",
@@ -1353,7 +1562,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D07-02",
@@ -1389,7 +1599,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D07-04",
@@ -1416,7 +1627,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D07-03",
@@ -1443,7 +1655,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D07-07",
@@ -1465,7 +1678,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: #30DayGarden: a gentle 30-day food logging challenge. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D08-01",
@@ -1487,7 +1701,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D08-07",
@@ -1509,7 +1724,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D08-08",
@@ -1531,7 +1747,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D08-02",
@@ -1562,7 +1779,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D08-06",
@@ -1584,7 +1802,32 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D08-09",
+      "day": 8,
+      "date": "2027-01-12",
+      "weekday": "Tue",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · Notes app vs Rafe",
+      "assets": [
+        "assets/wave-2/slideshows/ss06-notes-app-vs-rafe/ss06-notes-app-vs-rafe_01.jpg",
+        "assets/wave-2/slideshows/ss06-notes-app-vs-rafe/ss06-notes-app-vs-rafe_02.jpg"
+      ],
+      "caption": "The Notes app era was something 😅 Be honest: what's your system right now? #calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou",
+      "hashtags": [],
+      "alt_text": "Two slides: a messy food log in a notes app, then Rafe's calm home screen.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "TikTok photo mode, slides in order. Soft trending sound, low volume. Reply to comments within 2 hours.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D08-05",
@@ -1606,7 +1849,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: Every meal, leaf by leaf.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D08-03",
@@ -1638,7 +1882,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D08-04",
@@ -1660,7 +1905,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D09-01",
@@ -1682,7 +1928,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D09-07",
@@ -1704,7 +1951,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D09-09",
@@ -1724,7 +1972,8 @@
       "requires_approval": true,
       "approval_reason": "Human only. Check the subreddit rules first.",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D09-08",
@@ -1746,7 +1995,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D09-02",
@@ -1779,7 +2029,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D09-06",
@@ -1801,7 +2052,40 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D09-10",
+      "day": 9,
+      "date": "2027-01-13",
+      "weekday": "Wed",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · 7 calm rules",
+      "assets": [
+        "assets/wave-2/slideshows/ss04-7-calm-rules/ss04-7-calm-rules_01.jpg",
+        "assets/wave-2/slideshows/ss04-7-calm-rules/ss04-7-calm-rules_02.jpg",
+        "assets/wave-2/slideshows/ss04-7-calm-rules/ss04-7-calm-rules_03.jpg",
+        "assets/wave-2/slideshows/ss04-7-calm-rules/ss04-7-calm-rules_04.jpg",
+        "assets/wave-2/slideshows/ss04-7-calm-rules/ss04-7-calm-rules_05.jpg",
+        "assets/wave-2/slideshows/ss04-7-calm-rules/ss04-7-calm-rules_06.jpg",
+        "assets/wave-2/slideshows/ss04-7-calm-rules/ss04-7-calm-rules_07.jpg",
+        "assets/wave-2/slideshows/ss04-7-calm-rules/ss04-7-calm-rules_08.jpg",
+        "assets/wave-2/slideshows/ss04-7-calm-rules/ss04-7-calm-rules_09.jpg",
+        "assets/wave-2/slideshows/ss04-7-calm-rules/ss04-7-calm-rules_10.jpg"
+      ],
+      "caption": "Save this for the day you feel like quitting 🤍 Which rule do you need most? #calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou",
+      "hashtags": [],
+      "alt_text": "Ten slides: seven calm rules for counting calories, each shown in the Rafe app.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "TikTok photo mode, slides in order. Soft trending sound, low volume. Reply to comments within 2 hours.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D09-05",
@@ -1823,7 +2107,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: Same food. Different feeling.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D09-03",
@@ -1853,7 +2138,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D09-04",
@@ -1875,7 +2161,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D10-01",
@@ -1897,7 +2184,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D10-07",
@@ -1919,7 +2207,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D10-08",
@@ -1941,7 +2230,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D10-02",
@@ -1970,7 +2260,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D10-06",
@@ -1992,7 +2283,29 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D10-09",
+      "day": 10,
+      "date": "2027-01-14",
+      "weekday": "Thu",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · Reply to a real comment",
+      "assets": [],
+      "caption": "Reply to a real comment from the Day 3 or Day 9 slideshows.",
+      "hashtags": [],
+      "alt_text": "",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": true,
+      "approval_reason": "Needs a real comment and the commenter's OK. Never write or edit a comment.",
+      "notes": "Add the comment to copy/real-comments.json, run `python3 source/wave2.py reviews`, post the rendered reply card.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D10-05",
@@ -2014,7 +2327,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: Water in one tap. Rafe stays closed.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D10-03",
@@ -2044,7 +2358,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D10-04",
@@ -2066,7 +2381,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D11-01",
@@ -2088,7 +2404,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D11-07",
@@ -2110,7 +2427,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D11-08",
@@ -2132,7 +2450,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D11-02",
@@ -2166,7 +2485,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D11-06",
@@ -2188,7 +2508,31 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D11-10",
+      "day": 11,
+      "date": "2027-01-15",
+      "weekday": "Fri",
+      "time": "15:00",
+      "timezone": "America/New_York",
+      "platform": "instagram",
+      "format": "story",
+      "theme": "Wave 2 · Quiz: what season are you in?",
+      "assets": [
+        "assets/wave-2/ads/w2-quiz-season/w2-quiz-season_story.jpg"
+      ],
+      "caption": "What season of life are you in? Rafe asks this first. 🌸",
+      "hashtags": [],
+      "alt_text": "Quiz card: Normal, Cycle, Pregnant, Breastfeeding.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=instagram",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Add a poll sticker with the four seasons, then the link sticker.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D11-05",
@@ -2210,7 +2554,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: Your body has seasons. Your app should too.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D11-03",
@@ -2240,7 +2585,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D11-04",
@@ -2262,7 +2608,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D11-09",
@@ -2284,7 +2631,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: A calorie tracker that adapts to every season of a woman's life. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D12-01",
@@ -2306,7 +2654,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D12-05",
@@ -2328,7 +2677,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D12-06",
@@ -2350,7 +2700,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D12-02",
@@ -2382,7 +2733,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D12-04",
@@ -2404,7 +2756,78 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D12-09",
+      "day": 12,
+      "date": "2027-01-16",
+      "weekday": "Sat",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "video",
+      "theme": "Wave 2 · Make a meal",
+      "assets": [
+        "assets/wave-2/video/v08-make-a-meal.mp4"
+      ],
+      "caption": "Lunch: logged. Dishes: tomorrow. 🥗 #calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou",
+      "hashtags": [],
+      "alt_text": "",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Post natively. App Store link in bio.",
+      "status": "scheduled",
+      "wave": 2
+    },
+    {
+      "id": "D12-10",
+      "day": 12,
+      "date": "2027-01-16",
+      "weekday": "Sat",
+      "time": "17:00",
+      "timezone": "America/New_York",
+      "platform": "youtube_shorts",
+      "format": "short",
+      "theme": "Wave 2 · Make a meal",
+      "assets": [
+        "assets/wave-2/video/v08-make-a-meal.mp4"
+      ],
+      "caption": "A 10-minute salmon bowl, logged in one photo #Shorts",
+      "hashtags": [],
+      "alt_text": "",
+      "link": "https://apps.apple.com/app/id6821346711?ct=youtube_shorts",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Title: A 10-minute salmon bowl, logged in one photo",
+      "status": "scheduled",
+      "wave": 2
+    },
+    {
+      "id": "D12-08",
+      "day": 12,
+      "date": "2027-01-16",
+      "weekday": "Sat",
+      "time": "18:00",
+      "timezone": "America/New_York",
+      "platform": "instagram",
+      "format": "reel",
+      "theme": "Wave 2 · Make a meal",
+      "assets": [
+        "assets/wave-2/video/v08-make-a-meal.mp4",
+        "assets/wave-2/video/v08-make-a-meal_cover.jpg"
+      ],
+      "caption": "Making a 10-minute salmon bowl after work 🥗\n\nRice from yesterday, salmon, half an avocado, greens. One photo before the first bite, one small fix, done.\n\nLunch: logged. Dishes: tomorrow.",
+      "hashtags": [],
+      "alt_text": "A salmon bowl is built ingredient by ingredient, snapped with Rafe, checked, and becomes a flower.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=instagram",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Use the cover image.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D12-03",
@@ -2426,7 +2849,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D12-07",
@@ -2448,7 +2872,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: Cycle-aware nutrition notes for each phase, notes not rules. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D13-01",
@@ -2470,7 +2895,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D13-05",
@@ -2492,7 +2918,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D13-06",
@@ -2514,7 +2941,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D13-02",
@@ -2546,7 +2974,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D13-04",
@@ -2568,7 +2997,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D13-03",
@@ -2590,7 +3020,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D13-07",
@@ -2612,7 +3043,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: A pregnancy-safe calorie tracker with no weight-loss goals. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D14-01",
@@ -2634,7 +3066,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D14-05",
@@ -2656,7 +3089,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D14-06",
@@ -2678,7 +3112,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D14-02",
@@ -2710,7 +3145,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D14-04",
@@ -2732,7 +3168,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D14-03",
@@ -2754,7 +3191,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D14-07",
@@ -2776,7 +3214,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: Breastfeeding nutrition tracker that protects your energy. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D15-01",
@@ -2798,7 +3237,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D15-05",
@@ -2820,7 +3260,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D15-06",
@@ -2842,7 +3283,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D15-02",
@@ -2874,7 +3316,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D15-04",
@@ -2896,7 +3339,31 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D15-08",
+      "day": 15,
+      "date": "2027-01-19",
+      "weekday": "Tue",
+      "time": "15:00",
+      "timezone": "America/New_York",
+      "platform": "instagram",
+      "format": "story",
+      "theme": "Wave 2 · Your cycle is your business",
+      "assets": [
+        "assets/wave-2/ads/w2-relief-your-cycle/w2-relief-your-cycle_story.jpg"
+      ],
+      "caption": "Your cycle is your business. Period dates from Apple Health stay on your iPhone.",
+      "hashtags": [],
+      "alt_text": "Card: 'Your cycle is your business.' with the cycle screen.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=instagram",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Link sticker.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D15-03",
@@ -2918,7 +3385,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D15-07",
@@ -2940,7 +3408,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: Private cycle tracking: period dates stay on your iPhone. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D16-01",
@@ -2962,7 +3431,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D16-05",
@@ -2984,7 +3454,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D16-07",
@@ -3004,7 +3475,8 @@
       "requires_approval": true,
       "approval_reason": "Human only. Ask the moderators first.",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D16-06",
@@ -3026,7 +3498,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D16-02",
@@ -3057,7 +3530,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D16-04",
@@ -3079,7 +3553,40 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D16-08",
+      "day": 16,
+      "date": "2027-01-20",
+      "weekday": "Wed",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · How to log a meal you didn't cook",
+      "assets": [
+        "assets/wave-2/slideshows/ss05-log-a-meal-you-didnt-cook/ss05-log-a-meal-you-didnt-cook_01.jpg",
+        "assets/wave-2/slideshows/ss05-log-a-meal-you-didnt-cook/ss05-log-a-meal-you-didnt-cook_02.jpg",
+        "assets/wave-2/slideshows/ss05-log-a-meal-you-didnt-cook/ss05-log-a-meal-you-didnt-cook_03.jpg",
+        "assets/wave-2/slideshows/ss05-log-a-meal-you-didnt-cook/ss05-log-a-meal-you-didnt-cook_04.jpg",
+        "assets/wave-2/slideshows/ss05-log-a-meal-you-didnt-cook/ss05-log-a-meal-you-didnt-cook_05.jpg",
+        "assets/wave-2/slideshows/ss05-log-a-meal-you-didnt-cook/ss05-log-a-meal-you-didnt-cook_06.jpg",
+        "assets/wave-2/slideshows/ss05-log-a-meal-you-didnt-cook/ss05-log-a-meal-you-didnt-cook_07.jpg",
+        "assets/wave-2/slideshows/ss05-log-a-meal-you-didnt-cook/ss05-log-a-meal-you-didnt-cook_08.jpg",
+        "assets/wave-2/slideshows/ss05-log-a-meal-you-didnt-cook/ss05-log-a-meal-you-didnt-cook_09.jpg",
+        "assets/wave-2/slideshows/ss05-log-a-meal-you-didnt-cook/ss05-log-a-meal-you-didnt-cook_10.jpg"
+      ],
+      "caption": "Save this for your next dinner out 🍝 Which way would you log it? #calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou",
+      "hashtags": [],
+      "alt_text": "Tutorial slideshow: snap, say or write a meal you didn't cook, with real-life amounts in any language.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "TikTok photo mode, slides in order. Soft trending sound, low volume. Reply to comments within 2 hours.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D16-03",
@@ -3101,7 +3608,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D17-01",
@@ -3123,7 +3631,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D17-07",
@@ -3145,7 +3654,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D17-08",
@@ -3167,7 +3677,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D17-02",
@@ -3196,7 +3707,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D17-06",
@@ -3218,7 +3730,32 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D17-10",
+      "day": 17,
+      "date": "2027-01-21",
+      "weekday": "Thu",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · Went over: alarm vs coral heart",
+      "assets": [
+        "assets/wave-2/slideshows/ss08-went-over/ss08-went-over_01.jpg",
+        "assets/wave-2/slideshows/ss08-went-over/ss08-went-over_02.jpg"
+      ],
+      "caption": "Same 215 calories. Very different feeling. #calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou",
+      "hashtags": [],
+      "alt_text": "Two slides: a red '+215 over your limit' card, then Rafe's coral heart card.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "TikTok photo mode, slides in order. Soft trending sound, low volume. Reply to comments within 2 hours.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D17-05",
@@ -3240,7 +3777,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: You went over your calories. Here's what Rafe says.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D17-03",
@@ -3270,7 +3808,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D17-04",
@@ -3292,7 +3831,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D17-09",
@@ -3314,7 +3854,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: A gentle calorie tracker: over your goal shows a coral heart. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D18-01",
@@ -3336,7 +3877,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D18-05",
@@ -3358,7 +3900,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D18-06",
@@ -3380,7 +3923,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D18-02",
@@ -3409,7 +3953,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D18-04",
@@ -3431,7 +3976,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D18-03",
@@ -3453,7 +3999,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D19-01",
@@ -3475,7 +4022,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D19-05",
@@ -3497,7 +4045,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D19-06",
@@ -3519,7 +4068,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D19-02",
@@ -3550,7 +4100,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D19-04",
@@ -3572,7 +4123,29 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D19-08",
+      "day": 19,
+      "date": "2027-01-23",
+      "weekday": "Sat",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · Reply to a real comment",
+      "assets": [],
+      "caption": "Reply to a real comment from the Day 16 or Day 17 slideshows.",
+      "hashtags": [],
+      "alt_text": "",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": true,
+      "approval_reason": "Needs a real comment and the commenter's OK. Never write or edit a comment.",
+      "notes": "Add the comment to copy/real-comments.json, run `python3 source/wave2.py reviews`, post the rendered reply card.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D19-03",
@@ -3594,7 +4167,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D19-07",
@@ -3616,7 +4190,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: Gentle rewards for logging your meals. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D20-04",
@@ -3638,7 +4213,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D20-05",
@@ -3660,7 +4236,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D20-01",
@@ -3697,7 +4274,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D20-03",
@@ -3725,7 +4303,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D20-02",
@@ -3753,7 +4332,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D21-01",
@@ -3775,7 +4355,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D21-05",
@@ -3797,7 +4378,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D21-06",
@@ -3819,7 +4401,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D21-02",
@@ -3850,7 +4433,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D21-08",
@@ -3870,7 +4454,8 @@
       "requires_approval": true,
       "approval_reason": "Needs real posts and written permission from each creator (a 'yes' in DMs). Never invent or edit UGC.",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D21-04",
@@ -3892,7 +4477,29 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D21-09",
+      "day": 21,
+      "date": "2027-01-25",
+      "weekday": "Mon",
+      "time": "15:00",
+      "timezone": "America/New_York",
+      "platform": "instagram",
+      "format": "story",
+      "theme": "Wave 2 · Real review",
+      "assets": [],
+      "caption": "A real App Store review, word for word.",
+      "hashtags": [],
+      "alt_text": "",
+      "link": "https://apps.apple.com/app/id6821346711?ct=instagram",
+      "requires_approval": true,
+      "approval_reason": "Needs a real review and permission to share it. Never edit or invent a review.",
+      "notes": "Add the review to copy/real-reviews.json, run `python3 source/wave2.py reviews`, post the story version.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D21-03",
@@ -3914,7 +4521,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D21-07",
@@ -3936,7 +4544,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: Your meadow: a calm food-logging habit. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D22-01",
@@ -3958,7 +4567,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D22-05",
@@ -3980,7 +4590,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D22-06",
@@ -4002,7 +4613,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D22-02",
@@ -4031,7 +4643,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D22-04",
@@ -4053,7 +4666,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D22-03",
@@ -4075,7 +4689,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D23-01",
@@ -4097,7 +4712,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D23-05",
@@ -4119,7 +4735,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D23-06",
@@ -4141,7 +4758,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D23-02",
@@ -4172,7 +4790,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D23-04",
@@ -4194,7 +4813,40 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D23-08",
+      "day": 23,
+      "date": "2027-01-27",
+      "weekday": "Wed",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · A day logged 4 ways",
+      "assets": [
+        "assets/wave-2/slideshows/ss07-a-day-logged-4-ways/ss07-a-day-logged-4-ways_01.jpg",
+        "assets/wave-2/slideshows/ss07-a-day-logged-4-ways/ss07-a-day-logged-4-ways_02.jpg",
+        "assets/wave-2/slideshows/ss07-a-day-logged-4-ways/ss07-a-day-logged-4-ways_03.jpg",
+        "assets/wave-2/slideshows/ss07-a-day-logged-4-ways/ss07-a-day-logged-4-ways_04.jpg",
+        "assets/wave-2/slideshows/ss07-a-day-logged-4-ways/ss07-a-day-logged-4-ways_05.jpg",
+        "assets/wave-2/slideshows/ss07-a-day-logged-4-ways/ss07-a-day-logged-4-ways_06.jpg",
+        "assets/wave-2/slideshows/ss07-a-day-logged-4-ways/ss07-a-day-logged-4-ways_07.jpg",
+        "assets/wave-2/slideshows/ss07-a-day-logged-4-ways/ss07-a-day-logged-4-ways_08.jpg",
+        "assets/wave-2/slideshows/ss07-a-day-logged-4-ways/ss07-a-day-logged-4-ways_09.jpg",
+        "assets/wave-2/slideshows/ss07-a-day-logged-4-ways/ss07-a-day-logged-4-ways_10.jpg"
+      ],
+      "caption": "4 ways to log, zero food scales. Which would you use? 👇 #calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou",
+      "hashtags": [],
+      "alt_text": "Slideshow: breakfast said out loud, lunch photographed, snack scanned, dinner typed, then the day as one flower.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "TikTok photo mode, slides in order. Soft trending sound, low volume. Reply to comments within 2 hours.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D23-03",
@@ -4216,7 +4868,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D23-07",
@@ -4238,7 +4891,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: Log meals by voice with Talk to log. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D24-01",
@@ -4260,7 +4914,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D24-05",
@@ -4282,7 +4937,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D24-06",
@@ -4304,7 +4960,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D24-02",
@@ -4333,7 +4990,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D24-04",
@@ -4355,7 +5013,31 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D24-07",
+      "day": 24,
+      "date": "2027-01-28",
+      "weekday": "Thu",
+      "time": "15:00",
+      "timezone": "America/New_York",
+      "platform": "instagram",
+      "format": "story",
+      "theme": "Wave 2 · A starting point, not a verdict",
+      "assets": [
+        "assets/wave-2/ads/w2-relief-not-a-verdict/w2-relief-not-a-verdict_story.jpg"
+      ],
+      "caption": "Your number is a starting point, not a verdict. Rafe shows how it got there.",
+      "hashtags": [],
+      "alt_text": "Card: Rafe's starting number and the three things behind it.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=instagram",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Link sticker.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D24-03",
@@ -4377,7 +5059,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D25-01",
@@ -4399,7 +5082,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D25-05",
@@ -4421,7 +5105,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D25-06",
@@ -4443,7 +5128,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D25-02",
@@ -4474,7 +5160,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D25-04",
@@ -4496,7 +5183,29 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D25-07",
+      "day": 25,
+      "date": "2027-01-29",
+      "weekday": "Fri",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · Re-run the best slideshow",
+      "assets": [],
+      "caption": "Re-post the best wave-2 slideshow so far with slides 1 and 2 swapped.",
+      "hashtags": [],
+      "alt_text": "",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Pick by saves, then shares (Days 3–17). Same caption, new first slide. Assets: assets/wave-2/slideshows/<id>/.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D25-03",
@@ -4520,7 +5229,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D26-01",
@@ -4542,7 +5252,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D26-02",
@@ -4564,7 +5275,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Second story, three hours after the first.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D26-06",
@@ -4586,7 +5298,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D26-07",
@@ -4608,7 +5321,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D26-03",
@@ -4637,7 +5351,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D26-05",
@@ -4659,7 +5374,31 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D26-08",
+      "day": 26,
+      "date": "2027-01-30",
+      "weekday": "Sat",
+      "time": "15:00",
+      "timezone": "America/New_York",
+      "platform": "instagram",
+      "format": "story",
+      "theme": "Wave 2 · No ads between your meals",
+      "assets": [
+        "assets/wave-2/ads/w2-relief-no-ads/w2-relief-no-ads_story.jpg"
+      ],
+      "caption": "No ads between your meals. There are none inside Rafe.",
+      "hashtags": [],
+      "alt_text": "Card: 'No ads between your meals.' with the Rafe home screen.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=instagram",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Link sticker.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D26-04",
@@ -4681,7 +5420,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D27-04",
@@ -4696,14 +5436,15 @@
       "assets": [
         "assets/carousels/c07-rafe-honestly-faq/c07-rafe-honestly-faq_slide-01.jpg"
       ],
-      "caption": "Rafe, honestly:\n\nFree? Yes to start: no card, no countdown.\nAccurate? Estimates you can edit.\nData? Period dates stay on your iPhone.\nMust I lose weight? No: lose, maintain or nourish.\nAndroid? iPhone only for now.",
+      "caption": "Rafe, honestly:\n\nFree? Yes to start: no card, no countdown.\nAccurate? Estimates you can edit.\nData? Period dates stay on your iPhone.\nMust I lose weight? No: lose weight, maintain or build strength.\nAndroid? iPhone only for now.",
       "hashtags": [],
       "alt_text": "Carousel cover: 'Rafe, honestly.' FAQ with the Rafe logo.",
       "link": "https://apps.apple.com/app/id6821346711?ct=x",
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D27-05",
@@ -4725,7 +5466,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D27-01",
@@ -4760,7 +5502,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D27-03",
@@ -4788,7 +5531,29 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D27-06",
+      "day": 27,
+      "date": "2027-01-31",
+      "weekday": "Sun",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · Re-run the second-best slideshow",
+      "assets": [],
+      "caption": "Re-post the second-best wave-2 slideshow with slides 1 and 2 swapped.",
+      "hashtags": [],
+      "alt_text": "",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "Pick by saves, then shares. Skip it if the Day 25 re-run did worse than the original.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D27-02",
@@ -4816,7 +5581,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D28-01",
@@ -4838,7 +5604,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D28-07",
@@ -4860,7 +5627,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D28-08",
@@ -4882,7 +5650,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D28-02",
@@ -4911,7 +5680,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D28-06",
@@ -4933,7 +5703,29 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D28-09",
+      "day": 28,
+      "date": "2027-02-01",
+      "weekday": "Mon",
+      "time": "15:00",
+      "timezone": "America/New_York",
+      "platform": "instagram",
+      "format": "story",
+      "theme": "Wave 2 · Real review",
+      "assets": [],
+      "caption": "A real App Store review, word for word.",
+      "hashtags": [],
+      "alt_text": "",
+      "link": "https://apps.apple.com/app/id6821346711?ct=instagram",
+      "requires_approval": true,
+      "approval_reason": "Needs a real review and permission to share it. Never edit or invent a review.",
+      "notes": "Same as Day 21, with a different review.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D28-05",
@@ -4955,7 +5747,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: In case you missed it: Lose weight. Not yourself.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D28-03",
@@ -4985,7 +5778,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D28-04",
@@ -5007,7 +5801,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D29-01",
@@ -5029,7 +5824,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D29-05",
@@ -5051,7 +5847,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D29-06",
@@ -5073,7 +5870,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D29-02",
@@ -5104,7 +5902,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D29-08",
@@ -5124,7 +5923,8 @@
       "requires_approval": true,
       "approval_reason": "Needs real posts and written permission from each creator (a 'yes' in DMs). Never invent or edit UGC.",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D29-04",
@@ -5146,7 +5946,32 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
+    },
+    {
+      "id": "D29-09",
+      "day": 29,
+      "date": "2027-02-02",
+      "weekday": "Tue",
+      "time": "13:00",
+      "timezone": "America/New_York",
+      "platform": "tiktok",
+      "format": "photo_carousel",
+      "theme": "Wave 2 · Day 1 vs day 30",
+      "assets": [
+        "assets/wave-2/slideshows/ss02-day-1-vs-day-30/ss02-day-1-vs-day-30_01.jpg",
+        "assets/wave-2/slideshows/ss02-day-1-vs-day-30/ss02-day-1-vs-day-30_02.jpg"
+      ],
+      "caption": "Day 1 vs day 30 of logging without the guilt 🌸 #30DayGarden #calorietracker #caloriecounting #appsforwomen #foodlog #EverySeasonOfYou",
+      "hashtags": [],
+      "alt_text": "Two slides: a garden with one flower on day 1, then a full garden on day 30 with seeds and hearts.",
+      "link": "https://apps.apple.com/app/id6821346711?ct=tiktok",
+      "requires_approval": false,
+      "approval_reason": "",
+      "notes": "TikTok photo mode, slides in order. Soft trending sound, low volume. Reply to comments within 2 hours.",
+      "status": "scheduled",
+      "wave": 2
     },
     {
       "id": "D29-03",
@@ -5168,7 +5993,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "TikTok photo mode. Add a soft trending sound.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D29-07",
@@ -5190,7 +6016,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Pin title: Show your 30-day food log garden. Board: Calm calorie tracking.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D30-01",
@@ -5212,7 +6039,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Add a link sticker with the App Store link.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D30-07",
@@ -5234,7 +6062,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D30-08",
@@ -5256,7 +6085,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D30-02",
@@ -5287,7 +6117,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D30-06",
@@ -5309,7 +6140,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D30-05",
@@ -5331,7 +6163,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Title: 30 days in bloom. Thank you.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D30-03",
@@ -5363,7 +6196,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Use the cover image. Keep the original audio or add a trending sound at low volume.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     },
     {
       "id": "D30-04",
@@ -5385,7 +6219,8 @@
       "requires_approval": false,
       "approval_reason": "",
       "notes": "Post natively. App Store link in bio.",
-      "status": "scheduled"
+      "status": "scheduled",
+      "wave": 1
     }
   ]
 }
