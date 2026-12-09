@@ -26,49 +26,78 @@ RAW = os.path.join(ROOT, "store-screens", "raw")
 OUT = os.path.join(ROOT, "assets", "app-store-test")
 W, H = 1320, 2868
 
-# Shot list (keys = capture file names the user sends, renamed)
+# Real captures, 828x1792 (iPhone, 390:844). raw/ stays out of git: the widget
+# capture is a personal Home Screen; only the cropped widget is kept.
 SHOTS = {
-    "photo-result": "Photo of a meal, AI result before saving",
-    "home": "Home with 3-4 meals, ring part-filled",
-    "home-stem": "Home with a meal's stem open",
-    "talk": "Talk to log after speaking",
-    "write": "Write it your way with the estimate",
-    "garden": "Insights > Garden card",
-    "seasons": "Season of life picker",
-    "widget": "iPhone Home Screen with the medium Rafe widget",
-    "heart": "A day over target: coral heart",
+    "write": "Add meal, typed meal, Camera/Barcode/Talk",
+    "result": "Review your meal: What's inside",
+    "home-stem": "Home, Breakfast stem open",
+    "home": "Home top: ring, macros",
+    "garden": "Insights > Garden, top",
+    "garden-day": "Garden scrolled: a day over goal selected",
+    "seasons": "Profile: Which season are you in?",
+    "widget-screen": "Home Screen with the medium widget (cropped to the widget)",
+}
+
+# Status bar areas to clear before drawing a clean 9:41 bar: (x0, y0, x1, y1, source row)
+# Columns are copied down from the source row, which keeps vertical edges intact.
+CLEAR = {
+    "write": [(0, 0, 828, 92, 92)],          # sheet: grey backdrop above it
+    "result": [(0, 0, 828, 92, 92)],
+    "default": [(40, 18, 165, 78, 80), (630, 18, 812, 78, 80)],
+}
+# Pieces of captures reused at slide scale: name -> (shot, box, corner radius)
+CROPS = {
+    "widget": ("widget-screen", (58, 960, 768, 1293), 44),
+    "row-pregnant": ("seasons", (60, 1337, 768, 1446), 26),
+    "row-breastfeeding": ("seasons", (60, 1466, 768, 1575), 26),
+    "day-23": ("garden-day", (258, 282, 366, 392), 22),
 }
 
 
-# ---------------------------------------------------------------------------
-# Real captures
-# ---------------------------------------------------------------------------
+def _rounded(im, r):
+    from PIL import Image, ImageDraw
+    big = 4
+    m = Image.new("L", (im.width * big, im.height * big), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, m.width - 1, m.height - 1), r * big, fill=255)
+    im = im.convert("RGBA")
+    im.putalpha(m.resize(im.size, Image.LANCZOS))
+    return im
+
 
 def prep_captures():
-    """raw/<shot>.(png|jpg) -> captures/<shot>.png at the 390:844 screen ratio, status bar band cleared."""
+    """raw/<shot>.png -> captures/<shot>.png with the status bar cleared, plus crops."""
     from PIL import Image
     os.makedirs(CAPS, exist_ok=True)
     meta = {}
-    for name in sorted(os.listdir(RAW)) if os.path.isdir(RAW) else []:
-        key, ext = os.path.splitext(name)
-        if key not in SHOTS or ext.lower() not in (".png", ".jpg", ".jpeg", ".heic"):
+    for key in SHOTS:
+        src = os.path.join(RAW, key + ".png")
+        if not os.path.exists(src):
             continue
-        im = Image.open(os.path.join(RAW, name)).convert("RGB")
+        im = Image.open(src).convert("RGB")
         w, h = im.size
         want = 844 / 390
-        if h / w > want:            # taller than the frame: keep the top
-            im = im.crop((0, 0, w, round(w * want)))
-        elif h / w < want:          # wider: trim the sides
-            nw = round(h / want)
-            im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
-        w, h = im.size
-        band = round(h * 54 / 844)  # status bar height in the 390x844 frame
-        px = im.getpixel((6, band + 4))
-        im.paste(px, (0, 0, w, band))
+        if abs(h / w - want) > .01:
+            nh = round(w * want)
+            im = im.crop((0, 0, w, nh)) if h > nh else im
+        sx = im.width / 828
+        for x0, y0, x1, y1, row in CLEAR.get(key, CLEAR["default"]):
+            x0, y0, x1, y1, row = (round(v * sx) for v in (x0, y0, x1, y1, row))
+            for x in range(x0, x1):
+                c = im.getpixel((x, row))
+                for y in range(y0, y1):
+                    im.putpixel((x, y), c)
+        px = im.getpixel((20, round(100 * sx)))
         lum = (0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2]) / 255
         meta[key] = {"dark": lum < 0.5}
-        im.save(os.path.join(CAPS, key + ".png"))
-        print("prepared", key, im.size)
+        if key != "widget-screen":
+            im.save(os.path.join(CAPS, key + ".png"))
+        print("prepared", key, im.size, "dark" if lum < .5 else "light")
+    for name, (key, box, r) in CROPS.items():
+        src = os.path.join(RAW, key + ".png")
+        if os.path.exists(src):
+            _rounded(Image.open(src).convert("RGB").crop(box), r).save(os.path.join(CAPS, name + ".png"))
+            print("cropped", name)
     with open(os.path.join(CAPS, "meta.json"), "w") as fh:
         json.dump(meta, fh, indent=1)
 
@@ -78,160 +107,114 @@ def _meta():
     return json.load(open(p)) if os.path.exists(p) else {}
 
 
+def cap(name):
+    return f"file://{os.path.join(CAPS, name + '.png')}"
+
+
 USED_STANDINS = []
 
 
 def shot(key):
-    """Screen HTML at 390x844: the real capture if we have it, else a redrawn stand-in."""
+    """Screen HTML at 390x844: the real capture, else a redrawn stand-in."""
+    if key == "widget":
+        return widget_screen()
     p = os.path.join(CAPS, key + ".png")
     if os.path.exists(p):
         dark = _meta().get(key, {}).get("dark", False)
         return (f'<div style="position:absolute;inset:0;background:#000">'
-                f'<img src="file://{p}" style="position:absolute;inset:0;width:390px;height:844px;object-fit:cover;object-position:top">'
+                f'<img src="file://{p}" style="position:absolute;inset:0;width:390px;height:844px">'
                 f'{status_bar(dark)}</div>')
     USED_STANDINS.append(key)
     return STANDINS[key]()
 
 
+def widget_screen():
+    """A plain Home Screen (no real apps) holding the real Rafe widget."""
+    tiles = "".join(f'<div style="width:62px;height:62px;border-radius:15px;background:rgba(255,255,255,{a})"></div>'
+                    for a in (.30, .24, .28, .22, .26, .3, .24, .28))
+    have = os.path.exists(os.path.join(CAPS, "widget.png"))
+    wid = (f'<img src="{cap("widget")}" style="width:338px;display:block">' if have
+           else widget_medium(scale=338 / 364))
+    if not have:
+        USED_STANDINS.append("widget")
+    return (f'<div style="position:absolute;inset:0;overflow:hidden">'
+            f'<div style="position:absolute;inset:0;background:radial-gradient(120% 70% at 20% 0%,#F4DCC4 0%,#D9AEB4 42%,#7E8F8A 78%,#3F5650 100%)"></div>'
+            f'<div style="position:absolute;top:76px;left:26px;right:26px;display:grid;grid-template-columns:repeat(4,62px);justify-content:space-between;row-gap:28px">{tiles}</div>'
+            f'<div style="position:absolute;top:290px;left:26px">{wid}</div>'
+            f'<div style="position:absolute;left:12px;right:12px;bottom:12px;height:88px;border-radius:34px;background:rgba(255,255,255,.22)"></div>'
+            f'{status_bar(True)}</div>')
+
+
 def _write_standin():
-    inner = (f'<div style="position:absolute;top:70px;left:20px;right:20px">'
-             f'<div style="font:600 12px Inter;letter-spacing:.2em;color:{C["sage"]}">WRITE IT YOUR WAY</div>'
-             f'<div style="font:500 30px Playfair;color:{C["cream"]};margin-top:10px">What did you eat?</div>'
-             f'<div style="margin-top:22px;border-radius:22px;background:{C["inset"]};padding:18px;font:500 17px/1.45 Inter;color:{C["cream"]};min-height:120px">'
-             f'2 ladles of lentil soup and a piece of bread<span style="display:inline-block;width:2px;height:20px;background:{C["mint"]};vertical-align:-4px;margin-left:3px"></span></div>'
-             f'<div style="margin-top:22px;border-radius:22px;background:{C["moss"]};padding:16px 18px">'
-             + "".join(f'<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(242,238,230,.08);font:500 15px Inter;color:{C["cream"]}">'
-                       f'<span>{n}</span><span style="color:{C["sage"]}">{k} kcal</span></div>' for n, k in (("Lentil soup · 2 ladles", 300), ("Bread · 1 piece", 120)))
-             + f'<div style="display:flex;justify-content:space-between;padding-top:12px;font:600 18px Inter;color:{C["cream"]}"><span>Estimate</span><span>420 kcal</span></div></div>'
-             f'<div style="margin-top:18px;height:52px;border-radius:26px;background:{C["mint"]};color:{C["night"]};display:flex;align-items:center;justify-content:center;font:700 16px Inter">Save meal</div></div>')
-    return scr_wrap(inner)
-
-
-def _widget_standin():
-    icons = "".join(f'<div style="width:62px;height:62px;border-radius:15px;background:rgba(255,255,255,{a})"></div>'
-                    for a in (.34, .28, .3, .26, .24, .3, .28, .32))
-    inner = (f'<div style="position:absolute;inset:0;background:linear-gradient(170deg,#E9C9B6 0%,#C9A3A6 45%,#6E7F88 100%)"></div>'
-             f'<div style="position:absolute;top:74px;left:20px;right:20px">{widget_medium(scale=1.0)}</div>'
-             f'<div style="position:absolute;top:290px;left:28px;right:28px;display:grid;grid-template-columns:repeat(4,62px);justify-content:space-between;row-gap:30px">{icons}</div>')
-    return f'<div style="position:absolute;inset:0;overflow:hidden">{inner}{status_bar(True)}</div>'
+    return screen_talk()
 
 
 STANDINS = {
-    "photo-result": lambda: screen_result(),
+    "write": _write_standin,
+    "result": lambda: screen_result(),
     "home": lambda: screen_home(),
     "home-stem": lambda: screen_stem(),
-    "talk": lambda: screen_talk(),
-    "write": _write_standin,
     "garden": lambda: screen_garden(),
+    "garden-day": lambda: screen_garden(),
     "seasons": lambda: screen_stages(2),
-    "widget": _widget_standin,
-    "heart": lambda: screen_home(logged=1890, target=1675, frac=1.0),
 }
 
 
 # ---------------------------------------------------------------------------
-# Callouts: one per slide at most, drawn at slide scale
+# Callouts: at most one per slide, built from pieces of the real captures
 # ---------------------------------------------------------------------------
 
-def _chip(text, bg, fg, size=34):
-    return (f'<span style="display:inline-flex;align-items:center;border-radius:999px;background:{bg};color:{fg};'
-            f'padding:{size*.5:.0f}px {size*.9:.0f}px;font:700 {size}px Inter;letter-spacing:-.005em">{text}</span>')
-
-
-def callout_kcal(title="Salmon rice bowl", kcal=640, macros=(("Protein", "34 g"), ("Carbs", "72 g"), ("Fat", "22 g"))):
-    m = "".join(f'<div style="flex:1;border-radius:24px;background:{bg};padding:18px 20px">'
-                f'<div style="font:600 22px Inter;color:{C["ink2"]}">{n}</div><div style="font:700 34px Inter;color:{C["ink"]};margin-top:4px">{v}</div></div>'
-                for (n, v), bg in zip(macros, ("#E4EFEA", "#F8EFD3", "#E8ECF9")))
-    return (f'<div style="width:620px;border-radius:44px;background:#FFFDF9;padding:34px 36px;box-shadow:0 50px 90px -30px rgba(15,31,28,.55)">'
-            f'<div style="display:flex;align-items:center;gap:12px;font:700 21px Inter;letter-spacing:.16em;color:{C["pine"]}">'
-            f'{icon("sparkle", 26, C["pine"], 2.2)}ESTIMATED BY AI · EDITABLE</div>'
-            f'<div style="font:500 40px Playfair;color:{C["ink"]};margin-top:14px">{title}</div>'
-            f'<div style="display:flex;align-items:baseline;gap:12px;margin-top:6px"><span style="font:600 96px Playfair;color:{C["ink"]};line-height:1">{kcal}</span>'
-            f'<span style="font:600 30px Inter;color:{C["ink2"]}">kcal</span></div>'
-            f'<div style="display:flex;gap:12px;margin-top:22px">{m}</div></div>')
-
-
-def callout_flower():
-    return (f'<div style="width:560px;border-radius:44px;background:#FFFDF9;padding:34px 36px;box-shadow:0 50px 90px -30px rgba(15,31,28,.55)">'
-            f'<div style="display:flex;align-items:flex-end;gap:26px">{flower(5, 150, C["butter"])}{bud(70, C["pine"])}'
-            f'{seed(18, "rgba(31,58,52,.35)")}{flower(6, 150, C["butter"], over=True)}</div>'
-            f'<div style="font:600 30px/1.35 Inter;color:{C["ink"]};margin-top:24px">A flower for each day.<br>'
-            f'<span style="color:{C["ink2"]};font-weight:500">Rest days are seeds. Nothing breaks.</span></div></div>')
+CARD = "border-radius:48px;background:#FFFDF9;box-shadow:0 60px 100px -36px rgba(15,31,28,.6),0 2px 0 rgba(255,255,255,.6) inset"
 
 
 def callout_heart():
-    return (f'<div style="width:600px;border-radius:44px;background:#FFFDF9;padding:34px 36px;box-shadow:0 50px 90px -30px rgba(15,31,28,.55);display:flex;gap:28px;align-items:center">'
-            f'{flower(6, 190, C["butter"], over=True)}<div><div style="font:500 52px Playfair;color:{C["ink"]}">1,890 kcal</div>'
-            f'<div style="font:500 28px/1.4 Inter;color:{C["ink2"]};margin-top:8px">A little over your target.<br>Information, never a grade.</div></div></div>')
-
-
-def callout_seasons():
-    rows = (("Everyday", "#E4EFEA", C["pine"]), ("Cycle-aware", "#F3DDE1", C["plum"]), ("Pregnant", "#F8EFD3", "#7A5A12"),
-            ("Breastfeeding", "#E8ECF9", "#2C3A73"))
-    return ('<div style="display:flex;flex-wrap:wrap;gap:16px;width:640px;justify-content:center">'
-            + "".join(_chip(t, bg, fg, 34) for t, bg, fg in rows) + '</div>')
-
-
-def callout_lang():
-    words = ("200 g", "200 gr", "200 grams", "200 gramos", "200 غرام", "200 克")
-    chips = "".join(_chip(t, C["oatL"], C["ink"], 30) for t in words)
-    return (f'<div style="width:940px;border-radius:44px;background:#FFFDF9;padding:34px 38px;box-shadow:0 50px 90px -30px rgba(15,31,28,.55)">'
-            f'<div style="font:700 21px Inter;letter-spacing:.16em;color:{C["pine"]}">SAME MEAL, ANY SPELLING · 10 LANGUAGES</div>'
-            f'<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:20px">{chips}</div></div>')
+    """A sheet rising from the bottom: the real Nov 23 cell, and what the coral heart means."""
+    return (f'<div style="position:absolute;inset:0;border-radius:72px 72px 0 0;background:#FFFDF9;'
+            f'box-shadow:0 -40px 90px -30px rgba(15,31,28,.45);padding:0 84px 40px;display:flex;gap:56px;align-items:center">'
+            f'<img src="{cap("day-23")}" style="width:330px;height:335px;flex:none">'
+            f'<div style="padding-top:6px"><div style="font:700 26px Inter;letter-spacing:.16em;color:{C["coral"]}">CORAL HEART · OVER YOUR GOAL</div>'
+            f'<div style="font:600 66px/1.08 Playfair;color:{C["ink"]};margin-top:18px">1,817 of 1,675 kcal</div>'
+            f'<div style="font:500 42px/1.4 Inter;color:{C["ink2"]};margin-top:16px">A little over. Information,<br>never a grade.</div></div></div>')
 
 
 def callout_widget():
-    return (f'<div style="filter:drop-shadow(0 60px 80px rgba(15,31,28,.45))">{widget_medium(scale=3.0)}</div>')
-
-
-def callout_water():
-    return (f'<div style="display:flex;gap:16px">{_chip("+250 ml", C["mint"], C["night"], 40)}{_chip("+500 ml", "#FFFDF9", C["ink"], 40)}</div>')
+    return (f'<div style="filter:drop-shadow(0 60px 70px rgba(15,31,28,.42))">'
+            f'<img src="{cap("widget")}" style="width:1120px;display:block"></div>')
 
 
 # ---------------------------------------------------------------------------
 # Treatments
 # ---------------------------------------------------------------------------
-# Each slide: (slug, eyebrow, headline, sub, shot, callout, callout_css)
+# Each slide: (slug, eyebrow, headline, shot, callout, callout_css)
 # Headlines use <em> for the brand italic. Eyebrows carry search words
-# (Apple reads screenshot text).
+# (Apple reads screenshot text). Every phone shows a real capture.
+
+S = {
+    "log": ("log", "AI calorie counter", "Type it. Snap it.<br><em>Rafe counts it.</em>", "write", None, None),
+    "inside": ("inside", "Calorie & macro counter", "See what's inside<br><em>every bite.</em>", "result", None, None),
+    "stem": ("stem", "Your food diary", "Every meal grows<br><em>leaf by leaf.</em>", "home-stem", None, None),
+    "day": ("day", "Calories, protein, carbs, fat", "Your whole day<br><em>at a glance.</em>", "home", None, None),
+    "garden": ("garden", "A garden, not a streak", "Rest days never<br><em>break your garden.</em>", "garden", None, None),
+    "seasons": ("seasons", "Calorie tracker for women", "Made for every<br><em>season of you.</em>", "seasons", None, None),
+    "promise": ("promise", "The calm calorie tracker", "Lose weight.<br><em>Not yourself.</em>", "home", None, None),
+    "heart": ("heart", "No red alarms", "Over your goal?<br><em>A coral heart.</em>", "garden-day", callout_heart,
+              "left:0;right:0;top:2085px;bottom:0"),
+    "garden-b": ("garden", "Rest days count", "Your garden<br><em>never breaks.</em>", "garden", None, None),
+    "care": ("care", "Pregnancy & breastfeeding", "Gentle targets<br><em>when it matters.</em>", None, None, None),
+    "water": ("water", "Water from your Home Screen", "One tap.<br><em>No app to open.</em>", "widget", callout_widget,
+              "left:0;right:0;top:1640px;display:flex;justify-content:center"),
+}
 
 TREATMENTS = {
-    # A: the category's proven formula. Lead with the fastest thing Rafe does.
-    "A": dict(name="Snap first", ground="linen", slides=[
-        ("snap", "AI calorie counter", "Snap a meal.<br><em>See the calories.</em>", None, "photo-result",
-         callout_kcal, "right:36px;top:1120px"),
-        ("say", "Food diary by voice", "Say what you ate.<br><em>Rafe writes it down.</em>", None, "talk", None, None),
-        ("write", "Any amount, any language", "Write it<br><em>your way.</em>", "“2 ladles of lentil soup” just works.", "write",
-         callout_lang, "left:0;right:0;top:2260px;display:flex;justify-content:center"),
-        ("inside", "What's in every meal", "Every item,<br><em>leaf by leaf.</em>", None, "home-stem", None, None),
-        ("garden", "A garden, not a scoreboard", "Rest days never<br><em>break your garden.</em>", None, "garden",
-         callout_flower, "right:36px;top:1840px"),
-        ("seasons", "Calorie tracker for women", "Made for every<br><em>season of you.</em>", None, "seasons", None, None),
-    ]),
+    # A: the category's proven formula. Lead with how fast logging is.
+    "A": dict(name="Quick logging", ground="night",
+              slides=[S[k] for k in ("log", "inside", "stem", "day", "garden", "seasons")]),
     # B: Rafe's own promise. Lead with how it feels.
-    "B": dict(name="Kind by design", ground="dawn", slides=[
-        ("promise", "The calm calorie tracker", "Lose weight.<br><em>Not yourself.</em>", None, "home", None, None),
-        ("heart", "No red alarms", "Over your goal?<br><em>A coral heart.</em>", None, "heart",
-         callout_heart, "left:36px;top:2480px"),
-        ("garden", "Rest days count", "Your garden<br><em>never breaks.</em>", None, "garden",
-         callout_flower, "right:36px;top:1840px"),
-        ("snap", "AI calorie counter", "Snap a meal.<br><em>See the calories.</em>", None, "photo-result",
-         callout_kcal, "right:36px;top:1120px"),
-        ("inside", "What's in every meal", "Every item,<br><em>leaf by leaf.</em>", None, "home-stem", None, None),
-        ("seasons", "Calorie tracker for women", "Made for every<br><em>season of you.</em>", None, "seasons", None, None),
-    ]),
+    "B": dict(name="Kind by design", ground="dawn",
+              slides=[S[k] for k in ("promise", "heart", "garden-b", "log", "stem", "seasons")]),
     # C: the niche Rafe can own. Lead with life stages.
-    "C": dict(name="Every season", ground="petal", slides=[
-        ("seasons", "Calorie tracker for women", "Made for every<br><em>season of you.</em>", None, "seasons", None, None),
-        ("care", "Pregnancy & breastfeeding", "Gentle targets<br><em>when it matters.</em>", None, None, None, None),
-        ("snap", "AI calorie counter", "Snap a meal.<br><em>See the calories.</em>", None, "photo-result",
-         callout_kcal, "right:36px;top:1120px"),
-        ("garden", "A garden, not a scoreboard", "Rest days never<br><em>break your garden.</em>", None, "garden",
-         callout_flower, "right:36px;top:1840px"),
-        ("inside", "What's in every meal", "Every item,<br><em>leaf by leaf.</em>", None, "home-stem", None, None),
-        ("water", "Water from your Home Screen", "One tap.<br><em>No app to open.</em>", None, "widget",
-         callout_widget, "left:0;right:0;top:1720px;display:flex;justify-content:center"),
-    ]),
+    "C": dict(name="Every season", ground="petal",
+              slides=[S[k] for k in ("seasons", "care", "log", "garden", "stem", "water")]),
 }
 
 
@@ -255,17 +238,27 @@ def vine(i, g):
 
 
 def care_board(g):
-    """C2: the pregnancy and breastfeeding cards from the app, without a phone."""
-    return (f'<div style="position:absolute;left:80px;right:80px;top:880px;z-index:10;display:flex;flex-direction:column;gap:56px">'
-            f'<div style="transform:rotate(-2deg)">{P.preg_card(1.6)}</div>'
-            f'<div style="transform:rotate(1.5deg)">{P.nursing_card(1.6)}</div></div>')
+    """C2: the Pregnant and Breastfeeding rows from the app's season picker, and what each one changes."""
+    gr = GROUNDS[g]
+
+    def card(row, line, tilt):
+        return (f'<div style="{CARD};padding:40px 40px 50px;transform:rotate({tilt}deg)">'
+                f'<img src="{cap(row)}" style="width:1000px;display:block">'
+                f'<div style="font:600 54px/1.25 Playfair;color:{C["ink"]};margin:38px 14px 0">{line}</div></div>')
+    return (f'<div style="position:absolute;left:84px;right:84px;top:960px;z-index:10;display:flex;flex-direction:column;gap:120px">'
+            + card("row-pregnant", "No weight-loss goal while you\'re pregnant.", -1.5)
+            + card("row-breastfeeding", "No calorie deficit in the first 8 weeks after birth.", 1.2)
+            + '</div>'
+            f'<div style="position:absolute;left:0;right:0;bottom:-40px;height:520px;z-index:5;display:flex;justify-content:center;align-items:flex-end;gap:36px;opacity:.95">'
+            f'{flower(5, 230, C["butter"])}{bud(120, C["pine"])}{flower(6, 300, "#F2C4CC")}{bud(100, C["pine"])}{flower(5, 210, C["butter"])}</div>')
 
 
 def slide(t, i, s):
     tr = TREATMENTS[t]
     g = tr["ground"]
     gr = GROUNDS[g]
-    slug, eyebrow, head, sub, key, call, css = s
+    slug, eyebrow, head, key, call, css = s
+    sub = None
     css_text = f"""
 *{{box-sizing:border-box;margin:0;padding:0}}
 .eb{{font:700 36px Inter;letter-spacing:.17em;text-transform:uppercase;color:{gr['acc']}}}

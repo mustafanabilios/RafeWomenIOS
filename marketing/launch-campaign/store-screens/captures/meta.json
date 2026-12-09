@@ -1,0 +1,26 @@
+{
+ "write": {
+  "dark": false
+ },
+ "result": {
+  "dark": false
+ },
+ "home-stem": {
+  "dark": false
+ },
+ "home": {
+  "dark": false
+ },
+ "garden": {
+  "dark": true
+ },
+ "garden-day": {
+  "dark": false
+ },
+ "seasons": {
+  "dark": false
+ },
+ "widget-screen": {
+  "dark": false
+ }
+}
