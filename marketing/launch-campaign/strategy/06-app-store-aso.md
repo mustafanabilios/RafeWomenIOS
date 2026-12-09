@@ -1,5 +1,7 @@
 # App Store Product Page (ASO)
 
+> **Updated 9 Dec 2026 for version 1.0.1.** The live text now comes from `release/1.0.1/app-store.json` on `main`, with the full ASO study in `release/1.0.1/README.md`. Name **Rafe: Women's Calorie Tracker**, subtitle **AI Food Diary & Macro Counter**, keywords `pregnancy,breastfeeding,postpartum,period,cycle,nutrition,diet,scanner,photo,weight,loss,meal,log`. Codemagic sets them and submits each new version. The launch-plan text below is kept for history; where it differs, `main` wins. "Alternate app icons" was removed from the description (the app has none).
+
 Paid traffic is wasted if the product page doesn't convert. Ship these before Day 1.
 
 ## Text fields
@@ -40,7 +42,7 @@ Don't repeat words from the name and subtitle in the keyword field: Apple alread
 >
 > **MADE TO LIVE WITH**
 > • Water from your Home Screen widget: +250 or +500 ml, without opening the app
-> • Five themes, light and dark, and alternate app icons
+> • Five themes, in light and dark
 > • Levels that unlock gifts, including new themes and a month of Rafe Pro
 > • Export a PDF of your meals
 >
