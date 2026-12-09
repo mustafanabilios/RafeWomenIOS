@@ -1,0 +1,12 @@
+{
+  "app_id": "6821346711",
+  "name": "Screenshots: snap vs kind vs seasons",
+  "traffic_proportion": 100,
+  "locales": ["en-US"],
+  "display_type": "APP_IPHONE_67",
+  "treatments": [
+    {"name": "A · Snap first", "folder": "A-snap-first"},
+    {"name": "B · Kind by design", "folder": "B-kind-by-design"},
+    {"name": "C · Every season", "folder": "C-every-season"}
+  ]
+}

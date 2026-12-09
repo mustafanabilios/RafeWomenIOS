@@ -83,3 +83,19 @@ workflows:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
       - release/out/*
+
+  ppo-test:
+    name: Rafe Screenshot A/B Test
+    # Manual only. Each run does the next step of the App Store product page
+    # test in release/ppo/test.json: create + upload + send to App Review,
+    # then (after approval) start it. Safe to run again at any time.
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      vars:
+        APP_STORE_APPLE_ID: 6821346711
+    scripts:
+      - name: Product page test
+        script: python3 release/ppo_experiment.py
