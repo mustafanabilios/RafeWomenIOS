@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Prepare an App Store release on Codemagic, before `app-store-connect publish`.
+
+    python3 release/asc_release.py 1.0.1
+
+Reads release/<version>/app-store.json and writes release/out/:
+  beta-build-localizations.json        TestFlight "What to Test"
+  app-store-version-localizations.json description, keywords, promo text, What's New
+  release.env                          SUBMIT=1|0 and RELEASE_TYPE for the publish step
+
+When the version should go to App Review and isn't already submitted, it makes
+sure an editable App Store version exists, then sets the app name and subtitle
+(App Information), which `app-store-connect publish` can't set.
+
+Never stops the build: on any problem it logs why and writes SUBMIT=0, so the
+build still reaches TestFlight. Credentials come from the environment variables
+Codemagic injects for `integrations: app_store_connect`.
+"""
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+API = "https://api.appstoreconnect.apple.com/v1"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(ROOT, "out")
+
+# appStoreState / appVersionState values
+EDITABLE = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"}
+BUSY = {"WAITING_FOR_REVIEW", "IN_REVIEW", "WAITING_FOR_EXPORT_COMPLIANCE", "PENDING_DEVELOPER_RELEASE",
+        "PENDING_APPLE_RELEASE", "PROCESSING_FOR_APP_STORE", "PROCESSING_FOR_DISTRIBUTION", "ACCEPTED",
+        "READY_FOR_REVIEW"}
+SHIPPED = {"READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "PREORDER_READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION",
+           "DEVELOPER_REMOVED_FROM_SALE", "REMOVED_FROM_SALE"}
+# appInfo state values that can't be edited
+INFO_LOCKED = {"READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_INFO", "WAITING_FOR_REVIEW",
+               "IN_REVIEW", "ACCEPTED", "PENDING_RELEASE", "PENDING_DEVELOPER_RELEASE", "PROCESSING_FOR_APP_STORE"}
+
+
+def log(msg):
+    print(f"[release] {msg}", flush=True)
+
+
+# ---------------------------------------------------------------- auth
+
+def _b64(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _der_to_raw(der):
+    """ECDSA DER signature -> 64-byte r||s, as JWT ES256 needs."""
+    assert der[0] == 0x30
+    i = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
+    out = b""
+    for _ in range(2):
+        assert der[i] == 0x02
+        n = der[i + 1]
+        v = der[i + 2:i + 2 + n].lstrip(b"\x00")
+        out += v.rjust(32, b"\x00")
+        i += 2 + n
+    return out
+
+
+def _private_key(key_id):
+    key = os.environ.get("APP_STORE_CONNECT_PRIVATE_KEY", "")
+    if key.startswith("@file:"):
+        key = open(os.path.expanduser(key[6:])).read()
+    if "BEGIN" in key:
+        return key.replace("\\n", "\n")
+    for d in ("private_keys", "~/private_keys", "~/.private_keys", "~/.appstoreconnect/private_keys"):
+        p = os.path.join(os.path.expanduser(d), f"AuthKey_{key_id}.p8")
+        if os.path.exists(p):
+            return open(p).read()
+    raise RuntimeError("no App Store Connect private key in the environment")
+
+
+def make_token():
+    kid = os.environ.get("APP_STORE_CONNECT_KEY_IDENTIFIER")
+    iss = os.environ.get("APP_STORE_CONNECT_ISSUER_ID")
+    if not kid or not iss:
+        raise RuntimeError("APP_STORE_CONNECT_KEY_IDENTIFIER / APP_STORE_CONNECT_ISSUER_ID are not set")
+    key = _private_key(kid)
+    now = int(time.time())
+    payload = {"iss": iss, "iat": now, "exp": now + 15 * 60, "aud": "appstoreconnect-v1"}
+    header = {"alg": "ES256", "kid": kid, "typ": "JWT"}
+    try:
+        import jwt  # PyJWT, installed with codemagic-cli-tools
+        tok = jwt.encode(payload, key, algorithm="ES256", headers={"kid": kid})
+        return tok if isinstance(tok, str) else tok.decode()
+    except ImportError:
+        pass
+    signing_input = f"{_b64(json.dumps(header, separators=(',', ':')).encode())}." \
+                    f"{_b64(json.dumps(payload, separators=(',', ':')).encode())}"
+    with tempfile.NamedTemporaryFile("w", suffix=".p8", delete=False) as fh:
+        fh.write(key)
+        path = fh.name
+    try:
+        der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", path], input=signing_input.encode(),
+                             capture_output=True, check=True).stdout
+    finally:
+        os.unlink(path)
+    return f"{signing_input}.{_b64(_der_to_raw(der))}"
+
+
+class Api:
+    def __init__(self):
+        self.token = make_token()
+
+    def call(self, method, path, body=None):
+        url = path if path.startswith("http") else API + path
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(url, data=data, method=method, headers={
+            "Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                raw = resp.read()
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as err:
+            detail = err.read().decode(errors="replace")
+            raise RuntimeError(f"{method} {path} -> {err.code}: {detail[:600]}") from None
+
+    def get_all(self, path):
+        out, nxt = [], path
+        while nxt:
+            page = self.call("GET", nxt)
+            out += page.get("data", [])
+            nxt = page.get("links", {}).get("next")
+        return out
+
+
+def state_of(resource):
+    a = resource.get("attributes", {})
+    return a.get("appVersionState") or a.get("appStoreState") or a.get("state") or ""
+
+
+# ---------------------------------------------------------------- steps
+
+def write_outputs(cfg, locale, submit, reason):
+    os.makedirs(OUT, exist_ok=True)
+    tf = (cfg.get("testflight") or {}).get("what_to_test")
+    if tf:
+        with open(os.path.join(OUT, "beta-build-localizations.json"), "w") as fh:
+            json.dump([{"locale": locale, "whats_new": tf}], fh, ensure_ascii=False)
+    vl = cfg.get("version_localization") or {}
+    if vl:
+        loc = {"locale": locale}
+        loc.update({k: v for k, v in vl.items() if v})
+        with open(os.path.join(OUT, "app-store-version-localizations.json"), "w") as fh:
+            json.dump([loc], fh, ensure_ascii=False)
+    with open(os.path.join(OUT, "release.env"), "w") as fh:
+        fh.write(f"SUBMIT={1 if submit else 0}\n")
+        fh.write(f"RELEASE_TYPE={cfg.get('release_type', 'MANUAL')}\n")
+        fh.write(f"LOCALE={locale}\n")
+    log(f"{'WILL SUBMIT' if submit else 'TestFlight only'}: {reason}")
+
+
+def ensure_version(api, app_id, version, release_type):
+    """Return (ok, reason). Makes sure an editable App Store version `version` exists."""
+    versions = api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&limit=50")
+    for v in versions:
+        log(f"App Store version {v['attributes'].get('versionString')}: {state_of(v)}")
+    same = [v for v in versions if v["attributes"].get("versionString") == version]
+    for v in same:
+        st = state_of(v)
+        if st in BUSY or st in SHIPPED:
+            return False, f"version {version} is already {st}"
+    busy_other = [v for v in versions if state_of(v) in BUSY]
+    if busy_other:
+        v = busy_other[0]
+        return False, f"version {v['attributes'].get('versionString')} is {state_of(v)}; wait for it first"
+    editable = [v for v in versions if state_of(v) in EDITABLE]
+    if editable:
+        v = editable[0]
+        if v["attributes"].get("versionString") != version:
+            log(f"Renaming editable version {v['attributes'].get('versionString')} to {version}")
+            api.call("PATCH", f"/appStoreVersions/{v['id']}", {"data": {
+                "type": "appStoreVersions", "id": v["id"], "attributes": {"versionString": version}}})
+        return True, f"using editable version {version}"
+    log(f"Creating App Store version {version}")
+    api.call("POST", "/appStoreVersions", {"data": {
+        "type": "appStoreVersions",
+        "attributes": {"platform": "IOS", "versionString": version, "releaseType": release_type},
+        "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})
+    return True, f"created version {version}"
+
+
+def set_app_info(api, app_id, locale, info):
+    """Set name and subtitle on the editable App Information. Logs and carries on if Apple refuses."""
+    if not info:
+        return
+    editable = []
+    for attempt in range(4):  # a new version's editable App Information can take a moment to appear
+        infos = api.get_all(f"/apps/{app_id}/appInfos")
+        editable = [i for i in infos if state_of(i) not in INFO_LOCKED]
+        if editable:
+            break
+        time.sleep(5)
+    for i in infos:
+        log(f"App info {i['id']}: {state_of(i)}")
+    if not editable:
+        log("WARNING: no editable App Information found; name and subtitle unchanged")
+        return
+    info_id = editable[0]["id"]
+    locs = api.get_all(f"/appInfos/{info_id}/appInfoLocalizations")
+    loc = next((l for l in locs if l["attributes"].get("locale") == locale), None)
+    if loc is None:
+        log(f"WARNING: no App Information localization for {locale}; name and subtitle unchanged")
+        return
+    for field in ("name", "subtitle"):
+        value = info.get(field)
+        if not value:
+            continue
+        if loc["attributes"].get(field) == value:
+            log(f"{field} already '{value}'")
+            continue
+        try:
+            api.call("PATCH", f"/appInfoLocalizations/{loc['id']}", {"data": {
+                "type": "appInfoLocalizations", "id": loc["id"], "attributes": {field: value}}})
+            log(f"{field} set to '{value}'")
+        except RuntimeError as err:
+            log(f"WARNING: could not set {field}: {err}")
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__)
+        return
+    version = sys.argv[1].strip()
+    cfg_path = os.path.join(ROOT, version, "app-store.json")
+    if not os.path.exists(cfg_path):
+        write_outputs({}, "en-US", False, f"no {cfg_path}")
+        return
+    cfg = json.load(open(cfg_path, encoding="utf-8"))
+    app_id = os.environ.get("APP_STORE_APPLE_ID", "")
+    locale = cfg.get("locale", "en-US")
+    try:
+        api = Api()
+        app = api.call("GET", f"/apps/{app_id}")
+        locale = cfg.get("locale") or app["data"]["attributes"].get("primaryLocale") or locale
+        log(f"App {app_id}, primary locale {locale}")
+        if not cfg.get("submit_for_review"):
+            write_outputs(cfg, locale, False, "submit_for_review is off")
+            return
+        ok, reason = ensure_version(api, app_id, version, cfg.get("release_type", "MANUAL"))
+        if ok:
+            set_app_info(api, app_id, locale, cfg.get("app_info"))
+        write_outputs(cfg, locale, ok, reason)
+    except Exception as err:  # never stop the build here
+        log(f"WARNING: {err}")
+        write_outputs(cfg, locale, False, "release preparation failed")
+
+
+if __name__ == "__main__":
+    main()

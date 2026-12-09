@@ -6,7 +6,7 @@ workflows:
         - push
       branch_patterns:
         - pattern: main
-    max_build_duration: 60
+    max_build_duration: 120
     instance_type: mac_mini_m2
     integrations:
       app_store_connect: Codemagic
@@ -54,10 +54,32 @@ workflows:
           xcode-project build-ipa \
             --project "$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME"
+      - name: Publish to App Store Connect
+        script: |
+          #!/usr/bin/env bash
+          # Uploads every build to TestFlight with its "What to Test" notes.
+          # When release/<version>/app-store.json asks for review and that
+          # version isn't already submitted, it also sets the App Store page
+          # (name, subtitle, description, keywords, promo text, What's New)
+          # and submits this same build to App Review. Runs once per version:
+          # later pushes of the same version only reach TestFlight.
+          set -e
+          VERSION=$(grep -m1 -oE 'MARKETING_VERSION = [0-9.]+' "$XCODE_PROJECT/project.pbxproj" | awk '{print $3}')
+          echo "Marketing version: $VERSION"
+          python3 release/asc_release.py "$VERSION" || echo "Release preparation failed; TestFlight only"
+          SUBMIT=0; RELEASE_TYPE=MANUAL
+          [ -f release/out/release.env ] && . release/out/release.env
+          FLAGS=(--path build/ios/ipa/*.ipa)
+          if [ -f release/out/beta-build-localizations.json ]; then
+            FLAGS+=(--beta-build-localizations @file:release/out/beta-build-localizations.json)
+          fi
+          if [ "$SUBMIT" = "1" ]; then
+            FLAGS+=(--app-store --version-string "$VERSION" --release-type "$RELEASE_TYPE"
+                    --app-store-version-localizations @file:release/out/app-store-version-localizations.json
+                    --max-build-processing-wait 60)
+          fi
+          app-store-connect publish "${FLAGS[@]}"
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: false
+      - release/out/*
