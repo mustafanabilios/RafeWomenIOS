@@ -1,6 +1,7 @@
 {
   "version": "1.0.2",
   "submit_for_review": false,
+  "prepare_page": true,
   "release_type": "MANUAL",
   "app_info": {
     "name": "Rafe: Women's Calorie Tracker",

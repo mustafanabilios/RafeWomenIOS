@@ -344,9 +344,114 @@ def fill_whats_new(api, app_id, version, primary, cfg):
             log(f"WARNING: What's New for {loc}: {err}")
 
 
+def version_record(api, app_id, version):
+    found = api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&filter[versionString]={version}")
+    return found[0] if found else None
+
+
+def fill_primary(api, app_id, version, primary, cfg):
+    """The primary language's description, keywords, promo text, support URL and What's New.
+
+    When the version is submitted, `app-store-connect publish` writes these; when the page
+    is only prepared, nothing else does.
+    """
+    vl = cfg.get("version_localization") or {}
+    v = version_record(api, app_id, version)
+    if not v or not vl:
+        return
+    locs = api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations")
+    loc = next((l for l in locs if l["attributes"].get("locale") == primary), None)
+    if not loc:
+        log(f"WARNING: no {primary} localization on {version}")
+        return
+    names = {"description": "description", "keywords": "keywords", "promotional_text": "promotionalText",
+             "support_url": "supportUrl", "marketing_url": "marketingUrl", "whats_new": "whatsNew"}
+    attrs = {names[k]: val for k, val in vl.items() if k in names and val}
+    try:
+        api.call("PATCH", f"/appStoreVersionLocalizations/{loc['id']}", {"data": {
+            "type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": attrs}})
+        log(f"{primary}: {', '.join(sorted(attrs))} set")
+    except RuntimeError as err:
+        log(f"WARNING: {primary} text: {err}")
+
+
+def attach(version, build_number):
+    """After upload: wait for the build, attach it to the version page, and send it to every TestFlight group.
+
+        python3 release/asc_release.py attach 1.0.2 23
+
+    Never submits the version to App Review. Never stops the build.
+    """
+    app_id = os.environ.get("APP_STORE_APPLE_ID", "")
+    try:
+        cfg = json.load(open(os.path.join(ROOT, version, "app-store.json"), encoding="utf-8"))
+    except OSError:
+        cfg = {}
+    try:
+        api = Api()
+        build = None
+        for attempt in range(80):  # up to 40 minutes
+            api = Api()  # a fresh token: each one lasts 20 minutes
+            found = api.get_all(f"/builds?filter[app]={app_id}&filter[version]={build_number}"
+                                f"&filter[preReleaseVersion.version]={version}&limit=5")
+            build = found[0] if found else None
+            st = build["attributes"].get("processingState") if build else "NOT_FOUND"
+            if st == "VALID":
+                break
+            if st in {"FAILED", "INVALID"}:
+                log(f"WARNING: build {version} ({build_number}) is {st}")
+                return
+            if attempt % 6 == 0:
+                log(f"Build {version} ({build_number}): {st}, waiting")
+            time.sleep(30)
+        else:
+            log(f"WARNING: build {version} ({build_number}) still processing; attach it in App Store Connect")
+            return
+        log(f"Build {version} ({build_number}) is ready")
+        v = version_record(api, app_id, version)
+        if v and state_of(v) in EDITABLE:
+            api.call("PATCH", f"/appStoreVersions/{v['id']}/relationships/build",
+                     {"data": {"type": "builds", "id": build["id"]}})
+            log(f"Build {build_number} attached to the {version} App Store page (not submitted)")
+        elif v:
+            log(f"Version {version} is {state_of(v)}; build not attached")
+        if (cfg.get("testflight") or {}).get("all_groups", True):
+            beta_groups(api, app_id, build)
+    except Exception as err:  # never stop the build here
+        log(f"WARNING: attach: {err}")
+
+
+def beta_groups(api, app_id, build):
+    groups = api.get_all(f"/betaGroups?filter[app]={app_id}&limit=50")
+    external = False
+    for g in groups:
+        a = g["attributes"]
+        if a.get("isInternalGroup") and a.get("hasAccessToAllBuilds"):
+            log(f"TestFlight group “{a.get('name')}” gets every build already")
+            continue
+        try:
+            api.call("POST", f"/betaGroups/{g['id']}/relationships/builds",
+                     {"data": [{"type": "builds", "id": build["id"]}]})
+            log(f"TestFlight group “{a.get('name')}”: build added")
+            external = external or not a.get("isInternalGroup")
+        except RuntimeError as err:
+            log(f"WARNING: group {a.get('name')}: {err}")
+    if external:
+        try:
+            api.call("POST", "/betaAppReviewSubmissions", {"data": {
+                "type": "betaAppReviewSubmissions",
+                "relationships": {"build": {"data": {"type": "builds", "id": build["id"]}}}}})
+            log("Sent to TestFlight beta review for the external testers")
+        except RuntimeError as err:
+            log(f"Beta review: {err}")
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
+        return
+    if sys.argv[1] == "attach":
+        attach(sys.argv[2].strip(), sys.argv[3].strip())
         return
     version = sys.argv[1].strip()
     cfg_path = os.path.join(ROOT, version, "app-store.json")
@@ -361,15 +466,21 @@ def main():
         app = api.call("GET", f"/apps/{app_id}")
         locale = cfg.get("locale") or app["data"]["attributes"].get("primaryLocale") or locale
         log(f"App {app_id}, primary locale {locale}")
-        if not cfg.get("submit_for_review"):
+        submit = bool(cfg.get("submit_for_review"))
+        if not submit and not cfg.get("prepare_page"):
             write_outputs(cfg, locale, False, "submit_for_review is off")
             return
         ok, reason = ensure_version(api, app_id, version, cfg.get("release_type", "MANUAL"))
         if ok:
             set_app_info(api, app_id, locale, cfg.get("app_info"))
             apply_localizations(api, app_id, version, locale, cfg)
+            if not submit:
+                fill_primary(api, app_id, version, locale, cfg)
             fill_whats_new(api, app_id, version, locale, cfg)
-        write_outputs(cfg, locale, ok, reason)
+        if not submit:
+            reason = (f"page for {version} prepared, not submitted; the build is attached after upload"
+                      if ok else reason)
+        write_outputs(cfg, locale, ok and submit, reason)
     except Exception as err:  # never stop the build here
         log(f"WARNING: {err}")
         write_outputs(cfg, locale, False, "release preparation failed")

@@ -8,7 +8,7 @@ struct WhatsNewHighlight: Identifiable {
 }
 
 enum WhatsNewContent {
-    static let catalogID = "2026-12-09-v1.0.1"
+    static let catalogID = "2026-12-10-v1.0.2"
 
     static var presentationID: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "15"
@@ -16,44 +16,38 @@ enum WhatsNewContent {
     }
 
     static let title = "Fresh from the garden"
-    static let subtitle = "Six small things that make Rafe easier to live with."
+    static let subtitle = "A smarter scanner, and a few kind touches."
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
-            id: "meal-stem",
-            symbol: "leaf",
-            title: "Every meal, a growing stem",
-            detail: "Tap a meal on Home and it opens into a stem. Each leaf is one item, sized to what you logged, and together they always add up to the meal."
+            id: "barcode-portion",
+            symbol: "barcode.viewfinder",
+            title: "Scan it, see your portion",
+            detail: "Scan a barcode and the calories for your real portion come first: one serving, 100 g or your own amount. One tap adds it to your meal."
         ),
         WhatsNewHighlight(
-            id: "widget-water",
-            symbol: "drop",
-            title: "Water without opening Rafe",
-            detail: "+250 and +500 on the Home Screen widget now add water right there. The widget updates in place and Rafe saves it next time you open the app."
+            id: "nutrition-label",
+            symbol: "text.viewfinder",
+            title: "Snap any nutrition label",
+            detail: "No match for the barcode? Switch to Nutrition label and photograph the table. Rafe reads it on your iPhone and remembers it by its code."
         ),
         WhatsNewHighlight(
-            id: "amounts",
-            symbol: "scalemass",
-            title: "Your amounts, in your words",
-            detail: "200 g, 200 gr, 200 grams, 200 جرام or 200 غرام all mean the same meal now. Rafe reads amounts the same way in 10 languages."
+            id: "fair-scans",
+            symbol: "gift",
+            title: "Fair free scans",
+            detail: "A free scan is used only when you add the food or open it to adjust, never just for opening the scanner."
         ),
         WhatsNewHighlight(
-            id: "insights-theme",
-            symbol: "paintpalette",
-            title: "Insights in your colours",
-            detail: "The Insights deck follows your theme and light or dark mode, and the meals in a Garden day stay easy to read in every theme."
+            id: "garden-marks",
+            symbol: "camera.macro",
+            title: "Garden numbers you can read",
+            detail: "Blooming, light and rest days each have their own small mark in Insights, clear in every theme."
         ),
         WhatsNewHighlight(
-            id: "garden-calendar",
-            symbol: "calendar",
-            title: "A Garden you can read",
-            detail: "Every day shows its date, one petal is one meal, and each bloom stays in its own square."
-        ),
-        WhatsNewHighlight(
-            id: "polish",
-            symbol: "sparkles",
-            title: "Small polish",
-            detail: "The Home ring sits centred in Meadow, and the “Estimated by AI” badge no longer covers the meal name."
+            id: "kind-word",
+            symbol: "heart",
+            title: "A kind word",
+            detail: "Leave Rafe a review from You in one tap. Every review is read, every single one."
         )
     ]
 }

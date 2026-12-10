@@ -79,6 +79,10 @@ workflows:
                     --max-build-processing-wait 60)
           fi
           app-store-connect publish "${FLAGS[@]}"
+          if [ "$SUBMIT" != "1" ]; then
+            BUILD=$(grep -m1 -oE 'CURRENT_PROJECT_VERSION = "?[0-9]+' "$XCODE_PROJECT/project.pbxproj" | grep -oE '[0-9]+$')
+            python3 release/asc_release.py attach "$VERSION" "$BUILD" || echo "Attach step failed; the build is on TestFlight"
+          fi
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
