@@ -226,6 +226,93 @@ def set_app_info(api, app_id, locale, info):
             log(f"WARNING: could not set {field}: {err}")
 
 
+def editable_app_info(api, app_id):
+    """The App Information record a new version can still change, or None."""
+    for attempt in range(4):
+        infos = api.get_all(f"/apps/{app_id}/appInfos")
+        editable = [i for i in infos if state_of(i) not in INFO_LOCKED]
+        if editable:
+            return editable[0]["id"]
+        time.sleep(5)
+    return None
+
+
+def apply_localizations(api, app_id, version, primary, cfg):
+    """Name, subtitle and keywords for every other App Store language in `localizations`.
+
+    A language the page already has is updated in place. A language it doesn't
+    have yet is added, with its description, promotional text and What's New
+    (Apple shows the primary language's screenshots for it). Every language
+    adds its own name, subtitle and 100 keyword characters to the storefronts
+    that read it: the US store also reads Spanish (Mexico), Arabic, Russian,
+    French, Portuguese (Brazil), Chinese, Vietnamese and Korean.
+    """
+    table = cfg.get("localizations") or {}
+    if not table:
+        return
+    base = cfg.get("version_localization") or {}
+    versions = api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&filter[versionString]={version}")
+    if not versions:
+        log("WARNING: version not found while setting languages")
+        return
+    vlocs = {l["attributes"].get("locale"): l
+             for l in api.get_all(f"/appStoreVersions/{versions[0]['id']}/appStoreVersionLocalizations")}
+    info_id = editable_app_info(api, app_id)
+    ilocs = ({l["attributes"].get("locale"): l for l in api.get_all(f"/appInfos/{info_id}/appInfoLocalizations")}
+             if info_id else {})
+    privacy = cfg.get("privacy_policy_url")
+    for locale, spec in table.items():
+        if locale == primary:
+            continue
+        names = {k: spec[k] for k in ("name", "subtitle") if spec.get(k)}
+        try:
+            if locale in ilocs:
+                changed = {k: v for k, v in names.items() if ilocs[locale]["attributes"].get(k) != v}
+                if changed:
+                    api.call("PATCH", f"/appInfoLocalizations/{ilocs[locale]['id']}", {"data": {
+                        "type": "appInfoLocalizations", "id": ilocs[locale]["id"], "attributes": changed}})
+                    log(f"{locale}: name and subtitle set")
+            elif info_id and names.get("name"):
+                attrs = dict(names, locale=locale)
+                if privacy:
+                    attrs["privacyPolicyUrl"] = privacy
+                api.call("POST", "/appInfoLocalizations", {"data": {
+                    "type": "appInfoLocalizations", "attributes": attrs,
+                    "relationships": {"appInfo": {"data": {"type": "appInfos", "id": info_id}}}}})
+                log(f"{locale}: added to App Information")
+        except RuntimeError as err:
+            log(f"WARNING: {locale} name and subtitle: {err}")
+        try:
+            if locale in vlocs:
+                attrs = {}
+                if spec.get("keywords") and vlocs[locale]["attributes"].get("keywords") != spec["keywords"]:
+                    attrs["keywords"] = spec["keywords"]
+                if spec.get("promotional_text"):
+                    attrs["promotionalText"] = spec["promotional_text"]
+                if attrs:
+                    api.call("PATCH", f"/appStoreVersionLocalizations/{vlocs[locale]['id']}", {"data": {
+                        "type": "appStoreVersionLocalizations", "id": vlocs[locale]["id"], "attributes": attrs}})
+                    log(f"{locale}: keywords set")
+            else:
+                lang = locale.split("-")[0]
+                whats_new = (spec.get("whats_new") or (cfg.get("whats_new_localized") or {}).get(lang)
+                             or base.get("whats_new"))
+                attrs = {"locale": locale,
+                         "description": spec.get("description") or base.get("description"),
+                         "keywords": spec.get("keywords") or base.get("keywords"),
+                         "promotionalText": spec.get("promotional_text") or base.get("promotional_text"),
+                         "supportUrl": base.get("support_url"),
+                         "whatsNew": whats_new}
+                api.call("POST", "/appStoreVersionLocalizations", {"data": {
+                    "type": "appStoreVersionLocalizations",
+                    "attributes": {k: v for k, v in attrs.items() if v},
+                    "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions",
+                                                                    "id": versions[0]["id"]}}}}})
+                log(f"{locale}: added to version {version}")
+        except RuntimeError as err:
+            log(f"WARNING: {locale} keywords: {err}")
+
+
 def fill_whats_new(api, app_id, version, primary, cfg):
     """Apple needs What's New in every language of an update, not only the primary one.
 
@@ -280,6 +367,7 @@ def main():
         ok, reason = ensure_version(api, app_id, version, cfg.get("release_type", "MANUAL"))
         if ok:
             set_app_info(api, app_id, locale, cfg.get("app_info"))
+            apply_localizations(api, app_id, version, locale, cfg)
             fill_whats_new(api, app_id, version, locale, cfg)
         write_outputs(cfg, locale, ok, reason)
     except Exception as err:  # never stop the build here

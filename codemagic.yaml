@@ -99,3 +99,21 @@ workflows:
     scripts:
       - name: Product page test
         script: python3 release/ppo_experiment.py
+
+  store-pages:
+    name: Rafe Store Pages
+    # Manual only. Each run does the next step for the four custom product
+    # pages, the In-App Event and the featuring nomination in
+    # release/store-pages/pages.json: build + upload + nominate, send to App
+    # Review once 1.0.2 is approved, then give each page its search keywords
+    # and make it visible. Safe to run again at any time.
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      vars:
+        APP_STORE_APPLE_ID: 6821346711
+    scripts:
+      - name: Store pages
+        script: python3 release/store_pages.py
