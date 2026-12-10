@@ -1,7 +1,7 @@
 {
   "version": "1.0.2",
   "submit_for_review": false,
-  "release_type": "AFTER_APPROVAL",
+  "release_type": "MANUAL",
   "app_info": {
     "name": "Rafe: Women's Calorie Tracker",
     "subtitle": "AI Food Diary & Macro Counter"
