@@ -17,8 +17,8 @@ from screenshots. Every phone shows a real capture of the app (TestFlight,
 
 ## Files
 
-- `test.json`: test name, traffic (100% of visitors, split evenly between the
-  original and the three treatments), locales, treatments.
+- `test.json`: test name, traffic (75%, Apple's maximum with three treatments:
+  25% each, the original keeps 25% plus everyone outside the test), locales, treatments.
 - `A-quick-logging/`, `B-kind-by-design/`, `C-every-season/`: 6 screenshots each,
   1320 × 2868 (6.9-inch iPhone), uploaded in file-name order.
 - Source: `marketing/launch-campaign/source/store.py` on the
