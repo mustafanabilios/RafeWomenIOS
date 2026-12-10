@@ -27,6 +27,7 @@ struct RootView: View {
     /// soft sheet has fully gone.
     @State private var softAskWantsPlans = false
     @State private var softAskMealCount = FirstPaywallPolicy.mealsBeforeFirstAsk
+    @State private var showKindWord = false
     @AppStorage("rafe.whatsNew.lastSeenCatalogID") private var lastSeenWhatsNewID = ""
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -143,6 +144,7 @@ struct RootView: View {
             Task {
                 try? await Task.sleep(for: .seconds(2))
                 await offerFirstPaywallIfDue()
+                offerKindWordIfDue()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
@@ -169,6 +171,8 @@ struct RootView: View {
         .rafeSheet(item: softAskSheetItem, onDismiss: { softAskDismissed() }) { _ in
             softAskSheetContent
         }
+        // A kind word, right after a meal lands on her 3rd, 10th and 30th day.
+        .kindWordHost(show: $showKindWord)
         .sheet(isPresented: $showWhatsNew, onDismiss: {
             if recordWhatsNewOnDismiss {
                 lastSeenWhatsNewID = WhatsNewContent.presentationID
@@ -326,6 +330,36 @@ struct RootView: View {
         (try? modelContext.fetchCount(
             FetchDescriptor<Meal>(predicate: #Predicate<Meal> { !$0.isPantryTemplate })
         )) ?? 0
+    }
+
+    /// Distinct days with a logged meal, from her latest 300 meals.
+    private func loggedDayCount() -> Int {
+        var descriptor = FetchDescriptor<Meal>(
+            predicate: #Predicate<Meal> { !$0.isPantryTemplate },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = 300
+        let meals = (try? modelContext.fetch(descriptor)) ?? []
+        let calendar = Calendar.current
+        return Set(meals.map { calendar.startOfDay(for: $0.createdAt) }).count
+    }
+
+    /// The kind-word moment: a meal has just landed on Home and nothing else
+    /// is on screen. It never stacks on Pro, What's New or a widget route,
+    /// and RatingMoments keeps it to her 3rd, 10th and 30th day at most.
+    private func offerKindWordIfDue() {
+        let routeHasSettled = controlRouteHandledAt.map { Date().timeIntervalSince($0) > 10 } ?? true
+        guard hasOnboarded,
+              launchCurtainHasLifted,
+              paywall.activeTrigger == nil,
+              !showWhatsNew,
+              !softAskWantsPlans,
+              !showKindWord,
+              pendingControlURL == nil,
+              routeHasSettled,
+              RafePresentation.isClear,
+              RatingMoments.shouldAskAfterMeal(loggedDays: loggedDayCount()) else { return }
+        showKindWord = true
     }
 
     /// The first mention of Pro, only when FirstPaywallPolicy allows it and

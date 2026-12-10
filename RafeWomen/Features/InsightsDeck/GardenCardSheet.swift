@@ -75,21 +75,29 @@ struct GardenCardSheet: View {
         .padding(.top, 16)
     }
 
+    /// Every number in ink so each one reads on the light sheet; the colour
+    /// lives in the small mark beside it, the same marks the calendar uses.
     private var statistics: some View {
         HStack(spacing: 10) {
-            statistic(value: model.bloomingDays, label: "blooming days", color: InsightsDeckPalette.highlight)
-            statistic(value: model.lightDays, label: "light days", color: InsightsDeckPalette.summaryButter)
-            statistic(value: model.restingDays, label: "rest days", color: InsightsDeckPalette.ink)
+            statistic(value: model.bloomingDays, label: "blooming days", mark: .bloom)
+            statistic(value: model.lightDays, label: "light days", mark: .bud)
+            statistic(value: model.restingDays, label: "rest days", mark: .seed)
         }
     }
 
-    private func statistic(value: Int, label: String, color: Color) -> some View {
+    private enum StatisticMark { case bloom, bud, seed }
+
+    private func statistic(value: Int, label: String, mark: StatisticMark) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("\(value)")
-                .font(.rafeSerif(30, .semibold))
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            HStack(alignment: .center, spacing: 7) {
+                Text("\(value)")
+                    .font(.rafeSerif(30, .semibold))
+                    .foregroundStyle(InsightsDeckPalette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                statisticMark(mark)
+                    .accessibilityHidden(true)
+            }
             Text(label)
                 .font(.rafeSans(12, .medium))
                 .foregroundStyle(InsightsDeckPalette.inkSoft)
@@ -106,6 +114,29 @@ struct GardenCardSheet: View {
                 .strokeBorder(InsightsDeckPalette.ink.opacity(0.09), lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func statisticMark(_ mark: StatisticMark) -> some View {
+        switch mark {
+        case .bloom:
+            GardenBloomShape(petalCount: 5)
+                .fill(InsightsDeckPalette.summaryButter)
+                .overlay {
+                    Circle()
+                        .fill(InsightsDeckPalette.gardenPetal)
+                        .frame(width: 5, height: 5)
+                }
+                .frame(width: 17, height: 17)
+        case .bud:
+            GardenBudShape()
+                .fill(InsightsDeckPalette.highlight)
+                .frame(width: 11, height: 15)
+        case .seed:
+            Circle()
+                .fill(InsightsDeckPalette.ink.opacity(0.35))
+                .frame(width: 8, height: 8)
+        }
     }
 
     private var calendarGrid: some View {

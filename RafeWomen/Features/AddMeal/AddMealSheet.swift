@@ -238,7 +238,8 @@ struct AddMealSheet: View {
                             var reviewed = draft
                             reviewed.mealType = selectedMealType
                             pushReview(reviewed)
-                        }
+                        },
+                        mealType: selectedMealType
                     )
                 case .review(let draft):
                     MealReviewView(initialDraft: draft) {
@@ -399,7 +400,13 @@ struct AddMealSheet: View {
                     gk.gated(.camera) { openCamera() }
                 },
                 onBarcode: {
-                    gk.gated(.barcode) { openBarcode() }
+                    // A free scan is spent when food is added from the
+                    // scanner, not when it opens.
+                    if gk.state(.barcode) == .locked {
+                        gk.requestGate(.barcode)
+                    } else {
+                        openBarcode()
+                    }
                 },
                 onSavedMeals: { path.append(.savedMeals) },
                 onTalk: onTalk,

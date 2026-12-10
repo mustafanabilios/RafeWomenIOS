@@ -1,0 +1,8 @@
+{
+  "version": "1.0.2",
+  "submit_for_review": false,
+  "release_type": "MANUAL",
+  "testflight": {
+    "what_to_test": "Rafe 1.0.2. Please check:\n1. Barcode: scan a pack. The card shows the calories for your portion first, with 1 serving / 100 g / Custom and a servings stepper. \"Add to <meal>\" logs it and closes. The camera keeps running behind the card, and the torch button works.\n2. Nutrition label: in the scanner, switch to Nutrition label and photograph a nutrition table (or choose a photo). Name it, pick the portion, add. \"Check the numbers\" opens the full form.\n3. A code Rafe doesn't know: tap \"Scan its nutrition label\". After adding, scan the same code again: Rafe should know it.\n4. Free scans: opening the scanner no longer spends a free scan. Only adding food does.\n5. Insights > Garden: blooming, light and rest days are all readable in light themes, each with its small mark.\n6. You: \"Give Rafe a kind word\" opens the App Store review page in one tap. Long-press it to preview the kind-word sheet.\n7. The kind-word sheet appears by itself after a meal on your 3rd, 10th and 30th logged day (never in the first session, never over another sheet)."
+  }
+}

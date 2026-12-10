@@ -311,7 +311,9 @@ struct NutritionLabelFormView: View {
         fatText = Self.text(parsed.fat)
         fiberText = Self.text(parsed.fiber)
         portionText = Self.text(parsed.servingGrams ?? 100)
-        keepInPantry = gk.state(.savedMeals) != .locked
+        // Off by default: the product is already remembered by its code, and
+        // a Pantry save would spend one of the free saved-meal slots.
+        keepInPantry = false
     }
 
     private static func text(_ value: Double?) -> String {

@@ -52,6 +52,7 @@ struct YouView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @ObservedObject private var gk = Gatekeeper.shared
     @ObservedObject private var weightStore = WeightStore.shared
     @Query(sort: [SortDescriptor<Meal>(\.createdAt, order: .reverse)])
@@ -70,7 +71,11 @@ struct YouView: View {
     @State private var deletionConfirmation: YouDataDeletion? = nil
     @State private var shareURL: ExportShareItem? = nil
     @State private var sheetEcho: String? = nil
-    @State private var showKind = false
+    /// Set while she is on the App Store from the kind-word card, so Rafe
+    /// can thank her when she comes back.
+    @State private var kindWordAwaitingReturn = false
+    /// A long press on the kind-word card shows the sheet, for a look at it.
+    @State private var showKindWordPreview = false
     @State private var widgetUsed = false
     @AppStorage("rafe.you.appleIDMigration.v1") private var appleIDMigrationDone = false
     @AppStorage("rafe.ai.consent.v1") private var aiConsentGranted = false
@@ -93,6 +98,10 @@ struct YouView: View {
                 .padding(.horizontal, 36)
                 .padding(.vertical, 14)
             targetCard
+            SectionDivider(variant: .you)
+                .padding(.horizontal, 36)
+                .padding(.vertical, 14)
+            kindWordCard
             SectionDivider(variant: .you)
                 .padding(.horizontal, 36)
                 .padding(.vertical, 14)
@@ -163,6 +172,11 @@ struct YouView: View {
                 refreshWidgetUsed()
                 proGift.refreshExpiry()
                 Task { await SubscriptionCenter.shared.refresh() }
+                if kindWordAwaitingReturn {
+                    kindWordAwaitingReturn = false
+                    NotificationCenter.default.post(name: .rafeSheetEcho,
+                                                    object: "Thank you — kind words travel far")
+                }
             }
         }
         .task { await SubscriptionCenter.shared.configureOnce() }
@@ -192,6 +206,7 @@ struct YouView: View {
                 .rafeCenteredContent()
                 .presentationDetents([.medium, .large])
         }
+        .kindWordHost(show: $showKindWordPreview, register: false)
         .sheet(isPresented: $showAppearancePicker) {
             AppearancePickerView()
                 .rafeCenteredContent()
@@ -202,7 +217,6 @@ struct YouView: View {
                 .presentationDetents([.medium, .large])
                 .presentationBackground(Color.rafeLinen)
         }
-        .kindWordHost(show: $showKind, register: false)
         .fullScreenCover(isPresented: $showLevels) {
             LevelsView(
                 onLogMeal: {
@@ -687,9 +701,6 @@ struct YouView: View {
                  value: gk.premium ? (widgetUsed ? "On" : "3 taps") : "Premium") {
                 openWidgetCard()
             }
-            if RatingMoments.chosen == nil && gk.seedDay >= 5 {
-                kindWordRow
-            }
         }
     }
 
@@ -1014,31 +1025,47 @@ struct YouView: View {
         .buttonStyle(.plain)
     }
 
-    private var kindWordRow: some View {
-        Button { showKind = true } label: {
-            HStack(spacing: 10) {
-                ZStack {
-                    Circle().fill(Color.rafeBrand.opacity(0.12))
-                    Image(systemName: "quote.bubble")
-                        .font(.system(size: 17, weight: .regular))
+    /// One tap from You to the App Store's review page, any day.
+    private var kindWordCard: some View {
+        card {
+            Button { leaveKindWord() } label: {
+                HStack(spacing: 14) {
+                    AppIconThumb(option: AppIconStore.shared.current, size: 54)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Give Rafe a kind word")
+                            .font(.themeSerif(size: 17, weight: .bold))
+                            .foregroundStyle(Color.rafeStroke)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("A review on the App Store helps another woman find her way here.")
+                            .font(.themeSans(size: 13, weight: .medium))
+                            .foregroundStyle(Color.rafeSub)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color.rafeBrand)
+                        .accessibilityHidden(true)
                 }
-                .frame(width: 38, height: 38)
-                .accessibilityHidden(true)
-                Text("Leave a kind word")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(Color.rafeStroke)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.rafeSub.opacity(0.6))
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 9)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .highPriorityGesture(
+                LongPressGesture(minimumDuration: 0.8)
+                    .onEnded { _ in showKindWordPreview = true }
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens the App Store review page")
         }
-        .buttonStyle(.plain)
     }
 
+    private func leaveKindWord() {
+        RafeFeedback.haptic(.soft())
+        RatingMoments.registerChoice("store")
+        kindWordAwaitingReturn = true
+        openURL(RatingMoments.writeReviewURL)
+    }
 
     private func openWidgetCard() {
         if !gk.premium { _ = gk.knock(.window) }
