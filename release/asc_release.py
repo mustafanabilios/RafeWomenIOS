@@ -122,7 +122,7 @@ class Api:
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as err:
             detail = err.read().decode(errors="replace")
-            raise RuntimeError(f"{method} {path} -> {err.code}: {detail[:600]}") from None
+            raise RuntimeError(f"{method} {path} -> {err.code}: {detail[:6000]}") from None
 
     def get_all(self, path):
         out, nxt = [], path
@@ -446,6 +446,59 @@ def beta_groups(api, app_id, build):
             log(f"Beta review: {err}")
 
 
+def complete_locales(api, v, primary, cfg):
+    """App Review refuses a version while any language lacks a required field.
+
+    Fills what is empty in every language: description, keywords, support URL,
+    What's New. Text comes from that language's entry in `localizations`, else
+    the primary language's text.
+    """
+    base = cfg.get("version_localization") or {}
+    table = cfg.get("localizations") or {}
+    wn = cfg.get("whats_new_localized") or {}
+    for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations"):
+        a = l["attributes"]
+        loc = a.get("locale", "")
+        spec = table.get(loc) or {}
+        lang = loc.split("-")[0]
+        want = {
+            "description": spec.get("description") or base.get("description"),
+            "keywords": spec.get("keywords") or base.get("keywords"),
+            "supportUrl": base.get("support_url"),
+            "whatsNew": spec.get("whats_new") or wn.get(loc) or wn.get(lang) or base.get("whats_new"),
+        }
+        missing = {k: val for k, val in want.items() if val and not (a.get(k) or "").strip()}
+        if not missing:
+            continue
+        try:
+            api.call("PATCH", f"/appStoreVersionLocalizations/{l['id']}", {"data": {
+                "type": "appStoreVersionLocalizations", "id": l["id"], "attributes": missing}})
+            log(f"{loc}: filled empty {', '.join(sorted(missing))}")
+        except RuntimeError as err:
+            log(f"WARNING: {loc}: {err}")
+
+
+def explain_refusal(api, err):
+    """Turn Apple's 409 on a review item into one line per language and field."""
+    text = str(err)
+    try:
+        body = json.loads(text[text.index("{"):])
+    except ValueError:
+        log(text)
+        return
+    for e in body.get("errors", []):
+        log(f"Apple: {e.get('title')}")
+        for path, errs in (e.get("meta", {}).get("associatedErrors") or {}).items():
+            where = path
+            if "appStoreVersionLocalizations/" in path:
+                try:
+                    where = api.call("GET", path)["data"]["attributes"].get("locale", path)
+                except RuntimeError:
+                    pass
+            for x in errs:
+                log(f"  {where}: {x.get('code')} {x.get('detail') or x.get('title')}")
+
+
 def submit_version(version):
     """Send the prepared page of `version`, with the build already on TestFlight, to App Review.
 
@@ -482,6 +535,8 @@ def submit_version(version):
     except RuntimeError as err:
         log(f"WARNING: release type: {err}")
 
+    complete_locales(api, v, locale, cfg)
+
     # The build: keep the one attached, else the newest processed build of this version.
     attached = (api.call("GET", f"/appStoreVersions/{v['id']}/build").get("data") or None)
     if attached:
@@ -512,9 +567,14 @@ def submit_version(version):
     items = api.call("GET", f"/reviewSubmissions/{draft['id']}/items?include=appStoreVersion").get("data", [])
     if not any((it.get("relationships", {}).get("appStoreVersion", {}).get("data") or {}).get("id") == v["id"]
                for it in items):
-        api.call("POST", "/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
-            "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": draft["id"]}},
-            "appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}})
+        try:
+            api.call("POST", "/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+                "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": draft["id"]}},
+                "appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}})
+        except RuntimeError as err:
+            log(f"ERROR: Apple won't take {version} for review yet:")
+            explain_refusal(api, err)
+            return 1
     if len(items) > 0:
         log(f"The submission also carries {len(items)} item(s) that were already waiting in it")
     api.call("PATCH", f"/reviewSubmissions/{draft['id']}", {"data": {
