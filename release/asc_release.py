@@ -446,10 +446,90 @@ def beta_groups(api, app_id, build):
             log(f"Beta review: {err}")
 
 
+def submit_version(version):
+    """Send the prepared page of `version`, with the build already on TestFlight, to App Review.
+
+        python3 release/asc_release.py submit 1.0.2
+
+    No new build: it uses the latest processed build of that version. Re-applies the
+    page text from release/<version>/app-store.json first. Returns a process exit code.
+    """
+    app_id = os.environ.get("APP_STORE_APPLE_ID", "")
+    cfg = json.load(open(os.path.join(ROOT, version, "app-store.json"), encoding="utf-8"))
+    api = Api()
+    locale = cfg.get("locale") or api.call("GET", f"/apps/{app_id}")["data"]["attributes"].get("primaryLocale") or "en-US"
+    v = version_record(api, app_id, version)
+    if not v:
+        ok, reason = ensure_version(api, app_id, version, cfg.get("release_type", "MANUAL"))
+        log(reason)
+        if not ok:
+            return 1
+        v = version_record(api, app_id, version)
+    st = state_of(v)
+    log(f"Version {version}: {st}")
+    if st not in EDITABLE:
+        log(f"Nothing to send: {version} is {st}")
+        return 0 if st in BUSY or st in SHIPPED else 1
+
+    # The page text, again, so this run is complete on its own.
+    set_app_info(api, app_id, locale, cfg.get("app_info"))
+    apply_localizations(api, app_id, version, locale, cfg)
+    fill_primary(api, app_id, version, locale, cfg)
+    fill_whats_new(api, app_id, version, locale, cfg)
+    try:
+        api.call("PATCH", f"/appStoreVersions/{v['id']}", {"data": {"type": "appStoreVersions", "id": v["id"],
+                 "attributes": {"releaseType": cfg.get("release_type", "MANUAL")}}})
+    except RuntimeError as err:
+        log(f"WARNING: release type: {err}")
+
+    # The build: keep the one attached, else the newest processed build of this version.
+    attached = (api.call("GET", f"/appStoreVersions/{v['id']}/build").get("data") or None)
+    if attached:
+        log(f"Build {attached['attributes'].get('version')} is attached")
+    else:
+        builds = api.get_all(f"/builds?filter[app]={app_id}&filter[preReleaseVersion.version]={version}"
+                             f"&filter[processingState]=VALID&sort=-uploadedDate&limit=5")
+        if not builds:
+            log(f"ERROR: no processed build of {version} on TestFlight")
+            return 1
+        api.call("PATCH", f"/appStoreVersions/{v['id']}/relationships/build",
+                 {"data": {"type": "builds", "id": builds[0]["id"]}})
+        log(f"Build {builds[0]['attributes'].get('version')} attached")
+
+    # One review submission: reuse an open draft, else make one.
+    subs = api.get_all(f"/reviewSubmissions?filter[app]={app_id}&filter[platform]=IOS"
+                       f"&filter[state]=READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES")
+    busy = [x for x in subs if x["attributes"].get("state") != "READY_FOR_REVIEW"]
+    if busy:
+        log(f"ERROR: App Review already has a submission ({busy[0]['attributes'].get('state')}). "
+            "Wait for it, or remove it in App Store Connect, then run this again.")
+        return 1
+    draft = next((x for x in subs if x["attributes"].get("state") == "READY_FOR_REVIEW"), None)
+    if not draft:
+        draft = api.call("POST", "/reviewSubmissions", {"data": {
+            "type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+            "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})["data"]
+    items = api.call("GET", f"/reviewSubmissions/{draft['id']}/items?include=appStoreVersion").get("data", [])
+    if not any((it.get("relationships", {}).get("appStoreVersion", {}).get("data") or {}).get("id") == v["id"]
+               for it in items):
+        api.call("POST", "/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+            "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": draft["id"]}},
+            "appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}})
+    if len(items) > 0:
+        log(f"The submission also carries {len(items)} item(s) that were already waiting in it")
+    api.call("PATCH", f"/reviewSubmissions/{draft['id']}", {"data": {
+        "type": "reviewSubmissions", "id": draft["id"], "attributes": {"submitted": True}}})
+    log(f"Sent {version} to App Review. Release: {cfg.get('release_type', 'MANUAL')} "
+        "(after approval, press Release in App Store Connect)")
+    return 0
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
         return
+    if sys.argv[1] == "submit":
+        sys.exit(submit_version(sys.argv[2].strip()))
     if sys.argv[1] == "attach":
         attach(sys.argv[2].strip(), sys.argv[3].strip())
         return

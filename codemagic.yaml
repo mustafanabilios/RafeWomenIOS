@@ -104,6 +104,24 @@ workflows:
       - name: Product page test
         script: python3 release/ppo_experiment.py
 
+  submit-review:
+    name: Rafe Submit for Review
+    # Manual only, no build. Sends the App Store page of the version in
+    # MARKETING_VERSION, with its newest processed TestFlight build, to App
+    # Review. Run it after "Rafe iOS Release" has put the build on TestFlight.
+    max_build_duration: 20
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      vars:
+        APP_STORE_APPLE_ID: 6821346711
+    scripts:
+      - name: Submit for review
+        script: |
+          VERSION=$(grep -m1 -oE 'MARKETING_VERSION = [0-9.]+' RafeWomen.xcodeproj/project.pbxproj | awk '{print $3}')
+          python3 release/asc_release.py submit "$VERSION"
+
   store-pages:
     name: Rafe Store Pages
     # Manual only. Each run does the next step for the four custom product
