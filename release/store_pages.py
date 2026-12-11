@@ -142,7 +142,7 @@ def build_pages(api, app_id, cfg):
 def show_pages(api, app_id, cfg, built):
     """After approval: keywords from the approved keyword field, then visible."""
     live = api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS"
-                       f"&filter[appStoreState]=READY_FOR_SALE,READY_FOR_DISTRIBUTION&limit=5")
+                       f"&filter[appStoreState]=READY_FOR_SALE&limit=5")
     if not live:
         raise Stop("No version is live yet, so there are no approved keywords to give the pages.")
     vlocs = api.get_all(f"/appStoreVersions/{live[0]['id']}/appStoreVersionLocalizations")
@@ -247,7 +247,9 @@ def build_event(api, app_id, cfg):
 
 def nominate(api, app_id, cfg, event):
     nom = cfg["nomination"]
-    existing = api.get_all(f"/nominations?filter[state]=DRAFT,SUBMITTED&filter[relatedApps]={app_id}&limit=50")
+    existing = []
+    for state in ("DRAFT", "SUBMITTED"):  # Apple takes one state per request
+        existing += api.get_all(f"/nominations?filter[state]={state}&filter[relatedApps]={app_id}&limit=50")
     if any(n["attributes"].get("name") == nom["name"] for n in existing):
         log(f"Nomination “{nom['name']}”: already sent")
         return
@@ -330,7 +332,7 @@ def main():
     if pending:
         need = cfg.get("requires_version")
         live = api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS"
-                           f"&filter[appStoreState]=READY_FOR_SALE,READY_FOR_DISTRIBUTION&limit=5")
+                           f"&filter[appStoreState]=READY_FOR_SALE&limit=5")
         shown = live[0]["attributes"].get("versionString") if live else None
         if need and shown != need and not (shown and _newer(shown, need)):
             raise Stop(f"Pages, event and nomination are ready. They show {need}'s scanner, so they go to "
