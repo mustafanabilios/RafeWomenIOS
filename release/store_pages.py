@@ -206,7 +206,7 @@ def build_event(api, app_id, cfg):
     found = find_event(api, app_id, ev["reference_name"])
     attrs = {"referenceName": ev["reference_name"], "badge": ev["badge"], "purpose": ev["purpose"],
              "priority": ev["priority"], "purchaseRequirement": ev["purchase_requirement"],
-             "primaryLocale": cfg["locale"]}
+             "primaryLocale": cfg["locale"], "deepLink": ev["deep_link"]}
     if found is None:
         attrs["territorySchedules"] = schedule(api, ev)
         found = api.call("POST", "/appEvents", {"data": {"type": "appEvents", "attributes": attrs,
@@ -219,7 +219,8 @@ def build_event(api, app_id, cfg):
     if state != "REJECTED":
         # Dates move with each run until the event is sent, so they never fall in the past.
         api.call("PATCH", f"/appEvents/{found['id']}", {"data": {"type": "appEvents", "id": found["id"],
-                                                                "attributes": {"territorySchedules": schedule(api, ev)}}})
+                                                                "attributes": {"territorySchedules": schedule(api, ev),
+                                                                               "deepLink": ev["deep_link"]}}})
     text = {"name": ev["name"], "shortDescription": ev["short_description"], "longDescription": ev["long_description"]}
     locs = api.get_all(f"/appEvents/{found['id']}/localizations")
     loc = next((l for l in locs if l["attributes"].get("locale") == cfg["locale"]), None)
