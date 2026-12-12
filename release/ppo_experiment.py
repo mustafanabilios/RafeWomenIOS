@@ -187,7 +187,7 @@ def wait_processed(api, ids, timeout=300):
 def live_locales(api, app_id):
     """Every localization of the version on the App Store, primary first."""
     live = api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS"
-                       f"&filter[appStoreState]=READY_FOR_SALE,READY_FOR_DISTRIBUTION&limit=5")
+                       f"&filter[appStoreState]=READY_FOR_SALE&limit=5")
     if not live:
         raise RuntimeError("no version is live on the App Store; a test needs one")
     primary = api.call("GET", f"/apps/{app_id}")["data"]["attributes"].get("primaryLocale")
@@ -260,6 +260,15 @@ def main():
     if exp and state not in EDITABLE:
         raise Stop(f"The test is in state {state}; nothing this workflow can do.")
     if not exp:
+        others = [e for e in api.get_all(f"/apps/{app_id}/appStoreVersionExperimentsV2?limit=50")
+                  if e["attributes"].get("state") not in DONE
+                  and (e["attributes"].get("startDate") or e["attributes"].get("state") in IN_REVIEW | APPROVED)]
+        if others:
+            o = others[0]["attributes"]
+            raise Stop(f"Another test, “{o.get('name')}”, is {o.get('state')}"
+                       f"{' (running since ' + o['startDate'] + ')' if o.get('startDate') else ''}. Apple runs one test "
+                       "at a time: let it finish, or stop it in App Store Connect > Product Page Optimization, "
+                       "then run this again.")
         exp = create_experiment(api, app_id, cfg)
     exp_id = exp["id"]
     locales = cfg["locales"] if cfg["locales"] != "all" else live_locales(api, app_id)
