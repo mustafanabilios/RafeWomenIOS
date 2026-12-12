@@ -1,18 +1,35 @@
 import SwiftUI
 @preconcurrency import AVFoundation
 import UIKit
+import PhotosUI
 
-final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+/// The scanner's camera. It reads codes, photographs nutrition labels through
+/// the same session, and keeps running behind the result card. Every capture
+/// call runs on `sessionQueue`.
+final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate, AVCapturePhotoCaptureDelegate {
     var onCode: (String) -> Void = { _ in }
     private let session = AVCaptureSession()
     private let meta = AVCaptureMetadataOutput()
+    private let photoOutput = AVCapturePhotoOutput()
     private let sessionQueue = DispatchQueue(label: "rafe.barcode.capture", qos: .userInitiated)
     private var preview: AVCaptureVideoPreviewLayer!
+    private var device: AVCaptureDevice?
     private var isActive = false
     private var isPaused = false
-    private var stopped = false
+    private var readsCodes = true
+    private var forLabels = false
+    /// Set when a code is read. Later codes are ignored until the screen arms
+    /// again, while the camera itself keeps running behind the card.
+    private var holding = false
     private var configured = false
     private var armToken: UUID?
+    private var torchIsOn = false
+    private var zoomForCodes: CGFloat = 1
+    private var photoCompletion: ((Data?) -> Void)?
+
+    /// Whether the back camera has a torch.
+    static let hasTorch: Bool =
+        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)?.hasTorch ?? false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -40,27 +57,107 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate 
         meta.metadataObjectTypes = meta.availableMetadataObjectTypes.filter { type in
             supportedTypes.contains { $0.rawValue == type.rawValue }
         }
+        // Nutrition labels are photographed through this same camera. A phone
+        // that can't add the photo output still scans codes.
+        if session.canAddOutput(photoOutput) {
+            session.addOutput(photoOutput)
+            if session.canSetSessionPreset(.photo) { session.sessionPreset = .photo }
+        }
+        self.device = device
         return true
     }
 
-    func updateCamera(active: Bool, paused: Bool, armToken: UUID) {
+    /// Phones whose main camera can't focus close (most Pro models since the
+    /// iPhone 13 Pro) get a little zoom for codes: held where the lens can
+    /// focus, a pack still fills the frame. Labels always get the full view.
+    private func codeZoom(for device: AVCaptureDevice) -> CGFloat {
+        let minimumFocus = CGFloat(device.minimumFocusDistance) // millimetres, -1 when unknown
+        guard minimumFocus > 100 else { return 1 }
+        return min(minimumFocus / 100, 2, device.activeFormat.videoMaxZoomFactor)
+    }
+
+    private func applyZoom(_ factor: CGFloat) {
+        guard let device else { return }
+        let target = min(max(1, factor), device.activeFormat.videoMaxZoomFactor)
+        guard abs(device.videoZoomFactor - target) > 0.01 else { return }
+        do {
+            try device.lockForConfiguration()
+            device.videoZoomFactor = target
+            device.unlockForConfiguration()
+        } catch {}
+    }
+
+    private func applyTorch(_ on: Bool) {
+        guard let device, device.hasTorch, device.isTorchModeSupported(.on), torchIsOn != on else { return }
+        do {
+            try device.lockForConfiguration()
+            device.torchMode = on ? .on : .off
+            device.unlockForConfiguration()
+            torchIsOn = on
+        } catch {
+            torchIsOn = false
+        }
+    }
+
+    func updateCamera(active: Bool, paused: Bool, armToken: UUID,
+                      readsCodes: Bool = true, forLabels: Bool = false, torch: Bool = false) {
         sessionQueue.async { [weak self] in
             guard let self else { return }
-            let shouldRearm = self.armToken != armToken
-            let stateChanged = self.isActive != active || self.isPaused != paused
-            guard shouldRearm || stateChanged else { return }
-            self.armToken = armToken
+            if self.armToken != armToken {
+                self.armToken = armToken
+                self.holding = false
+            }
+            let modeChanged = self.forLabels != forLabels
             self.isActive = active
             self.isPaused = paused
-            if shouldRearm { self.stopped = false }
+            self.readsCodes = readsCodes
+            self.forLabels = forLabels
 
-            guard active, !paused, !self.stopped else {
+            guard active, !paused else {
+                self.applyTorch(false)
                 if self.session.isRunning { self.session.stopRunning() }
                 return
             }
-            if !self.configured { self.configured = self.configure() }
-            guard self.configured, !self.session.isRunning else { return }
-            self.session.startRunning()
+            if !self.configured {
+                self.configured = self.configure()
+                guard self.configured, let device = self.device else { return }
+                self.zoomForCodes = self.codeZoom(for: device)
+                self.applyZoom(forLabels ? 1 : self.zoomForCodes)
+            } else if modeChanged {
+                self.applyZoom(forLabels ? 1 : self.zoomForCodes)
+            }
+            if !self.session.isRunning { self.session.startRunning() }
+            self.applyTorch(torch)
+        }
+    }
+
+    /// Photographs the frame for the label reader. Answers nil when the
+    /// camera can't take a picture right now.
+    func capturePhoto(_ completion: @escaping (Data?) -> Void) {
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            guard self.configured, self.session.isRunning, self.photoCompletion == nil,
+                  self.session.outputs.contains(self.photoOutput) else {
+                DispatchQueue.main.async { completion(nil) }
+                return
+            }
+            if let connection = self.photoOutput.connection(with: .video),
+               connection.isVideoRotationAngleSupported(90) {
+                connection.videoRotationAngle = 90
+            }
+            self.photoCompletion = completion
+            self.photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
+        }
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto,
+                     error: Error?) {
+        let data = error == nil ? photo.fileDataRepresentation() : nil
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            let completion = self.photoCompletion
+            self.photoCompletion = nil
+            DispatchQueue.main.async { completion?(data) }
         }
     }
 
@@ -79,14 +176,10 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate 
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject],
                         from connection: AVCaptureConnection) {
-        guard isActive, !isPaused, !stopped,
+        guard isActive, !isPaused, readsCodes, !holding,
               let machineCode = objects.first as? AVMetadataMachineReadableCodeObject,
               let code = machineCode.stringValue, !code.isEmpty else { return }
-        stopped = true
-        sessionQueue.async { [weak self] in
-            guard let self, self.session.isRunning else { return }
-            self.session.stopRunning()
-        }
+        holding = true
         DispatchQueue.main.async { [weak self] in
             RafeFeedback.haptic(.rigid(0.5))
             self?.onCode(code)
@@ -106,21 +199,44 @@ struct ScannerPreview: UIViewControllerRepresentable {
     var isActive: Bool = true
     var isPaused: Bool = false
     var armToken: UUID
+    var readsCodes: Bool = true
+    var forLabels: Bool = false
+    var torchOn: Bool = false
+    /// A new value takes one photo through the scanner's camera.
+    var shotToken: UUID? = nil
+    var onPhoto: (Data?) -> Void = { _ in }
+
+    final class Coordinator {
+        var lastShot: UUID?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> ScannerVC {
         let viewController = ScannerVC()
-        viewController.onCode = onCode
-        viewController.updateCamera(active: isActive, paused: isPaused, armToken: armToken)
+        context.coordinator.lastShot = shotToken
+        apply(to: viewController)
         return viewController
     }
 
     func updateUIViewController(_ viewController: ScannerVC, context: Context) {
-        viewController.onCode = onCode
-        viewController.updateCamera(active: isActive, paused: isPaused, armToken: armToken)
+        apply(to: viewController)
+        if let shotToken, context.coordinator.lastShot != shotToken {
+            context.coordinator.lastShot = shotToken
+            let deliver = onPhoto
+            viewController.capturePhoto { data in deliver(data) }
+        }
     }
 
-    static func dismantleUIViewController(_ viewController: ScannerVC, coordinator: ()) {
-        viewController.updateCamera(active: false, paused: true, armToken: UUID())
+    private func apply(to viewController: ScannerVC) {
+        viewController.onCode = onCode
+        viewController.updateCamera(active: isActive, paused: isPaused, armToken: armToken,
+                                    readsCodes: readsCodes, forLabels: forLabels, torch: torchOn)
+    }
+
+    static func dismantleUIViewController(_ viewController: ScannerVC, coordinator: Coordinator) {
+        viewController.updateCamera(active: false, paused: true, armToken: UUID(),
+                                    readsCodes: false, forLabels: false, torch: false)
     }
 }
 
@@ -157,6 +273,8 @@ enum ProductLookup {
     }
 }
 
+/// One camera, two modes: barcodes and nutrition labels. Every outcome lands
+/// in one card at the bottom while the camera keeps running behind it.
 struct ScannerScreen: View {
     var onDismiss: () -> Void
     var onAdd: (String, Double, Double, Double, Double, Double) -> Void   // name,kcal,p,c,f,grams
@@ -164,9 +282,15 @@ struct ScannerScreen: View {
     /// Optional review hand-off. Present only where the caller owns a review
     /// flow, so every existing call site keeps compiling.
     var onReview: ((MealDraft) -> Void)? = nil
+    /// The meal the food joins, so the button can say "Add to Lunch".
+    var mealType: MealType? = nil
+
+    enum Mode { case barcode, label }
+    enum Phase { case scan, lookup, ready, unknown, failed, reading, label }
+
+    @State private var mode: Mode = .barcode
     @State private var phase: Phase = .scan
     @State private var code = ""
-    @State private var grams: Double = 100
     @State private var meal: BarcodeMemory.Meal? = nil
     @State private var manualCode = ""
     @State private var manualError: String?
@@ -174,13 +298,29 @@ struct ScannerScreen: View {
     @State private var manualTimeout: Task<Void, Never>? = nil
     @FocusState private var manualFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lookupTask: Task<Void, Never>? = nil
     @State private var scanToken = UUID()
-    /// Kept for the label-OCR follow-up; the full record behind the card.
+    /// The full record behind the card, when it came from a library.
     @State private var product: BarcodeProduct? = nil
     @State private var lookupFailure: BarcodeLookupError? = nil
     @State private var miss: Miss = .notFound
-    @State private var showLabelCapture = false
+    @State private var torchOn = false
+    // The portion the card counts.
+    @State private var portion: PortionChoice = .hundred
+    @State private var servings: Double = 1
+    @State private var customGramsText = ""
+    @FocusState private var customFocused: Bool
+    // The label reader.
+    @State private var shotToken: UUID? = nil
+    @State private var pickerItem: PhotosPickerItem? = nil
+    @State private var labelTask: Task<Void, Never>? = nil
+    @State private var labelReading: ParsedNutritionLabel? = nil
+    @State private var labelImage: UIImage? = nil
+    @State private var labelProductName = ""
+    @State private var labelError: String? = nil
+    @State private var isShooting = false
+    @FocusState private var nameFocused: Bool
     /// One presentation at a time: the manual sheet and the label form share
     /// a single state so they can never fight over the sheet slot.
     private enum ScannerSheet: String, Identifiable {
@@ -195,35 +335,50 @@ struct ScannerScreen: View {
         case partial(name: String, brand: String?)
         case invalidCode
     }
-    enum Phase { case scan, lookup, ready, unknown, failed }
+    private enum PortionChoice: Equatable { case serving, hundred, custom }
+    /// The product's own serving, or the amount she logged last time.
+    private struct Serving {
+        var grams: Double
+        var isUsual: Bool
+    }
+    /// Calories and macros for one portion.
+    private struct Portion {
+        var kcal: Double
+        var p: Double
+        var c: Double
+        var f: Double
+    }
+
     var body: some View {
         ZStack {
             ScannerPreview(
                 onCode: { c in code = c; resolve(c) },
-                isActive: scenePhase == .active && activeSheet == nil && !showLabelCapture,
-                isPaused: activeSheet != nil || showLabelCapture,
-                armToken: scanToken
+                isActive: scenePhase == .active && activeSheet == nil,
+                isPaused: activeSheet != nil,
+                armToken: scanToken,
+                readsCodes: mode == .barcode && phase == .scan,
+                forLabels: mode == .label,
+                torchOn: torchOn,
+                shotToken: shotToken,
+                onPhoto: { data in handleLabelPhoto(data) }
             )
             .ignoresSafeArea()
-            VStack {
-                HStack { Button { lookupTask?.cancel(); onDismiss() } label: { xIcon }; Spacer() }
-                    .padding(16)
+            cameraChrome
+            if showsCard { cardLayer }
+            if phase == .reading { readingOverlay }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .animation(cardAnimation, value: phase)
+        .animation(cardAnimation, value: mode)
+        .navigationBarBackButtonHidden()
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                RoundedRectangle(cornerRadius: 24)
-                    .fill(phase == .scan ? .clear : mintish.opacity(0.08))
-                    .stroke(mintish, lineWidth: phase == .scan ? 2 : 3)
-                    .frame(width: 250, height: 150)
-                Text(hint).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white).padding(.top, 14)
-                Spacer()
-                Button { activeSheet = .manual } label: {
-                    Label("Enter code manually", systemImage: "character.viewfinder")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 18).padding(.vertical, 12)
-                        .background(Capsule().fill(.black.opacity(0.55)))
-                }.padding(.bottom, 30)
+                Button("Done") {
+                    nameFocused = false
+                    customFocused = false
+                }
             }
-            if phase == .ready || phase == .unknown || phase == .failed { resultCard }
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -232,44 +387,956 @@ struct ScannerScreen: View {
             case .labelForm:
                 NutritionLabelFormView(
                     code: code,
-                    initialName: labelName,
+                    initialName: formName,
                     initialBrand: labelBrand,
+                    parsed: labelReading ?? ParsedNutritionLabel(),
+                    labelImage: labelImage,
+                    mealType: mealType ?? MealDraft.guessedMealType(),
                     onReview: { draft in openReview(draft) },
-                    onAdd: onAdd
+                    onAdd: { name, kcal, protein, carbs, fat, grams in
+                        Gatekeeper.shared.consume(.barcode)
+                        onAdd(name, kcal, protein, carbs, fat, grams)
+                    }
                 )
             }
-        }
-        .fullScreenCover(isPresented: $showLabelCapture) {
-            NutritionLabelCaptureView(
-                code: code,
-                initialName: labelName,
-                initialBrand: labelBrand,
-                onReview: { draft in openReview(draft) },
-                onAdd: onAdd
-            )
         }
         .onChange(of: isLookingUp) { _, busy in
             if !busy && manualBusy { finishManual() }
         }
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            pickerItem = nil
+            Task { @MainActor in
+                let data = try? await item.loadTransferable(type: Data.self)
+                handleLabelPhoto(data)
+            }
+        }
         .onDisappear {
             lookupTask?.cancel()
+            labelTask?.cancel()
             manualTimeout?.cancel()
         }
     }
+
+    // MARK: - State
+
     private var isLookingUp: Bool { phase == .lookup }
+    private var showsCard: Bool { [.ready, .unknown, .failed, .label].contains(phase) }
+    private var cardAnimation: Animation? { reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86) }
     private var mintish: Color { Color(red: 0.561, green: 0.839, blue: 0.729) }
-    private var xIcon: some View {
-        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(mintish).frame(width: 38, height: 38)
-            .background(Circle().fill(.black.opacity(0.45)))
+    private var addTitle: String { mealType.map { "Add to \($0.title)" } ?? "Add to today" }
+
+    // MARK: - Camera chrome
+
+    private var cameraChrome: some View {
+        VStack(spacing: 0) {
+            topBar
+            if showsCard {
+                if mode == .barcode {
+                    reticle.padding(.top, 20)
+                }
+                Spacer()
+            } else {
+                Spacer(minLength: 16)
+                reticle
+                hintLine
+                Spacer(minLength: 16)
+                bottomControls
+            }
+        }
     }
+
+    private var topBar: some View {
+        HStack {
+            Button { close() } label: { chromeCircle("xmark") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close the scanner")
+            Spacer()
+            if ScannerVC.hasTorch {
+                Button {
+                    torchOn.toggle()
+                    RafeFeedback.haptic(.selection)
+                } label: {
+                    chromeCircle(torchOn ? "flashlight.on.fill" : "flashlight.off.fill", active: torchOn)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(torchOn ? "Turn the torch off" : "Turn the torch on")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+
+    private func chromeCircle(_ symbol: String, active: Bool = false) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(active ? Color.black : mintish)
+            .frame(width: 44, height: 44)
+            .background(Circle().fill(active ? mintish : Color.black.opacity(0.45)))
+            .contentShape(Circle())
+    }
+
+    private var reticle: some View {
+        let found = showsCard
+        let size = mode == .label ? CGSize(width: 270, height: 300) : CGSize(width: 250, height: 150)
+        return RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .fill(found ? mintish.opacity(0.08) : .clear)
+            .stroke(mintish, lineWidth: found ? 3 : 2)
+            .frame(width: size.width, height: size.height)
+            .accessibilityHidden(true)
+    }
+
+    private var hintLine: some View {
+        Text(hint)
+            .font(.themeSans(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(.black.opacity(0.45)))
+            .padding(.top, 14)
+            .padding(.horizontal, 24)
+    }
+
     private var hint: String {
-        switch phase { case .scan: "point at the code — Rafe reads it herself"
-                       case .lookup: "reading the code…"
-                       case .ready: "got it 🌿"
-                       case .unknown: "the world doesn't know this code — yet"
-                       case .failed: "couldn't reach the food library — try again" }
+        if mode == .label {
+            return labelError ?? "fill the frame with the nutrition table"
+        }
+        switch phase {
+        case .lookup: return "reading the code…"
+        default: return "point at the code — Rafe reads it herself"
+        }
     }
+
+    private var bottomControls: some View {
+        VStack(spacing: 18) {
+            if mode == .label {
+                labelCaptureRow
+            } else {
+                Button { activeSheet = .manual } label: {
+                    Label("Enter code manually", systemImage: "character.viewfinder")
+                        .font(.themeSans(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 44)
+                        .background(Capsule().fill(.black.opacity(0.55)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            if FeatureFlags.nutritionLabelOCR {
+                modeSwitch
+            }
+        }
+        .padding(.bottom, 20)
+    }
+
+    private var modeSwitch: some View {
+        HStack(spacing: 4) {
+            modeButton("Barcode", systemImage: "barcode.viewfinder", target: .barcode)
+            modeButton("Nutrition label", systemImage: "text.viewfinder", target: .label)
+        }
+        .padding(4)
+        .background(Capsule().fill(.black.opacity(0.55)))
+    }
+
+    private func modeButton(_ title: String, systemImage: String, target: Mode) -> some View {
+        let selected = mode == target
+        return Button { switchMode(to: target) } label: {
+            Label(title, systemImage: systemImage)
+                .font(.themeSans(size: 14, weight: .semibold))
+                .foregroundStyle(selected ? Color.black.opacity(0.85) : Color.white)
+                .lineLimit(1)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(selected ? Color.white : Color.clear))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var labelCaptureRow: some View {
+        HStack {
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                Image(systemName: "photo.on.rectangle")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                    .background(Circle().fill(.black.opacity(0.55)))
+            }
+            .accessibilityLabel("Choose a photo of the nutrition label")
+            Spacer()
+            Button { takeLabelPhoto() } label: {
+                ZStack {
+                    PetalRing()
+                    Circle().fill(Color.white).frame(width: 58, height: 58)
+                }
+                .frame(width: 86, height: 86)
+            }
+            .buttonStyle(.plain)
+            .disabled(phase != .scan || isShooting)
+            .accessibilityLabel("Photograph the nutrition label")
+            Spacer()
+            Color.clear.frame(width: 52, height: 52)
+        }
+        .padding(.horizontal, 36)
+    }
+
+    private var readingOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+            VStack(spacing: 12) {
+                ProgressView().tint(mintish)
+                Text("Reading the label…")
+                    .font(.themeSerif(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+                Text("On this phone — nothing is uploaded.")
+                    .font(.themeSans(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            .padding(24)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.black.opacity(0.6)))
+        }
+        .transition(.opacity)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Card
+
+    private var cardLayer: some View {
+        ViewThatFits(in: .vertical) {
+            cardSurface
+            ScrollView { cardSurface }
+                .scrollBounceBehavior(.basedOnSize)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private var cardSurface: some View {
+        resultCard
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.rafeOat))
+            .shadow(color: .black.opacity(0.25), radius: 20, y: -4)
+    }
+
+    @ViewBuilder
+    private var resultCard: some View {
+        switch phase {
+        case .ready:
+            if let meal { portionCard(header: AnyView(productHeader(meal)), isLabel: false) }
+        case .label:
+            if labelPer100 != nil {
+                portionCard(header: AnyView(labelHeader), isLabel: true)
+            } else {
+                labelIncompleteCard
+            }
+        case .unknown:
+            missCard
+        case .failed:
+            failedCard
+        case .scan, .lookup, .reading:
+            EmptyView()
+        }
+    }
+
+    private func portionCard(header: AnyView, isLabel: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            if let values = nutrition(for: portionGrams) {
+                heroLine(values)
+                macroLine(values)
+            }
+            if let note = cardNote(isLabel: isLabel) {
+                Text(note)
+                    .font(.themeSans(size: 13, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            portionChips
+            if portion == .serving, serving != nil { servingsRow }
+            if portion == .custom { customRow }
+            addButton(isLabel: isLabel)
+            secondaryRow(isLabel: isLabel)
+        }
+    }
+
+    private func productHeader(_ meal: BarcodeMemory.Meal) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(meal.name)
+                .font(.themeSerif(size: 21, weight: .bold))
+                .foregroundStyle(Color.rafeStroke)
+                .fixedSize(horizontal: false, vertical: true)
+            if let product {
+                subtitle(for: product)
+                    .font(.themeSans(size: 13, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .tint(Color.rafeBrand)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Remembered on this phone")
+                    .font(.themeSans(size: 13, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+            }
+        }
+    }
+
+    /// "<brand> · <quantity> · <source>", the source linked where it has a page.
+    private func subtitle(for product: BarcodeProduct) -> Text {
+        let base = BarcodeProductMapper.subtitle(for: product)
+        switch product.source {
+        case .openFoodFacts:
+            var line = AttributedString(base.map { "\($0) · " } ?? "")
+            var source = AttributedString("Open Food Facts (ODbL)")
+            source.link = URL(string: "https://world.openfoodfacts.org/product/\(product.gtin)") ?? RafeLegal.openFoodFactsURL
+            line.append(source)
+            return Text(line)
+        case .usdaBranded:
+            return Text(verbatim: [base, "USDA FoodData Central"].compactMap { $0 }.joined(separator: " · "))
+        case .userSaved:
+            return Text(verbatim: [base, "Saved by you"].compactMap { $0 }.joined(separator: " · "))
+        }
+    }
+
+    private var labelHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("Name this product", text: $labelProductName)
+                .font(.themeSerif(size: 20, weight: .bold))
+                .foregroundStyle(Color.rafeStroke)
+                .focused($nameFocused)
+                .submitLabel(.done)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.rafeSurf))
+                .accessibilityLabel("Product name")
+            Text(code.isEmpty ? "Read from the label on this phone"
+                              : "Read from the label on this phone · remembered by its code")
+                .font(.themeSans(size: 13, weight: .medium))
+                .foregroundStyle(Color.rafeSub)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func cardNote(isLabel: Bool) -> String? {
+        if isLabel {
+            guard let reading = labelReading, !reading.lowConfidence.isEmpty else { return nil }
+            return "Some numbers were hard to read — tap Check the numbers to compare."
+        }
+        return product?.needsReview == true ? "Numbers look unusual — check them on review." : nil
+    }
+
+    private func heroLine(_ values: Portion) -> some View {
+        let number = Text(Self.wholeNumber(values.kcal))
+            .font(.themeSerif(size: 42, weight: .semibold))
+            .foregroundStyle(Color.rafeStroke)
+        let unit = Text("kcal")
+            .font(.themeSans(size: 16, weight: .semibold))
+            .foregroundStyle(Color.rafeSub)
+        let phrase = Text(portionPhrase)
+            .font(.themeSans(size: 14, weight: .medium))
+            .foregroundStyle(Color.rafeSub)
+        return Text("\(number) \(unit)  \(phrase)")
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(Self.wholeNumber(values.kcal)) kilocalories \(portionPhrase)")
+    }
+
+    private func macroLine(_ values: Portion) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) { macroItems(values) }
+            VStack(alignment: .leading, spacing: 6) { macroItems(values) }
+        }
+    }
+
+    @ViewBuilder
+    private func macroItems(_ values: Portion) -> some View {
+        macroItem("Protein", values.p, Color.rafeBrand)
+        macroItem("Carbs", values.c, Color.rafeButter)
+        macroItem("Fat", values.f, Color.rafePeri)
+    }
+
+    private func macroItem(_ title: String, _ grams: Double, _ color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 9, height: 9)
+            Text("\(title) \(Self.wholeNumber(grams)) g")
+                .font(.themeSans(size: 14, weight: .medium))
+                .foregroundStyle(Color.rafeStroke)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var portionChips: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { chipButtons }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) { chipButtons }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Portion")
+    }
+
+    @ViewBuilder
+    private var chipButtons: some View {
+        if let serving {
+            chip(serving.isUsual ? "Your usual · \(Self.gramsText(serving.grams)) g"
+                                 : "1 serving · \(Self.gramsText(serving.grams)) g", .serving)
+        }
+        chip("100 g", .hundred)
+        chip("Custom", .custom)
+    }
+
+    private func chip(_ title: String, _ choice: PortionChoice) -> some View {
+        let selected = portion == choice
+        return Button { select(choice) } label: {
+            Text(title)
+                .font(.themeSans(size: 14, weight: .semibold))
+                .foregroundStyle(selected ? Color.rafeOnBrand : Color.rafeStroke)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(selected ? Color.rafeBrand : Color.rafeSurf))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var servingsRow: some View {
+        HStack(spacing: 12) {
+            Text(serving?.isUsual == true ? "Times" : "Servings")
+                .font(.themeSans(size: 15, weight: .semibold))
+                .foregroundStyle(Color.rafeStroke)
+            Spacer()
+            stepButton("minus", label: "Less", enabled: servings > 0.5) {
+                servings = max(0.5, servings - 0.5)
+            }
+            Text(Self.gramsText(servings))
+                .font(.themeSans(size: 17, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(Color.rafeStroke)
+                .frame(minWidth: 32)
+                .accessibilityLabel("\(Self.gramsText(servings)) servings")
+            stepButton("plus", label: "More", enabled: servings < 10) {
+                servings = min(10, servings + 0.5)
+            }
+        }
+    }
+
+    private func stepButton(_ symbol: String, label: String, enabled: Bool,
+                            action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            RafeFeedback.haptic(.selection)
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.rafeStroke)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color.rafeSurf))
+                .opacity(enabled ? 1 : 0.4)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+
+    private var customRow: some View {
+        HStack(spacing: 12) {
+            Text("Amount")
+                .font(.themeSans(size: 15, weight: .semibold))
+                .foregroundStyle(Color.rafeStroke)
+            Spacer()
+            HStack(spacing: 6) {
+                TextField("100", text: $customGramsText)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .font(.themeSans(size: 17, weight: .bold))
+                    .foregroundStyle(Color.rafeStroke)
+                    .focused($customFocused)
+                    .frame(width: 72)
+                    .accessibilityLabel("Amount in grams")
+                Text("g")
+                    .font(.themeSans(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.rafeSub)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(Color.rafeSurf))
+        }
+    }
+
+    private func addButton(isLabel: Bool) -> some View {
+        let enabled = isLabel
+            ? !labelProductName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            : true
+        return Button {
+            if isLabel { addFromLabel() } else { addFromBarcode() }
+        } label: {
+            Text(enabled ? addTitle : "Name it to add")
+                .font(.themeSans(size: 17, weight: .bold))
+                .foregroundStyle(Color.rafeOnBrand)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 52)
+                .background(Capsule().fill(Color.rafeBrand))
+                .opacity(enabled ? 1 : 0.45)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
+
+    private func secondaryRow(isLabel: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 28) { secondaryButtons(isLabel: isLabel) }
+            VStack(spacing: 0) { secondaryButtons(isLabel: isLabel) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func secondaryButtons(isLabel: Bool) -> some View {
+        if isLabel {
+            textButton("Check the numbers", tint: Color.rafeBrand) { activeSheet = .labelForm }
+            textButton("Retake", tint: Color.rafeSub) { retakeLabel() }
+        } else {
+            if let product, onReview != nil {
+                textButton("Review & adjust", tint: Color.rafeBrand) { review(product) }
+            }
+            textButton("Scan another", tint: Color.rafeSub) { scanAnother() }
+        }
+    }
+
+    private func textButton(_ title: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.themeSans(size: 15, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func primaryButton(_ title: String, symbol: String? = nil,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                if let symbol { Image(systemName: symbol) }
+                Text(title)
+            }
+            .font(.themeSans(size: 16, weight: .semibold))
+            .foregroundStyle(Color.rafeOnBrand)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 50)
+            .background(Capsule().fill(Color.rafeBrand))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func outlinedButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.themeSans(size: 15, weight: .semibold))
+                .foregroundStyle(Color.rafeBrand)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 48)
+                .background(Capsule().strokeBorder(Color.rafeBrand, lineWidth: 1.4))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var labelIncompleteCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Some numbers didn't come through.")
+                .font(.themeSerif(size: 20, weight: .bold))
+                .foregroundStyle(Color.rafeStroke)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(missingLabelLine)
+                .font(.themeSans(size: 14, weight: .medium))
+                .foregroundStyle(Color.rafeSub)
+                .fixedSize(horizontal: false, vertical: true)
+            primaryButton("Fill in the rest") { activeSheet = .labelForm }
+            textButton("Retake", tint: Color.rafeSub) { retakeLabel() }
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var missingLabelLine: String {
+        guard let reading = labelReading else { return "" }
+        var missing: [String] = []
+        if reading.kcal == nil { missing.append("energy") }
+        if reading.protein == nil { missing.append("protein") }
+        if reading.carbs == nil { missing.append("carbs") }
+        if reading.fat == nil { missing.append("fat") }
+        if reading.basis == .perServing, reading.servingGrams == nil { missing.append("the serving size") }
+        guard !missing.isEmpty else { return "Check what Rafe read, then add it." }
+        return "Rafe couldn't read \(ListFormatter.localizedString(byJoining: missing)). Type them in and it's done."
+    }
+
+    private var missCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            missTitleView
+            Text(missBody)
+                .font(.themeSans(size: 14, weight: .medium))
+                .foregroundStyle(Color.rafeSub)
+                .fixedSize(horizontal: false, vertical: true)
+            if miss != .invalidCode {
+                if FeatureFlags.nutritionLabelOCR {
+                    primaryButton("Scan its nutrition label", symbol: "text.viewfinder") { scanLabelForCode() }
+                }
+                outlinedButton("Describe it in words") { onDescribe(code); onDismiss() }
+                outlinedButton("Type the numbers") { activeSheet = .labelForm }
+            }
+            textButton("Scan another", tint: Color.rafeSub) { scanAnother() }
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var failedCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("couldn't reach the food library — try again")
+                .font(.themeSerif(size: 20, weight: .bold))
+                .foregroundStyle(Color.rafeStroke)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(failureDetail)
+                .font(.themeSans(size: 14, weight: .medium))
+                .foregroundStyle(Color.rafeSub)
+                .fixedSize(horizontal: false, vertical: true)
+            primaryButton("Try again") { retry() }
+            if FeatureFlags.nutritionLabelOCR {
+                outlinedButton("Scan its nutrition label") { scanLabelForCode() }
+            }
+            textButton("Scan another", tint: Color.rafeSub) { scanAnother() }
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private var missTitleView: some View {
+        switch miss {
+        case .notFound:
+            Text("We don't know this one yet.")
+                .font(.themeSerif(size: 20, weight: .bold))
+                .foregroundStyle(Color.rafeStroke)
+                .fixedSize(horizontal: false, vertical: true)
+        case .partial(let name, _):
+            Text(partialTitle(name))
+                .font(.themeSerif(size: 20))
+                .foregroundStyle(Color.rafeStroke)
+                .fixedSize(horizontal: false, vertical: true)
+        case .invalidCode:
+            Text("That code isn't a food barcode.")
+                .font(.themeSerif(size: 20, weight: .bold))
+                .foregroundStyle(Color.rafeStroke)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// "Found <name>, but not its numbers" with the name held in bold.
+    private func partialTitle(_ name: String) -> AttributedString {
+        var title = AttributedString("Found \(name), but not its numbers")
+        if let range = title.range(of: name) {
+            title[range].inlinePresentationIntent = .stronglyEmphasized
+        }
+        return title
+    }
+
+    private var missBody: String {
+        switch miss {
+        case .notFound, .partial:
+            "Scan its nutrition label once — Rafe reads it on your phone and remembers it by its code."
+        case .invalidCode:
+            "Point at the black-and-white barcode on the pack."
+        }
+    }
+
+    private var failureDetail: String {
+        switch lookupFailure {
+        case .offline: "you look offline — the product library needs a connection"
+        case .timeout: "the library took too long to answer"
+        case .rateLimited: "too many scans in a minute — give it a moment"
+        case .network, .none: "the connection dropped on the way"
+        }
+    }
+
+    private var labelName: String {
+        if case .partial(let name, _) = miss { return name }
+        return ""
+    }
+
+    private var labelBrand: String {
+        if case .partial(_, let brand) = miss { return brand ?? "" }
+        return ""
+    }
+
+    /// The name the label form starts with: what she typed, or the library's.
+    private var formName: String {
+        let typed = labelProductName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? labelName : typed
+    }
+
+    // MARK: - Portion
+
+    /// The product's own serving, or the amount she logged last time.
+    private var serving: Serving? {
+        if phase == .label {
+            guard let grams = labelReading?.servingGrams, grams > 0 else { return nil }
+            return Serving(grams: min(grams, 1000), isUsual: false)
+        }
+        if let product {
+            let stated = product.servingQuantityGrams
+                ?? product.servingSizeDescription.flatMap(BarcodeServingParser.grams)
+            guard let grams = stated, grams > 0 else { return nil }
+            return Serving(grams: min(grams, 1000), isUsual: false)
+        }
+        if let meal, abs(meal.grams - 100) > 0.5, meal.grams > 0 {
+            return Serving(grams: meal.grams, isUsual: true)
+        }
+        return nil
+    }
+
+    private var portionGrams: Double {
+        switch portion {
+        case .serving: return (serving?.grams ?? 100) * servings
+        case .hundred: return 100
+        case .custom: return customGrams ?? 100
+        }
+    }
+
+    private var customGrams: Double? {
+        guard let value = Double(Self.normalizedDecimal(customGramsText)), value > 0 else { return nil }
+        return min(value, 2000)
+    }
+
+    private var portionPhrase: String {
+        let grams = Self.gramsText(portionGrams)
+        switch portion {
+        case .serving:
+            if serving?.isUsual == true {
+                return servings == 1 ? "for your usual (\(grams) g)"
+                                     : "for \(Self.gramsText(servings)) × your usual (\(grams) g)"
+            }
+            return servings == 1 ? "for 1 serving (\(grams) g)"
+                                 : "for \(Self.gramsText(servings)) servings (\(grams) g)"
+        case .hundred, .custom:
+            return "for \(grams) g"
+        }
+    }
+
+    /// Calories and macros for a portion. Library products prefer their own
+    /// per-serving numbers, nutrient by nutrient, like the review screen.
+    private func nutrition(for grams: Double) -> Portion? {
+        let factor = grams / 100
+        if phase == .label {
+            guard let per100 = labelPer100 else { return nil }
+            return Portion(kcal: per100.kcal * factor, p: per100.p * factor,
+                           c: per100.c * factor, f: per100.f * factor)
+        }
+        guard let meal else { return nil }
+        var values = Portion(kcal: meal.kcalPer100 * factor, p: meal.p * factor,
+                             c: meal.c * factor, f: meal.f * factor)
+        if let product {
+            let exact = BarcodeProductMapper.nutrition(for: product, portionGrams: grams)
+            if let kcal = exact.kcal { values.kcal = kcal }
+            if let protein = exact.proteinGrams { values.p = protein }
+            if let carbs = exact.carbohydrateGrams { values.c = carbs }
+            if let fat = exact.fatGrams { values.f = fat }
+        }
+        return values
+    }
+
+    /// The label's numbers per 100 g, once every one of them was read.
+    private var labelPer100: Portion? {
+        guard let reading = labelReading,
+              let kcal = reading.kcal, let protein = reading.protein,
+              let carbs = reading.carbs, let fat = reading.fat else { return nil }
+        var factor = 1.0
+        if reading.basis == .perServing {
+            guard let servingGrams = reading.servingGrams, servingGrams > 0 else { return nil }
+            factor = 100 / servingGrams
+        }
+        let clean = BarcodeQuality.sanitized(BarcodeNutrition(
+            kcal: kcal * factor,
+            proteinGrams: protein * factor,
+            carbohydrateGrams: carbs * factor,
+            fatGrams: fat * factor
+        ))
+        guard let cleanKcal = clean.kcal, let cleanProtein = clean.proteinGrams,
+              let cleanCarbs = clean.carbohydrateGrams, let cleanFat = clean.fatGrams else { return nil }
+        return Portion(kcal: cleanKcal, p: cleanProtein, c: cleanCarbs, f: cleanFat)
+    }
+
+    private func preparePortion() {
+        servings = 1
+        customGramsText = ""
+        portion = serving != nil ? .serving : .hundred
+    }
+
+    private func select(_ choice: PortionChoice) {
+        guard portion != choice else { return }
+        RafeFeedback.haptic(.selection)
+        if choice == .custom, customGrams == nil {
+            customGramsText = Self.gramsText(portionGrams)
+        }
+        portion = choice
+    }
+
+    // MARK: - Actions
+
+    private func close() {
+        lookupTask?.cancel()
+        labelTask?.cancel()
+        onDismiss()
+    }
+
+    private func addFromBarcode() {
+        guard var remembered = meal, let values = nutrition(for: portionGrams) else { return }
+        let grams = portionGrams
+        remembered.grams = grams
+        BarcodeMemory.remember(code, remembered)
+        commitAdd(name: remembered.name, values, grams: grams)
+    }
+
+    private func addFromLabel() {
+        let name = labelProductName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let per100 = labelPer100,
+              let values = nutrition(for: portionGrams) else { return }
+        let grams = portionGrams
+        if !code.isEmpty {
+            BarcodeLookupService.shared.saveUserProduct(
+                BarcodeMemory.Meal(name: name, kcalPer100: per100.kcal, p: per100.p,
+                                   c: per100.c, f: per100.f, grams: grams),
+                rawCode: code
+            )
+        }
+        commitAdd(name: name, values, grams: grams)
+    }
+
+    /// A free scan is spent only here, when food is actually added.
+    private func commitAdd(name: String, _ values: Portion, grams: Double) {
+        nameFocused = false
+        customFocused = false
+        Gatekeeper.shared.consume(.barcode)
+        onAdd(name, values.kcal, values.p, values.c, values.f, grams)
+        onDismiss()
+    }
+
+    private func review(_ product: BarcodeProduct) {
+        openReview(product.makeDraft(portionGrams: portionGrams,
+                                     mealType: mealType ?? MealDraft.guessedMealType()))
+    }
+
+    /// Hands the draft to the caller's review flow and leaves the scanner.
+    private func openReview(_ draft: MealDraft) {
+        activeSheet = nil
+        Gatekeeper.shared.consume(.barcode)
+        let action = onReview
+        onDismiss()
+        action?(draft)
+    }
+
+    private func switchMode(to target: Mode, keepCode: Bool = false) {
+        guard mode != target else { return }
+        RafeFeedback.haptic(.selection)
+        lookupTask?.cancel()
+        labelTask?.cancel()
+        nameFocused = false
+        customFocused = false
+        labelError = nil
+        if !keepCode {
+            code = ""
+            miss = .notFound
+        }
+        mode = target
+        phase = .scan
+        if target == .barcode { scanToken = UUID() }
+    }
+
+    /// From a code the libraries don't know: photograph its label, keeping the
+    /// code so Rafe remembers the product next time.
+    private func scanLabelForCode() {
+        if labelProductName.isEmpty { labelProductName = labelName }
+        switchMode(to: .label, keepCode: true)
+    }
+
+    private func takeLabelPhoto() {
+        guard phase == .scan, !isShooting else { return }
+        isShooting = true
+        labelError = nil
+        RafeFeedback.haptic(.rigid(0.4))
+        shotToken = UUID()
+    }
+
+    private func handleLabelPhoto(_ data: Data?) {
+        isShooting = false
+        guard mode == .label, phase == .scan else { return }
+        guard let data else {
+            labelError = "that photo didn't come through — try once more"
+            return
+        }
+        labelError = nil
+        phase = .reading
+        labelTask?.cancel()
+        labelTask = Task { @MainActor in
+            let prepared = await Task.detached(priority: .userInitiated) {
+                ScannerScreen.prepareLabelPhoto(data)
+            }.value
+            guard !Task.isCancelled else { return }
+            guard let prepared else {
+                failLabel("that photo couldn't be read — try another one")
+                return
+            }
+            do {
+                let lines = try await NutritionLabelOCR.recognize(prepared.cgImage, orientation: prepared.orientation)
+                guard !Task.isCancelled else { return }
+                let reading = NutritionLabelParser.parse(lines: lines)
+                guard !reading.isEmpty else {
+                    failLabel("no numbers found — fill the frame with the table and try again")
+                    return
+                }
+                showLabel(reading, image: prepared.image)
+            } catch is CancellationError {
+                if phase == .reading { phase = .scan }
+            } catch {
+                failLabel("Rafe couldn't read that label — try again, or type the numbers")
+            }
+        }
+    }
+
+    private func showLabel(_ reading: ParsedNutritionLabel, image: UIImage) {
+        labelReading = reading
+        labelImage = image
+        if labelProductName.isEmpty { labelProductName = labelName }
+        RafeFeedback.haptic(.success)
+        phase = .label
+        preparePortion()
+    }
+
+    private func failLabel(_ message: String) {
+        RafeFeedback.haptic(.warning)
+        labelError = message
+        phase = .scan
+    }
+
+    private func retakeLabel() {
+        labelTask?.cancel()
+        labelReading = nil
+        labelImage = nil
+        labelError = nil
+        nameFocused = false
+        customFocused = false
+        phase = .scan
+    }
+
     private func resolve(_ c: String) {
         guard phase == .scan || phase == .failed else { return }
         guard FeatureFlags.barcodePipelineV2 else {
@@ -277,7 +1344,13 @@ struct ScannerScreen: View {
             return
         }
         code = c
-        if let m = BarcodeMemory.recall(c) { meal = m; grams = m.grams; product = nil; phase = .ready; return }
+        if let m = BarcodeMemory.recall(c) {
+            meal = m
+            product = nil
+            preparePortion()
+            phase = .ready
+            return
+        }
         phase = .lookup
         lookupFailure = nil
         lookupTask?.cancel()
@@ -287,30 +1360,37 @@ struct ScannerScreen: View {
             apply(outcome)
         }
     }
-    /// The pre-flag path, byte for byte.
+
+    /// The pre-flag path.
     private func resolveLegacy(_ c: String) {
-        if let m = BarcodeMemory.recall(c) { meal = m; grams = m.grams; phase = .ready; return }
+        if let m = BarcodeMemory.recall(c) {
+            meal = m
+            preparePortion()
+            phase = .ready
+            return
+        }
         phase = .lookup
         Task {
             if let h = await ProductLookup.fetch(c) {
                 let kcal = h.kcalPer100 ?? 0
                 meal = BarcodeMemory.Meal(name: h.brand.map { "\(h.name) · \($0)" } ?? h.name,
                     kcalPer100: kcal, p: h.p ?? 0, c: h.c ?? 0, f: h.f ?? 0, grams: 100)
-                grams = 100; phase = .ready
+                preparePortion()
+                phase = .ready
             } else {
                 RafeFeedback.haptic(.warning)
                 phase = .unknown
             }
         }
     }
+
     private func apply(_ outcome: BarcodeLookupOutcome) {
         switch outcome {
         case .found(let found):
             RafeFeedback.haptic(.success)
-            let remembered = BarcodeProductMapper.memoryMeal(from: found)
             product = found
-            meal = remembered
-            grams = remembered.grams
+            meal = BarcodeProductMapper.memoryMeal(from: found)
+            preparePortion()
             phase = .ready
         case .partial(let name, let brand):
             RafeFeedback.haptic(.warning)
@@ -338,238 +1418,40 @@ struct ScannerScreen: View {
             phase = .failed
         }
     }
+
     private func retry() {
         let attempted = code
         phase = .scan
         guard !attempted.isEmpty else { scanAnother(); return }
         resolve(attempted)
     }
+
     private func scanAnother() {
         lookupTask?.cancel()
         lookupTask = nil
+        labelTask?.cancel()
         meal = nil
         product = nil
         lookupFailure = nil
         miss = .notFound
-        showLabelCapture = false
         activeSheet = nil
         code = ""
-        grams = 100
         manualCode = ""
+        labelReading = nil
+        labelImage = nil
+        labelProductName = ""
+        labelError = nil
+        nameFocused = false
+        customFocused = false
+        portion = .hundred
+        servings = 1
+        customGramsText = ""
         phase = .scan
         scanToken = UUID()
     }
-    private var failureDetail: String {
-        switch lookupFailure {
-        case .offline: "you look offline — the product library needs a connection"
-        case .timeout: "the library took too long to answer"
-        case .rateLimited: "too many scans in a minute — give it a moment"
-        case .network, .none: "the connection dropped on the way"
-        }
-    }
-    private var scanAnotherButton: some View {
-        Button { scanAnother() } label: {
-            Text("Scan another").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.rafeSub)
-        }
-        .padding(.top, 2)
-    }
-    private var labelName: String {
-        if case .partial(let name, _) = miss { return name }
-        return ""
-    }
-    private var labelBrand: String {
-        if case .partial(_, let brand) = miss { return brand ?? "" }
-        return ""
-    }
-    /// Hands the draft to the caller's review flow and leaves the scanner.
-    private func openReview(_ draft: MealDraft) {
-        activeSheet = nil
-        showLabelCapture = false
-        let action = onReview
-        onDismiss()
-        action?(draft)
-    }
-    @ViewBuilder
-    private var missTitleView: some View {
-        switch miss {
-        case .notFound:
-            Text("We don't know this one yet.")
-                .font(.themeSerif(size: 19, weight: .bold))
-                .foregroundStyle(Color.rafeStroke)
-                .fixedSize(horizontal: false, vertical: true)
-        case .partial(let name, _):
-            Text(partialTitle(name))
-                .font(.themeSerif(size: 19))
-                .foregroundStyle(Color.rafeStroke)
-                .fixedSize(horizontal: false, vertical: true)
-        case .invalidCode:
-            Text("That code isn't a food barcode.")
-                .font(.themeSerif(size: 19, weight: .bold))
-                .foregroundStyle(Color.rafeStroke)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-    /// "Found <name>, but not its numbers" with the name held in bold.
-    private func partialTitle(_ name: String) -> AttributedString {
-        var title = AttributedString("Found \(name), but not its numbers")
-        if let range = title.range(of: name) {
-            title[range].inlinePresentationIntent = .stronglyEmphasized
-        }
-        return title
-    }
-    private var missBody: String {
-        switch miss {
-        case .notFound, .partial:
-            "Snap its nutrition label once — Rafe reads it on your phone and remembers it by its code."
-        case .invalidCode:
-            "Point at the black-and-white barcode on the pack."
-        }
-    }
-    private func primaryLabel(_ title: String) -> some View {
-        Text(title).font(.system(size: 14.5, weight: .semibold))
-            .foregroundStyle(Color.rafeOnBrand).frame(maxWidth: .infinity)
-            .padding(.vertical, 14).background(Capsule().fill(Color.rafeBrand))
-    }
-    private func outlinedLabel(_ title: String, symbol: String? = nil) -> some View {
-        HStack(spacing: 6) {
-            if let symbol { Image(systemName: symbol) }
-            Text(title)
-        }
-        .font(.system(size: 14, weight: .semibold))
-        .foregroundStyle(Color.rafeBrand)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 13)
-        .background(Capsule().strokeBorder(Color.rafeBrand, lineWidth: 1.4))
-    }
-    @ViewBuilder
-    private func sourceLine(_ product: BarcodeProduct) -> some View {
-        switch product.source {
-        case .openFoodFacts:
-            Link(destination: URL(string: "https://world.openfoodfacts.org/product/\(product.gtin)") ?? RafeLegal.openFoodFactsURL) {
-                HStack(spacing: 4) {
-                    Text("Product data from Open Food Facts (ODbL)")
-                    Image(systemName: "arrow.up.right")
-                }
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Color.rafeSub)
-            }
-            .accessibilityLabel("Product data from Open Food Facts, opens the product page")
-        case .usdaBranded:
-            Text("USDA FoodData Central")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Color.rafeSub)
-        case .userSaved:
-            Text("Saved by you")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Color.rafeSub)
-        }
-    }
-    private func reviewButton(_ product: BarcodeProduct) -> some View {
-        Button {
-            openReview(product.makeDraft(portionGrams: grams, mealType: MealDraft.guessedMealType()))
-        } label: {
-            outlinedLabel("Review & adjust")
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Review and adjust this product")
-    }
-    private var resultCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if phase == .failed {
-                Text("couldn't reach the food library — try again")
-                    .font(.themeSerif(size: 19, weight: .bold))
-                    .foregroundStyle(Color.rafeStroke)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(failureDetail)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color.rafeSub)
-                Button { retry() } label: { primaryLabel("Try again") }
-                if FeatureFlags.nutritionLabelOCR {
-                    Button { showLabelCapture = true } label: {
-                        outlinedLabel("Snap the nutrition label", symbol: "text.viewfinder")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Snap the nutrition label instead")
-                }
-                scanAnotherButton
-            } else if let m = meal {
-                Text(m.name).font(.themeSerif(size: 19, weight: .bold))
-                    .foregroundStyle(Color.rafeStroke)
-                if let product, let subtitle = BarcodeProductMapper.subtitle(for: product) {
-                    Text(subtitle).font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.rafeSub)
-                }
-                Text("per 100 g · \(Int(m.kcalPer100)) kcal").font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.rafeSub)
-                Text("P \(Int(m.p.rounded())) g · C \(Int(m.c.rounded())) g · F \(Int(m.f.rounded())) g per 100 g")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Color.rafeSub)
-                if product?.needsReview == true {
-                    Text("Numbers look unusual — check them on review.")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.rafeSub)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(spacing: 10) {
-                    Button { grams = max(10, grams - 25) } label: { stepL("−") }
-                    Text("\(Int(grams)) g").font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color.rafeStroke)
-                    Button { grams = min(1000, grams + 25) } label: { stepL("＋") }
-                }
-                Button {
-                    let f = grams / 100
-                    BarcodeMemory.remember(code, m)
-                    onAdd(m.name, m.kcalPer100 * f, m.p * f, m.c * f, m.f * f, grams)
-                    onDismiss()
-                } label: {
-                    primaryLabel("Add to today")
-                }
-                if let product, onReview != nil {
-                    reviewButton(product)
-                }
-                if let product {
-                    sourceLine(product)
-                }
-            } else {
-                missTitleView
-                Text(missBody)
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.rafeSub)
-                    .fixedSize(horizontal: false, vertical: true)
-                if miss != .invalidCode {
-                    if FeatureFlags.nutritionLabelOCR {
-                        Button { showLabelCapture = true } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "text.viewfinder")
-                                Text("Snap the nutrition label")
-                            }
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(Color.rafeOnBrand)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(Capsule().fill(Color.rafeBrand))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Snap the nutrition label")
-                    }
-                    Button { onDescribe(code); onDismiss() } label: {
-                        outlinedLabel("Describe it in words")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Describe this product in words")
-                    Button { activeSheet = .labelForm } label: {
-                        outlinedLabel("Type the numbers")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Type the nutrition numbers yourself")
-                }
-                scanAnotherButton
-            }
-        }
-        .padding(18)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.rafeSurf))
-        .padding(.horizontal, 20).padding(.bottom, 40)
-        .frame(maxHeight: .infinity, alignment: .bottom)
-    }
+
+    // MARK: - Manual code entry
+
     private var manualEntrySheet: some View {
         NavigationStack {
             ScrollView {
@@ -627,20 +1509,7 @@ struct ScannerScreen: View {
         .interactiveDismissDisabled(manualBusy)
         .onAppear { manualFocused = true }
     }
-    /// Keeps ASCII digits and converts Arabic-Indic (٠-٩) and Persian (۰-۹)
-    /// digits; drops spaces, dashes and everything else.
-    nonisolated static func normalizedBarcodeDigits(_ s: String) -> String {
-        var out = ""
-        for u in s.unicodeScalars {
-            switch u.value {
-            case 0x30...0x39: out.unicodeScalars.append(u)
-            case 0x660...0x669: out += String(u.value - 0x660)
-            case 0x6F0...0x6F9: out += String(u.value - 0x6F0)
-            default: continue
-            }
-        }
-        return out
-    }
+
     private func submitManualCode() {
         let entered = Self.normalizedBarcodeDigits(manualCode)
         guard !entered.isEmpty else {
@@ -673,6 +1542,7 @@ struct ScannerScreen: View {
             finishManual()
         }
     }
+
     /// Closes the manual sheet once its lookup has an answer.
     private func finishManual() {
         manualTimeout?.cancel()
@@ -681,6 +1551,7 @@ struct ScannerScreen: View {
         manualCode = ""
         if activeSheet == .manual { activeSheet = nil }
     }
+
     /// A lookup that never answers must never trap the user in the sheet.
     private func scheduleManualTimeout() {
         manualTimeout?.cancel()
@@ -690,12 +1561,85 @@ struct ScannerScreen: View {
             if manualBusy { finishManual() }
         }
     }
-    private func stepL(_ t: String) -> some View {
-        Text(t).font(.system(size: 16, weight: .bold)).foregroundStyle(Color.rafeStroke)
-            .frame(width: 40, height: 40).background(Circle().fill(Color.rafeOat))
+
+    // MARK: - Formatting and parsing
+
+    /// Keeps ASCII digits and converts Arabic-Indic (٠-٩) and Persian (۰-۹)
+    /// digits; drops spaces, dashes and everything else.
+    nonisolated static func normalizedBarcodeDigits(_ s: String) -> String {
+        var out = ""
+        for u in s.unicodeScalars {
+            switch u.value {
+            case 0x30...0x39: out.unicodeScalars.append(u)
+            case 0x660...0x669: out += String(u.value - 0x660)
+            case 0x6F0...0x6F9: out += String(u.value - 0x6F0)
+            default: continue
+            }
+        }
+        return out
+    }
+
+    /// A typed amount with Arabic-Indic or Persian digits and either decimal
+    /// mark ("١٢٫٥", "12,5") read as a plain number string ("12.5").
+    nonisolated static func normalizedDecimal(_ s: String) -> String {
+        var out = ""
+        for u in s.unicodeScalars {
+            switch u.value {
+            case 0x30...0x39: out.unicodeScalars.append(u)
+            case 0x660...0x669: out += String(u.value - 0x660)
+            case 0x6F0...0x6F9: out += String(u.value - 0x6F0)
+            case 0x2E, 0x2C, 0x66B: out += "."
+            default: continue
+            }
+        }
+        return out
+    }
+
+    nonisolated static func wholeNumber(_ value: Double) -> String {
+        String(Int(value.rounded()))
+    }
+
+    /// "45", "12.5": at most one decimal, none when it's a whole number.
+    nonisolated static func gramsText(_ value: Double) -> String {
+        let rounded = (value * 10).rounded() / 10
+        return rounded == rounded.rounded() ? String(Int(rounded)) : String(rounded)
+    }
+
+    /// Downscales to 2000 px on the long edge and keeps the picture upright.
+    nonisolated static func prepareLabelPhoto(_ data: Data)
+        -> (cgImage: CGImage, orientation: CGImagePropertyOrientation, image: UIImage)? {
+        guard let image = UIImage(data: data) else { return nil }
+        let longest = max(image.size.width, image.size.height)
+        guard longest > 0 else { return nil }
+        if longest <= 2000, let cgImage = image.cgImage {
+            return (cgImage, cgOrientation(image.imageOrientation), image)
+        }
+        let scale = 2000 / longest
+        let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        // Drawing bakes the orientation in, so the result is already upright.
+        guard let cgImage = rendered.cgImage else { return nil }
+        return (cgImage, .up, rendered)
+    }
+
+    nonisolated private static func cgOrientation(_ orientation: UIImage.Orientation) -> CGImagePropertyOrientation {
+        switch orientation {
+        case .up: return .up
+        case .upMirrored: return .upMirrored
+        case .down: return .down
+        case .downMirrored: return .downMirrored
+        case .left: return .left
+        case .leftMirrored: return .leftMirrored
+        case .right: return .right
+        case .rightMirrored: return .rightMirrored
+        @unknown default: return .up
+        }
     }
 }
-
 
 
 // MARK: - Meal-photo camera capture session

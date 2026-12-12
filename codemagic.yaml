@@ -79,6 +79,10 @@ workflows:
                     --max-build-processing-wait 60)
           fi
           app-store-connect publish "${FLAGS[@]}"
+          if [ "$SUBMIT" != "1" ]; then
+            BUILD=$(grep -m1 -oE 'CURRENT_PROJECT_VERSION = "?[0-9]+' "$XCODE_PROJECT/project.pbxproj" | grep -oE '[0-9]+$')
+            python3 release/asc_release.py attach "$VERSION" "$BUILD" || echo "Attach step failed; the build is on TestFlight"
+          fi
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
@@ -99,3 +103,39 @@ workflows:
     scripts:
       - name: Product page test
         script: python3 release/ppo_experiment.py
+
+  submit-review:
+    name: Rafe Submit for Review
+    # Manual only, no build. Sends the App Store page of the version in
+    # MARKETING_VERSION, with its newest processed TestFlight build, to App
+    # Review. Run it after "Rafe iOS Release" has put the build on TestFlight.
+    max_build_duration: 20
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      vars:
+        APP_STORE_APPLE_ID: 6821346711
+    scripts:
+      - name: Submit for review
+        script: |
+          VERSION=$(grep -m1 -oE 'MARKETING_VERSION = [0-9.]+' RafeWomen.xcodeproj/project.pbxproj | awk '{print $3}')
+          python3 release/asc_release.py submit "$VERSION"
+
+  store-pages:
+    name: Rafe Store Pages
+    # Manual only. Each run does the next step for the four custom product
+    # pages, the In-App Event and the featuring nomination in
+    # release/store-pages/pages.json: build + upload + nominate, send to App
+    # Review once 1.0.2 is approved, then give each page its search keywords
+    # and make it visible. Safe to run again at any time.
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      vars:
+        APP_STORE_APPLE_ID: 6821346711
+    scripts:
+      - name: Store pages
+        script: python3 release/store_pages.py

@@ -547,7 +547,8 @@ struct HomeDashboardView: View {
                     }
                 },
                 onKeepFree: {
-                    UserDefaults.standard.set(true, forKey: "rafe.rate.harvestPending")
+                    // No kind-word ask here: right after a choice about Pro is
+                    // the wrong moment. It comes after a meal lands instead.
                     HarvestLogic.choice = "free"
                     GraceLogic.registerOpen()
                     showHarvest = false
