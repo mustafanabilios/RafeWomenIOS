@@ -375,6 +375,34 @@ def fill_primary(api, app_id, version, primary, cfg):
         log(f"WARNING: {primary} text: {err}")
 
 
+def sync_version_screenshots(api, app_id, version, primary, cfg):
+    """Replace the primary language's iPhone screenshots with release/<version>/<screenshots>/, in name order."""
+    folder = cfg.get("screenshots")
+    if not folder:
+        return
+    from ppo_experiment import sync_screenshots, wait_processed  # lazy: that module imports this one
+    path = os.path.join(ROOT, version, folder)
+    files = sorted(os.path.join(path, f) for f in os.listdir(path) if f.lower().endswith((".jpg", ".png")))
+    display = cfg.get("display_type", "APP_IPHONE_67")
+    v = version_record(api, app_id, version)
+    if not v or not files:
+        return
+    loc = next((l for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations")
+                if l["attributes"].get("locale") == primary), None)
+    if not loc:
+        return
+    sets = api.get_all(f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")
+    found = next((x for x in sets if x["attributes"].get("screenshotDisplayType") == display), None)
+    set_id = found["id"] if found else api.call("POST", "/appScreenshotSets", {"data": {
+        "type": "appScreenshotSets", "attributes": {"screenshotDisplayType": display},
+        "relationships": {"appStoreVersionLocalization": {"data": {
+            "type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]["id"]
+    ids = sync_screenshots(api, set_id, files, f"{primary} screenshots")
+    if ids:
+        wait_processed(api, ids)
+        log(f"{primary}: {len(files)} screenshots uploaded")
+
+
 def attach(version, build_number):
     """After upload: wait for the build, attach it to the version page, and send it to every TestFlight group.
 
@@ -529,6 +557,7 @@ def submit_version(version):
     apply_localizations(api, app_id, version, locale, cfg)
     fill_primary(api, app_id, version, locale, cfg)
     fill_whats_new(api, app_id, version, locale, cfg)
+    sync_version_screenshots(api, app_id, version, locale, cfg)
     try:
         api.call("PATCH", f"/appStoreVersions/{v['id']}", {"data": {"type": "appStoreVersions", "id": v["id"],
                  "attributes": {"releaseType": cfg.get("release_type", "MANUAL")}}})
@@ -617,6 +646,10 @@ def main():
             if not submit:
                 fill_primary(api, app_id, version, locale, cfg)
             fill_whats_new(api, app_id, version, locale, cfg)
+            try:
+                sync_version_screenshots(api, app_id, version, locale, cfg)
+            except Exception as err:  # never stop the build here
+                log(f"WARNING: screenshots: {err}")
         if not submit:
             reason = (f"page for {version} prepared, not submitted; the build is attached after upload"
                       if ok else reason)
