@@ -22,5 +22,26 @@
  },
  "widget-screen": {
   "dark": false
+ },
+ "welcome-cycle": {
+  "dark": false
+ },
+ "welcome-pregnancy": {
+  "dark": false
+ },
+ "welcome-nursing": {
+  "dark": false
+ },
+ "welcome-normal": {
+  "dark": false
+ },
+ "pick-cycle": {
+  "dark": false
+ },
+ "pick-feeding": {
+  "dark": false
+ },
+ "pick-pregnant": {
+  "dark": false
  }
 }
