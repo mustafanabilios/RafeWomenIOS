@@ -77,7 +77,7 @@ BODIES = {
 
 SLIDES = [
     ("every-season", "Calorie tracker for women", "Lose weight.<br><em>Not yourself.</em>", None, None, None),
-    ("log", "AI calorie counter", "Snap it. Say it.<br><em>Scan it.</em>", "write", None, None),
+    ("log", "Photo · voice · barcode", "A meal logged<br><em>in seconds.</em>", "write", None, None),
     ("season-rules", "Cycle · pregnancy · breastfeeding", "Your season changes.<br><em>Rafe changes too.</em>",
      None, None, None),
     S["heart"],
