@@ -280,6 +280,17 @@ struct CycleForecast {
         }
     }
 
+    /// The phase of a given day of the cycle (1-based), on the engine's boundaries.
+    func phase(onCycleDay day: Int) -> CyclePhase {
+        let cycleLength = snapshot.cycleLength
+        let follicularEnd = Int((13.0 * Double(cycleLength) / 28.0).rounded())
+        let midCycleEnd = Int((16.0 * Double(cycleLength) / 28.0).rounded())
+        if day <= snapshot.periodLength { return .menstrual }
+        if day <= follicularEnd { return .follicular }
+        if day <= midCycleEnd { return .midCycle }
+        return .luteal
+    }
+
     // MARK: History
 
     var averageCycleLength: Int { snapshot.cycleLength }

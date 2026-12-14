@@ -133,6 +133,43 @@ final class CycleStudioModel {
         didChange()
     }
 
+    /// Saves edited dates for a period, or adds one when `originalStart` is nil.
+    func updatePeriod(originalStart: Date?, start: Date, end: Date?) -> StartOutcome {
+        let newStart = startOfDay(start)
+        let original = originalStart.map { startOfDay($0) }
+        if let near = logs.map({ startOfDay($0.startDate) }).first(where: {
+            $0 != original && $0 != newStart
+                && abs(days($0, newStart)) < LifeStageClinicalConfig.Cycle.minDaysBetweenPeriodStarts
+        }) {
+            return .nearExisting(near)
+        }
+        let before = logs.first { original != nil && startOfDay($0.startDate) == original }
+        if let before, original != newStart {
+            repository.deletePeriodLog(id: before.id)
+            repository.logPeriodStart(on: newStart, source: "user")
+        } else if original == nil {
+            repository.logPeriodStart(on: newStart, source: "user")
+        }
+        repository.setPeriodEndDate(for: newStart, endDate: end.map { max(startOfDay($0), newStart) })
+
+        let oldStart = before.map { startOfDay($0.startDate) }
+        let oldEnd = before?.endDate
+        undo = Undo(message: "Period dates saved") { [weak self] in
+            guard let self else { return }
+            if let log = self.repository.periodLogs().first(where: { self.startOfDay($0.startDate) == newStart }) {
+                self.repository.deletePeriodLog(id: log.id)
+            }
+            if let oldStart {
+                self.repository.logPeriodStart(on: oldStart, source: "user")
+                self.repository.setPeriodEndDate(for: oldStart, endDate: oldEnd)
+            }
+            self.undo = nil
+            self.didChange()
+        }
+        didChange()
+        return .saved
+    }
+
     func deletePeriod(_ log: PeriodLogRecord) {
         repository.deletePeriodLog(id: log.id)
         didChange()
