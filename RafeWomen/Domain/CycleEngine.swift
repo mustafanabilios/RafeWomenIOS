@@ -4,8 +4,8 @@
 //
 //  Pure cycle calculations. No phase, prediction or lateness copy lives
 //  here — numbers and rules only; copy comes from LifeStageClinicalConfig.
-//  Fertile window, ovulation day and conception chances are intentionally
-//  not computed anywhere.
+//  Fertile window, ovulation estimate and chance of pregnancy live in
+//  CycleForecast, on top of this snapshot.
 //
 
 import Foundation

@@ -721,6 +721,6 @@ private struct NursingSettingsSyncValue: Codable {
 private struct DailyFlagSyncValue: Codable {
     var id: UUID; var day: Date; var kind: String; var isOn: Bool
     init(_ model: DailyFlag) { id = model.id; day = model.day; kind = model.kindRaw; isOn = model.isOn }
-    func makeModel() -> DailyFlag { let model = DailyFlag(day: day, kind: DailyFlagKind(rawValue: kind) ?? .prenatalVitamin, isOn: isOn); model.id = id; return model }
+    func makeModel() -> DailyFlag { let model = DailyFlag(day: day, kind: DailyFlagKind(rawValue: kind) ?? .prenatalVitamin, isOn: isOn); model.id = id; model.kindRaw = kind; return model }
     func apply(to model: DailyFlag) { model.day = day; model.kindRaw = kind; model.isOn = isOn }
 }

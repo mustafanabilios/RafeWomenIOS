@@ -11,23 +11,29 @@ import SwiftUI
 import UIKit
 import SwiftData
 
-// MARK: - Cycle card (mini period tracker)
+// MARK: - Cycle card (the period mini app on Home)
 
-/// The real cycle body: wheel, phase, next-period estimate, insight,
-/// focus chips and inline period logging. All numbers come from
-/// CycleCardViewModel/CycleEngine, all phase copy from the clinical
-/// config. No ovulation, no fertile window, no red anywhere.
+/// Today at a glance: the cycle ring, where she is, what comes next, and
+/// one tap for "period started" or "period ended". "My cycle" opens the
+/// full tracker with a zoom from the card.
 struct CycleCardBody: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(CycleFertileReminder.showFertilityKey) private var showFertility = true
 
-    /// Injected by previews and tests; the running app builds the model
-    /// from the environment's persistent repository on first appearance.
-    @State private var model: CycleCardViewModel?
+    @State private var model: CycleStudioModel?
+    @State private var showingStudio = false
+    @State private var conflict: CycleStartConflict?
+    @Namespace private var zoom
 
-    init(model: CycleCardViewModel? = nil) {
-        _model = State(initialValue: model)
+    private let injectedRepository: LifeStageRepository?
+    private let now: Date
+
+    /// Previews pass an in-memory repository; the app uses SwiftData.
+    init(repository: LifeStageRepository? = nil, now: Date = .now) {
+        self.injectedRepository = repository
+        self.now = now
     }
 
     var body: some View {
@@ -37,10 +43,12 @@ struct CycleCardBody: View {
             } else {
                 Color.clear.frame(height: 1)
                     .onAppear {
-                        model = CycleCardViewModel(
-                            repository: PersistentLifeStageRepository(modelContext: modelContext),
-                            now: .now
+                        let made = CycleStudioModel(
+                            repository: injectedRepository ?? PersistentLifeStageRepository(modelContext: modelContext),
+                            now: now
                         )
+                        model = made
+                        CycleFertileReminder.reschedule(forecast: made.forecast)
                     }
             }
         }
@@ -48,370 +56,96 @@ struct CycleCardBody: View {
             model?.refresh()
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-            model?.updateNow(.now)
+            model?.refresh(now: .now)
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
-            model?.updateNow(.now)
+            model?.refresh(now: .now)
         }
-        .sensoryFeedback(trigger: model?.saveFeedbackCounter ?? 0) { _, _ in
+        .sensoryFeedback(trigger: model?.saveCounter ?? 0) { _, _ in
             RafeFeedback.isEnabled ? .success : nil
         }
+        .fullScreenCover(isPresented: $showingStudio) {
+            if let model {
+                CycleStudioView(model: model)
+                    .navigationTransition(.zoom(sourceID: "cycleCard", in: zoom))
+            }
+        }
     }
 
-    private func content(_ model: CycleCardViewModel) -> some View {
-        let snapshot = model.snapshot
-        return VStack(alignment: .leading, spacing: 0) {
-            // Row 1 — wheel and details.
+    private func content(_ model: CycleStudioModel) -> some View {
+        let forecast = model.forecast
+        return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 16) {
-                CycleWheel(model: model)
-                rightColumn(model)
-                    .padding(.trailing, 34) // menu button clearance
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if snapshot.hasData {
-                Divider()
-                    .overlay(Theme.hairline)
-                    .padding(.top, 16)
-
-                if let insight = model.phaseInsightText {
-                    Text(insight)
-                        .font(.footnote)
-                        .lineSpacing(4)
-                        .foregroundStyle(Theme.textPrimary)
-                        .padding(.top, 14)
-                }
-
-                if !model.phaseChips.isEmpty {
-                    WrappingChipsRow(chips: model.phaseChips)
-                        .padding(.top, 10)
-                }
-            }
-
-            // Logging panel or the primary button.
-            if model.isLogging {
-                logPanel(model)
-                    .padding(.top, 16)
-            } else {
-                logButton
-                    .padding(.top, 16)
-            }
-
-            if model.showsSavedStatus {
-                savedStatusLine(model)
-                    .padding(.top, 12)
-            }
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.snapshot)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.isLogging)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.showsSavedStatus)
-    }
-
-    // MARK: Right column
-
-    @ViewBuilder
-    private func rightColumn(_ model: CycleCardViewModel) -> some View {
-        let snapshot = model.snapshot
-        VStack(alignment: .leading, spacing: 6) {
-            if snapshot.hasData {
-                if let phaseName = model.phaseName {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(phaseName)
-                            .font(.homeSerif(.title2, .bold))
-                            .foregroundStyle(Theme.textPrimary)
-                        Text("phase")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.textSecondary)
+                Button {
+                    showingStudio = true
+                } label: {
+                    CyclePetalRing(days: forecast.ringDays, size: 108, thickness: 10, showsFertility: showFertility) {
+                        CycleRingCenter(forecast: forecast)
                     }
                 }
-                if let headline = model.nextPeriodHeadline {
-                    Text(headline)
-                        .font(.subheadline.weight(.bold))
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open my cycle")
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(CycleText.eyebrow(forecast))
+                        .font(.themeSans(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .textCase(.uppercase)
+                    Text(CycleText.headline(forecast))
+                        .font(.themeSerif(size: 22, weight: .semibold))
                         .foregroundStyle(Theme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                if let detail = model.nextPeriodDetail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let lastLine = model.lastPeriodLine {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(Theme.petal)
-                            .frame(width: 10, height: 10)
-                            .overlay(Circle().stroke(Theme.trackEdge, lineWidth: 1))
-                        Text(lastLine)
-                            .font(.caption)
-                            .foregroundStyle(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
+                    if let chip = CycleText.fertilityChip(forecast, shows: showFertility) {
+                        CycleChip(text: chip.text, symbol: chip.symbol, tint: chip.tint)
                     }
                 }
-            } else {
-                Text("Start your cycle tracker")
-                    .font(.homeSerif(.title2, .bold))
-                    .foregroundStyle(Theme.textPrimary)
-                Text("Log the first day of your last period and Rafe will show where you are in your cycle.")
-                    .font(.caption)
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    // MARK: Cycle wheel
-
-    /// One rounded bar per cycle day around a circle, first day at the
-    /// top. Today is a larger accent bar; period days are Petal; the
-    /// rest before today are accent; future days are track. Petal and
-    /// track bars get a 1pt trackEdge outline (clear in dark mode).
-    private struct CycleWheel: View {
-        let model: CycleCardViewModel
-
-        var body: some View {
-            let snapshot = model.snapshot
-            ZStack {
-                ForEach(0..<snapshot.cycleLength, id: \.self) { index in
-                    tick(index: index, snapshot: snapshot)
-                }
-
-                VStack(spacing: 1) {
-                    Text("DAY")
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.2)
-                        .foregroundStyle(Theme.textSecondary)
-                    Text(model.dayOfCycleText)
-                        .font(.homeSerif(.largeTitle, .bold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    Text("of \(snapshot.cycleLength)")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.textSecondary)
-                        .monospacedDigit()
-                }
-            }
-            .frame(width: 112, height: 112)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(model.wheelAccessibilityLabel))
-        }
-
-        private func tick(index: Int, snapshot: CycleSnapshot) -> some View {
-            let isToday = snapshot.hasData
-                && index + 1 == snapshot.dayOfCycle
-                && snapshot.dayOfCycle <= snapshot.cycleLength
-            let state = model.wheelTickStates[index]
-            let fill: Color
-            let needsEdge: Bool
-            switch state {
-            case .period:
-                fill = Theme.petal
-                needsEdge = true
-            case .today, .passed:
-                fill = Theme.accent
-                needsEdge = false
-            case .future:
-                fill = Theme.track
-                needsEdge = true
-            }
-
-            return RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(fill)
-                .frame(width: isToday ? 6 : 4, height: isToday ? 17 : 11)
-                .overlay {
-                    if needsEdge {
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .stroke(Theme.trackEdge, lineWidth: 1)
-                    }
-                }
-                .offset(y: -44)
-                .rotationEffect(.degrees(Double(index) * 360.0 / Double(max(snapshot.cycleLength, 1))))
-        }
-    }
-
-    // MARK: Primary button
-
-    private var logButton: some View {
-        Button {
-            model?.beginLogging()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "drop")
-                    .font(.system(size: 19, weight: .semibold))
-                Text("Log period start")
-                    .font(.callout.weight(.bold))
-            }
-            .foregroundStyle(Theme.onPrimary)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Theme.primaryFill, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(RafePillButtonStyle())
-        .accessibilityLabel(Text("Log period start"))
-    }
-
-    // MARK: Logging panel
-
-    private func logPanel(_ model: CycleCardViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("When did your period start?")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(Theme.textPrimary)
-
-            WrappingLayout(spacing: 8) {
-                choiceCapsule(model, title: "Today", choice: .today)
-                choiceCapsule(model, title: "Yesterday", choice: .yesterday)
-                choiceCapsule(model, title: "2 days ago", choice: .twoDaysAgo)
-                choiceCapsule(model, title: "Other date", choice: .other)
-            }
-
-            if model.selectedChoice == .other {
-                DatePicker(
-                    "",
-                    selection: Binding(
-                        get: { model.otherDate },
-                        set: { model.otherDate = $0 }
-                    ),
-                    in: model.otherDateRange,
-                    displayedComponents: .date
-                )
-                .datePickerStyle(.graphical)
-                .tint(Theme.accent)
-                .accessibilityLabel(Text("Period start date"))
-            }
-
-            if let conflict = model.pendingConflict {
-                Text("That is very close to your last period start (\(model.shortDayString(conflict.existingStart))). Replace it instead?")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 10) {
-                    Button {
-                        model.confirmReplace()
-                    } label: {
-                        Text("Replace")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(Theme.onPetal)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Theme.petal, in: Capsule())
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(RafePillButtonStyle())
-
-                    Button {
-                        model.addAnyway()
-                    } label: {
-                        Text("Add anyway")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(Theme.textPrimary)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Capsule().stroke(Theme.hairline, lineWidth: 1))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(RafePillButtonStyle())
-                }
+                .padding(.trailing, 30) // menu button clearance
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             HStack(spacing: 10) {
                 Button {
-                    model.cancelLogging()
+                    quickAction(model)
                 } label: {
-                    Text("Cancel")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(
-                            Capsule().fill(Theme.surface)
-                                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
-                        )
-                        .contentShape(Capsule())
+                    Label(CycleText.quickTitle(forecast), systemImage: forecast.isInPeriod ? "checkmark" : "drop.fill")
                 }
-                .buttonStyle(RafePillButtonStyle())
-                .layoutPriority(1)
+                .buttonStyle(CycleFilledButtonStyle(tint: forecast.isInPeriod ? Theme.primaryFill : CycleColors.period))
 
                 Button {
-                    _ = model.attemptSave()
+                    showingStudio = true
                 } label: {
-                    Text("Save")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(Theme.onPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Theme.primaryFill, in: Capsule())
-                        .contentShape(Capsule())
+                    HStack(spacing: 4) {
+                        Text("My cycle")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .bold))
+                    }
                 }
-                .buttonStyle(RafePillButtonStyle())
-                .layoutPriority(2)
+                .buttonStyle(CycleSoftButtonStyle())
+                .matchedTransitionSource(id: "cycleCard", in: zoom)
+            }
+
+            if let undo = model.undo {
+                CycleUndoBar(message: undo.message, onUndo: undo.revert) {
+                    withAnimation { model.undo = nil }
+                }
             }
         }
-        .padding(14)
-        .background(
-            Theme.surfaceInset,
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-        )
+        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85), value: forecast.snapshot)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.undo != nil)
+        .cycleStartConflictAlert(model: model, conflict: $conflict)
     }
 
-    private func choiceCapsule(
-        _ model: CycleCardViewModel,
-        title: String,
-        choice: CycleCardViewModel.LogChoice
-    ) -> some View {
-        let isSelected = model.selectedChoice == choice
-        return Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                model.selectedChoice = choice
-            }
-        } label: {
-            Text(title)
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(isSelected ? Theme.onPetal : Theme.textPrimary)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 40)
-                .background {
-                    Capsule()
-                        .fill(isSelected ? Theme.petal : Theme.surface)
-                        .overlay {
-                            if !isSelected {
-                                Capsule().stroke(Theme.hairline, lineWidth: 1)
-                            }
-                        }
-                }
-                .contentShape(Capsule())
+    private func quickAction(_ model: CycleStudioModel) {
+        if model.forecast.isInPeriod {
+            model.endPeriod(on: .now)
+            return
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    // MARK: Saved status line
-
-    private func savedStatusLine(_ model: CycleCardViewModel) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-            Text("Saved. Your next-period estimate is updated.")
-                .font(.footnote)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Button {
-                model.undoLastSave()
-            } label: {
-                Text("Undo")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
-            }
-            .accessibilityLabel(Text("Undo the last saved period"))
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Saved. Your next-period estimate is updated."))
-        .onAppear {
-            // Announced to VoiceOver when the status line appears.
-            UIAccessibility.post(
-                notification: .announcement,
-                argument: "Saved. Your next-period estimate is updated."
-            )
+        switch model.startPeriod(on: .now) {
+        case .saved:
+            break
+        case .nearExisting(let existing):
+            conflict = CycleStartConflict(existing: existing, new: .now)
         }
     }
 }
@@ -879,80 +613,48 @@ private enum CyclePreview {
         Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
     }
 
-    static func model(logs: [Date], now: Date = now) -> CycleCardViewModel {
+    static func repository(logs: [Date]) -> LifeStageRepository {
         let repo = InMemoryLifeStageRepository()
         logs.forEach { repo.logPeriodStart(on: $0) }
-        return CycleCardViewModel(repository: repo, now: now)
+        return repo
     }
-
-    /// Day 22 — luteal, next period Oct 20.
-    static var sample: CycleCardViewModel { model(logs: [day(2026, 9, 22)]) }
-    /// Day 3 — menstrual.
-    static var periodDays: CycleCardViewModel { model(logs: [day(2026, 10, 11)]) }
-    /// Day 15 — mid-cycle.
-    static var midCycle: CycleCardViewModel { model(logs: [day(2026, 9, 29)]) }
-    /// Day 31 — three days later than usual.
-    static var late: CycleCardViewModel { model(logs: [day(2026, 9, 13)]) }
-    static var empty: CycleCardViewModel { model(logs: []) }
 }
 
-private func CycleCardPreview(_ model: CycleCardViewModel) -> some View {
+#Preview("Cycle card, luteal") {
     LifeStageCard(stage: .cycle, profile: nil) {
-        CycleCardBody(model: model)
+        CycleCardBody(repository: CyclePreview.repository(logs: [CyclePreview.day(2026, 9, 22)]), now: CyclePreview.now)
     }
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
+    .modelContainer(try! SampleData.makePreviewContainer())
 }
 
-#Preview("Cycle card, sample") {
-    CycleCardPreview(CyclePreview.sample)
-        .padding(Theme.screenPadding)
-        .background(Theme.background)
-        .modelContainer(try! SampleData.makePreviewContainer())
-}
-
-#Preview("Cycle card, period days") {
-    CycleCardPreview(CyclePreview.periodDays)
-        .padding(Theme.screenPadding)
-        .background(Theme.background)
-        .modelContainer(try! SampleData.makePreviewContainer())
-}
-
-#Preview("Cycle card, mid-cycle") {
-    CycleCardPreview(CyclePreview.midCycle)
-        .padding(Theme.screenPadding)
-        .background(Theme.background)
-        .modelContainer(try! SampleData.makePreviewContainer())
-}
-
-#Preview("Cycle card, late") {
-    CycleCardPreview(CyclePreview.late)
-        .padding(Theme.screenPadding)
-        .background(Theme.background)
-        .modelContainer(try! SampleData.makePreviewContainer())
+#Preview("Cycle card, fertile") {
+    LifeStageCard(stage: .cycle, profile: nil) {
+        CycleCardBody(repository: CyclePreview.repository(logs: [CyclePreview.day(2026, 10, 1)]), now: CyclePreview.now)
+    }
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
+    .modelContainer(try! SampleData.makePreviewContainer())
 }
 
 #Preview("Cycle card, empty") {
-    CycleCardPreview(CyclePreview.empty)
-        .padding(Theme.screenPadding)
-        .background(Theme.background)
-        .modelContainer(try! SampleData.makePreviewContainer())
+    LifeStageCard(stage: .cycle, profile: nil) {
+        CycleCardBody(repository: CyclePreview.repository(logs: []), now: CyclePreview.now)
+    }
+    .padding(Theme.screenPadding)
+    .background(Theme.background)
+    .modelContainer(try! SampleData.makePreviewContainer())
 }
 
-#Preview("Cycle card, sample, dark") {
-    CycleCardPreview(CyclePreview.sample)
-        .padding(Theme.screenPadding)
-        .background(Theme.background)
-        .environment(\.colorScheme, .dark)
-        .modelContainer(try! SampleData.makePreviewContainer())
+#Preview("My cycle") {
+    CycleStudioView(model: CycleStudioModel(
+        repository: CyclePreview.repository(logs: [
+            CyclePreview.day(2026, 8, 27), CyclePreview.day(2026, 9, 24)
+        ]),
+        now: CyclePreview.now
+    ))
 }
-
-#Preview("Cycle card, sample, AX3") {
-    CycleCardPreview(CyclePreview.sample)
-        .padding(Theme.screenPadding)
-        .background(Theme.background)
-        .environment(\.dynamicTypeSize, .accessibility3)
-        .modelContainer(try! SampleData.makePreviewContainer())
-}
-
 
 // MARK: - Pregnancy previews
 
