@@ -504,6 +504,7 @@ struct CycleStudioView: View {
         .sheet(item: $editingPeriod) { edit in
             CyclePeriodEditSheet(model: model, edit: edit)
         }
+        .hitchScreen("My cycle")
     }
 
     private func perform(_ purpose: DatePurpose, on day: Date) {

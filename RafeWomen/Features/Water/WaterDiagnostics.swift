@@ -72,6 +72,8 @@ struct WaterDiagnosticsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                HitchMeterSection()
+
                 Section("Water isolation") {
                     Toggle("Water card", isOn: Binding(
                         get: { waterEnabled },

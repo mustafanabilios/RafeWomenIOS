@@ -44,11 +44,11 @@ struct MainShellView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Query private var profiles: [WomanProfile]
-    @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
-    private var mealsForBadge: [Meal]
+    /// Badge and gate numbers. A small observer keeps them current, so the
+    /// shell (and every tab under it) doesn't redraw for each meal change.
+    @State private var mealStats = ShellMealStats()
 
     var body: some View {
-        let mealStats = MealDayStats.calculate(meals: mealsForBadge, includePantryTemplates: true)
         let knocks = gk.knocksAll()
         TabView(selection: $selection) {
             HomeDashboardView(
@@ -67,6 +67,7 @@ struct MainShellView: View {
             }
             .tag(Destination.home)
             .toolbar(.hidden, for: .tabBar)
+            .hitchScreen("Home")
 
             InsightsRoot(
                 isVisible: selection == .insights,
@@ -78,6 +79,7 @@ struct MainShellView: View {
                 }
                 .tag(Destination.insights)
                 .toolbar(.hidden, for: .tabBar)
+                .hitchScreen("Insights")
 
             YouView()
                 .environmentObject(settingsData)
@@ -86,8 +88,11 @@ struct MainShellView: View {
                 }
                 .tag(Destination.profile)
                 .toolbar(.hidden, for: .tabBar)
+                .hitchScreen("You")
         }
+        .background(ShellMealStatsObserver(stats: $mealStats))
         .onAppear {
+            HitchMeter.shared.resumeIfEnabled()
             settingsData.restore()
             handleWidgetRequests()
             reconcileWidgetLogs()
@@ -184,6 +189,7 @@ struct MainShellView: View {
                 onTalk: openTalkFromAddMeal
             )
             .rafeCenteredContent()
+            .hitchScreen("Add meal")
         }
         .sheet(isPresented: $showsStageSwitch) {
             if let profile = profiles.max(by: { $0.updatedAt < $1.updatedAt }) {
@@ -303,5 +309,46 @@ struct MainShellView: View {
                 }
             }
         )
+    }
+}
+
+
+// MARK: - Badge numbers, kept off the shell's redraws
+
+struct ShellMealStats: Equatable {
+    var loggedDayCount = 0
+    var todayCount = 0
+}
+
+/// Watches the meal list on the shell's behalf and hands up two numbers
+/// only when they change.
+private struct ShellMealStatsObserver: View {
+    @Query(sort: [SortDescriptor<Meal>(\Meal.createdAt, order: .reverse)])
+    private var meals: [Meal]
+    @Binding var stats: ShellMealStats
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+            .onAppear(perform: update)
+            .onChange(of: signature) { _, _ in update() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { update() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in update() }
+    }
+
+    /// Changes when a meal is added, removed or moved to another day.
+    private var signature: [Date] {
+        Array(meals.prefix(3).map(\.createdAt)) + [Date(timeIntervalSince1970: Double(meals.count))]
+    }
+
+    private func update() {
+        let all = MealDayStats.calculate(meals: meals, includePantryTemplates: true)
+        let next = ShellMealStats(loggedDayCount: all.loggedDayCount, todayCount: all.todayCount)
+        if next != stats { stats = next }
     }
 }

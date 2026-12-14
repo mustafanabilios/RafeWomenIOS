@@ -479,6 +479,7 @@ struct HomeDashboardView: View {
             .padding(.horizontal, Theme.screenPadding)
             .padding(.bottom, 160)
         }
+        .reportsScrollActivity()
         .modifier(PullToSearch(showHistory: $showHistory))
         .pullToSearchDepth(progress: showHistory ? 1 : 0, reduceMotion: reduceMotion)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
