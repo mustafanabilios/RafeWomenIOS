@@ -63,6 +63,8 @@ struct CycleForecast {
     static let fertileDaysAfter = 1
     /// A period with no end logged counts as running for at most this many days.
     static let maxOpenPeriodDays = 10
+    /// A gap longer than this means periods in between were not logged.
+    static let maxLoggedCycleDays = 60
 
     let calendar: Calendar
     let today: Date
@@ -75,10 +77,14 @@ struct CycleForecast {
     let predictedStarts: [Date]
     /// Estimated ovulation days, oldest first.
     let ovulations: [Date]
+    /// The fertile window around each ovulation, same order.
+    let fertileRanges: [ClosedRange<Date>]
     let history: [CycleHistoryEntry]
     /// The start of the period that is still running, if any.
     let runningPeriodStart: Date?
     let lastStart: Date?
+    /// The current cycle, one entry per day, for the ring. Built once.
+    private(set) var ringDays: [CycleRingDay] = []
 
     var hasData: Bool { snapshot.hasData }
     var isInPeriod: Bool { runningPeriodStart != nil }
@@ -173,18 +179,24 @@ struct CycleForecast {
             }
         }
 
-        return CycleForecast(
+        let sortedOvulations = ovulations.sorted()
+        var forecast = CycleForecast(
             calendar: calendar,
             today: today,
             snapshot: snapshot,
             periods: periods,
             predicted: predicted,
             predictedStarts: predictedStarts,
-            ovulations: ovulations.sorted(),
+            ovulations: sortedOvulations,
+            fertileRanges: sortedOvulations.map {
+                shift($0, -fertileDaysBefore)...shift($0, fertileDaysAfter)
+            },
             history: Array(history.reversed().prefix(6)),
             runningPeriodStart: running,
             lastStart: starts.last
         )
+        forecast.ringDays = forecast.buildRingDays()
+        return forecast
     }
 
     // MARK: Days
@@ -203,12 +215,8 @@ struct CycleForecast {
         let day = startOfDay(date)
         if periods.contains(where: { $0.contains(day) }) { return .period }
         if predicted.contains(where: { $0.contains(day) }) { return .predictedPeriod }
-        for ovulation in ovulations {
-            if day == ovulation { return .ovulation }
-            if day >= shift(ovulation, -Self.fertileDaysBefore), day <= shift(ovulation, Self.fertileDaysAfter) {
-                return .fertile
-            }
-        }
+        if ovulations.contains(day) { return .ovulation }
+        if fertileRanges.contains(where: { $0.contains(day) }) { return .fertile }
         return .none
     }
 
@@ -257,8 +265,7 @@ struct CycleForecast {
         runningPeriodStart.map { days(from: $0, to: today) + 1 }
     }
 
-    /// The current cycle, one entry per day, for the ring.
-    var ringDays: [CycleRingDay] {
+    private func buildRingDays() -> [CycleRingDay] {
         guard let start = lastStart else { return [] }
         let count = min(max(snapshot.cycleLength, snapshot.dayOfCycle), 45)
         return (0..<count).map { index in
@@ -286,7 +293,7 @@ struct CycleForecast {
 
     /// True when logged cycles vary by more than a week.
     var isIrregular: Bool {
-        let lengths = history.compactMap(\.cycleDays)
+        let lengths = history.compactMap(\.cycleDays).filter { $0 <= Self.maxLoggedCycleDays }
         guard let low = lengths.min(), let high = lengths.max(), lengths.count >= 3 else { return false }
         return high - low > 7
     }

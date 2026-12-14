@@ -53,6 +53,7 @@ final class CycleStudioModel {
 
     func refresh(now newNow: Date? = nil) {
         if let newNow { now = newNow }
+        dayFlags = [:]
         logs = repository.periodLogs()
         settings = repository.cycleSettings()
         forecast = CycleForecast.make(now: now, calendar: calendar, logs: logs, settings: settings)
@@ -162,27 +163,51 @@ final class CycleStudioModel {
 
     // MARK: Flow and symptoms
 
+    /// What is logged for a day, read from the store once per day and then
+    /// kept here, so redrawing the day panel never touches the database.
+    @ObservationIgnored private var dayFlags: [Date: Set<DailyFlagKind>] = [:]
+    /// Bumped when a day's flags change, so the day panel redraws.
+    private(set) var dayFlagsVersion = 0
+
+    private func flags(on day: Date) -> Set<DailyFlagKind> {
+        let key = startOfDay(day)
+        if let cached = dayFlags[key] { return cached }
+        let loaded = Set((Self.flowKinds + Self.symptomKinds).filter { repository.dailyFlag($0, on: key) })
+        dayFlags[key] = loaded
+        return loaded
+    }
+
     func flow(on day: Date) -> DailyFlagKind? {
-        Self.flowKinds.first { repository.dailyFlag($0, on: day) }
+        let set = flags(on: day)
+        return Self.flowKinds.first { set.contains($0) }
     }
 
     func setFlow(_ kind: DailyFlagKind?, on day: Date) {
+        let key = startOfDay(day)
+        var set = flags(on: key)
         for flow in Self.flowKinds {
             let isOn = flow == kind
-            if repository.dailyFlag(flow, on: day) != isOn {
-                repository.setDailyFlag(flow, on: day, isOn: isOn)
+            if set.contains(flow) != isOn {
+                repository.setDailyFlag(flow, on: key, isOn: isOn)
+                if isOn { set.insert(flow) } else { set.remove(flow) }
             }
         }
-        saveCounter += 1
+        dayFlags[key] = set
+        dayFlagsVersion += 1
     }
 
     func hasSymptom(_ kind: DailyFlagKind, on day: Date) -> Bool {
-        repository.dailyFlag(kind, on: day)
+        flags(on: day).contains(kind)
     }
 
     func toggleSymptom(_ kind: DailyFlagKind, on day: Date) {
-        repository.setDailyFlag(kind, on: day, isOn: !repository.dailyFlag(kind, on: day))
-        saveCounter += 1
+        let key = startOfDay(day)
+        var set = flags(on: key)
+        let isOn = !set.contains(kind)
+        repository.setDailyFlag(kind, on: key, isOn: isOn)
+        if isOn { set.insert(kind) } else { set.remove(kind) }
+        dayFlags[key] = set
+        dayFlagsVersion += 1
     }
 
     // MARK: Text

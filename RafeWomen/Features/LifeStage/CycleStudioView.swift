@@ -103,8 +103,11 @@ enum CycleText {
 // MARK: - Ring
 
 /// The current cycle as a ring of small petals, one per day: rose for
-/// period days, aqua for fertile days, butter for ovulation. Petals grow
-/// in on appear and today's dot breathes. Calm with Reduce Motion.
+/// period days, aqua for fertile days, butter for ovulation.
+///
+/// Drawn in one Canvas (one layer, however many days) and revealed with a
+/// single animated sweep the first time it shows. Nothing animates while
+/// she just looks at it, so Home stays light and scrolls at full speed.
 struct CyclePetalRing<Center: View>: View {
     let days: [CycleRingDay]
     var size: CGFloat
@@ -113,55 +116,68 @@ struct CyclePetalRing<Center: View>: View {
     @ViewBuilder var center: () -> Center
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
-    @State private var pulse = false
+    @State private var reveal: CGFloat = 0
+    @State private var todayPop = false
 
     var body: some View {
         ZStack {
-            Circle()
-                .stroke(Theme.track.opacity(0.4), lineWidth: max(thickness * 0.3, 2))
-                .frame(width: size - thickness, height: size - thickness)
-
-            ForEach(days) { day in
-                Capsule(style: .continuous)
-                    .fill(CycleColors.fill(day.kind, showsFertility: showsFertility)
-                        .opacity(day.isPast || day.isToday || day.kind != .none ? 1 : 0.55))
-                    .frame(width: segmentWidth, height: day.isToday ? thickness * 1.4 : thickness)
-                    .offset(y: -(size - thickness) / 2)
-                    .rotationEffect(.degrees(angle(day.index)))
-                    .scaleEffect(shown ? 1 : 0.25)
-                    .opacity(shown ? 1 : 0)
-                    .animation(
-                        reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.78)
-                            .delay(Double(day.index) * 0.014),
-                        value: shown
-                    )
+            Canvas { context, canvasSize in
+                draw(in: &context, size: canvasSize)
+            }
+            .mask {
+                Circle()
+                    .trim(from: 0, to: reveal)
+                    .stroke(style: StrokeStyle(lineWidth: thickness * 2.2))
+                    .rotationEffect(.degrees(-90))
+                    .padding(thickness / 2)
             }
 
             if let today = days.first(where: { $0.isToday }) {
                 Circle()
                     .fill(Theme.textPrimary)
                     .frame(width: thickness * 0.6, height: thickness * 0.6)
-                    .background(
-                        Circle()
-                            .stroke(Theme.textPrimary.opacity(0.45), lineWidth: 2)
-                            .scaleEffect(pulse ? 2.4 : 1)
-                            .opacity(pulse ? 0 : 0.9)
-                    )
+                    .scaleEffect(todayPop ? 1 : 0.2)
                     .offset(y: -(size - thickness) / 2 + thickness * 1.25)
                     .rotationEffect(.degrees(angle(today.index)))
-                    .opacity(shown ? 1 : 0)
             }
 
             center()
         }
         .frame(width: size, height: size)
         .onAppear {
-            shown = true
-            guard !reduceMotion else { return }
-            withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) {
-                pulse = true
+            guard reveal == 0 else { return }
+            if reduceMotion {
+                reveal = 1
+                todayPop = true
+            } else {
+                withAnimation(.easeOut(duration: 0.7)) { reveal = 1 }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.6).delay(0.55)) { todayPop = true }
             }
+        }
+    }
+
+    private func draw(in context: inout GraphicsContext, size canvasSize: CGSize) {
+        let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
+        let radius = (min(canvasSize.width, canvasSize.height) - thickness) / 2
+
+        // The faint track under the petals.
+        let track = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        context.stroke(track, with: .color(Theme.track.opacity(0.4)), lineWidth: max(thickness * 0.3, 2))
+
+        let width = segmentWidth
+        for day in days {
+            let length = day.isToday ? thickness * 1.4 : thickness
+            let petal = Path(
+                roundedRect: CGRect(x: -width / 2, y: -length / 2, width: width, height: length),
+                cornerRadius: width / 2
+            )
+            let radians = angle(day.index) * .pi / 180
+            let transform = CGAffineTransform(translationX: center.x, y: center.y)
+                .rotated(by: radians)
+                .translatedBy(x: 0, y: -radius)
+            let color = CycleColors.fill(day.kind, showsFertility: showsFertility)
+                .opacity(day.isPast || day.isToday || day.kind != .none ? 1 : 0.55)
+            context.fill(petal.applying(transform), with: .color(color))
         }
     }
 
@@ -379,9 +395,7 @@ struct CycleStudioView: View {
         }
         .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85), value: forecast.snapshot)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.undo != nil)
-        .sensoryFeedback(trigger: model.saveCounter) { _, _ in
-            RafeFeedback.isEnabled ? .success : nil
-        }
+        // The Home card underneath plays the save haptic, once.
         .sheet(isPresented: $showingSettings) {
             CycleStudioSettings(model: model)
         }
@@ -679,14 +693,15 @@ struct CycleStudioView: View {
     }
 
     private func historyRow(_ entry: CycleHistoryEntry) -> some View {
-        let total = CGFloat(max(entry.cycleDays ?? forecast.averageCycleLength, entry.periodDays, 1))
+        let logged = entry.cycleDays.map { $0 <= CycleForecast.maxLoggedCycleDays } ?? true
+        let total = CGFloat(min(max(logged ? (entry.cycleDays ?? forecast.averageCycleLength) : 45, entry.periodDays, 1), 45))
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(model.shortDate(entry.start))
                     .font(.themeSans(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
                 Spacer()
-                Text(entry.cycleDays.map { "\($0) days" } ?? "Now")
+                Text(logged ? (entry.cycleDays.map { "\($0) days" } ?? "Now") : "Some periods not logged")
                     .font(.themeSans(size: 13))
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -696,7 +711,7 @@ struct CycleStudioView: View {
                 HStack(spacing: 2) {
                     Capsule().fill(CycleColors.period)
                         .frame(width: max(CGFloat(entry.periodDays) * scale, 6))
-                    Capsule().fill(Theme.track)
+                    Capsule().fill(Theme.track.opacity(logged ? 1 : 0.35))
                         .frame(width: max((total - CGFloat(entry.periodDays)) * scale, 0))
                 }
             }
@@ -874,7 +889,7 @@ struct CycleDayPanel: View {
         let forecast = model.forecast
         let kind = forecast.kind(of: day)
         let isFuture = day > forecast.today
-        let _ = model.saveCounter // redraw after each change
+        let _ = model.dayFlagsVersion // redraw after each change
 
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
@@ -919,6 +934,7 @@ struct CycleDayPanel: View {
                     let isOn = current == kind
                     Button {
                         model.setFlow(isOn ? nil : kind, on: day)
+                        RafeFeedback.haptic(.selection)
                     } label: {
                         VStack(spacing: 4) {
                             HStack(spacing: 1) {
@@ -956,6 +972,7 @@ struct CycleDayPanel: View {
                     let isOn = model.hasSymptom(kind, on: day)
                     Button {
                         model.toggleSymptom(kind, on: day)
+                        RafeFeedback.haptic(.selection)
                     } label: {
                         Label(kind.cycleTitle, systemImage: kind.cycleSymbol)
                             .font(.themeSans(size: 13, weight: .semibold))
@@ -1147,7 +1164,9 @@ struct CycleStudioSettings: View {
 
     private func rangeText(_ log: PeriodLogRecord) -> String {
         let start = model.shortDate(log.startDate)
-        guard let end = log.endDate else { return "\(start) – now" }
+        guard let end = log.endDate else {
+            return log.id == model.logs.last?.id && model.forecast.isInPeriod ? "\(start) – now" : start
+        }
         return "\(start) – \(model.shortDate(end))"
     }
 }
