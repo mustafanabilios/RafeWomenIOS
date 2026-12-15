@@ -177,8 +177,19 @@ def find_event(api, app_id, ref):
                  if e["attributes"].get("referenceName") == ref), None)
 
 
+def events_of(cfg):
+    """Every In-App Event in the config, oldest format included."""
+    return cfg.get("events") or ([cfg["event"]] if cfg.get("event") else [])
+
+
 def schedule(api, ev):
     territories = [t["id"] for t in api.get_all("/territories?limit=200")]
+    if ev.get("event_start"):
+        # Fixed dates. The card can't go up in the past, so it shows from
+        # tomorrow at the earliest (ISO strings in one format compare as dates).
+        publish = max(ev["publish_start"], iso(1))
+        return [{"territories": territories, "publishStart": publish,
+                 "eventStart": ev["event_start"], "eventEnd": ev["event_end"]}]
     return [{"territories": territories, "publishStart": iso(ev["publish_in_days"]),
              "eventStart": iso(ev["start_in_days"]), "eventEnd": iso(ev["start_in_days"] + ev["days"])}]
 
@@ -201,8 +212,7 @@ def upload_event_image(api, loc_id, path, kind):
     log(f"Event: uploaded {os.path.basename(path)}")
 
 
-def build_event(api, app_id, cfg):
-    ev = cfg["event"]
+def build_event(api, app_id, cfg, ev):
     found = find_event(api, app_id, ev["reference_name"])
     attrs = {"referenceName": ev["reference_name"], "badge": ev["badge"], "purpose": ev["purpose"],
              "priority": ev["priority"], "purchaseRequirement": ev["purchase_requirement"],
@@ -234,7 +244,7 @@ def build_event(api, app_id, cfg):
     have = {s["attributes"].get("appEventAssetType"): s for s in
             api.get_all(f"/appEventLocalizations/{loc['id']}/appEventScreenshots")}
     for kind, name in (("EVENT_CARD", ev["card"]), ("EVENT_DETAILS_PAGE", ev["details"])):
-        path = os.path.join(PAGES, "event", name)
+        path = os.path.join(PAGES, ev.get("folder", "event"), name)
         old = have.get(kind)
         if old and old["attributes"].get("fileName") == name and old["attributes"].get("fileSize") == os.path.getsize(path):
             continue
@@ -246,8 +256,7 @@ def build_event(api, app_id, cfg):
 
 # ------------------------------------------------------------------ nomination
 
-def nominate(api, app_id, cfg, event):
-    nom = cfg["nomination"]
+def nominate(api, app_id, nom, event):
     existing = []
     for state in ("DRAFT", "SUBMITTED"):  # Apple takes one state per request
         existing += api.get_all(f"/nominations?filter[state]={state}&filter[relatedApps]={app_id}&limit=50")
@@ -315,19 +324,23 @@ def main():
             v = open_version(api, found["id"]) if found else None
             log(f"Page “{page['name']}”: {v['attributes'].get('state') if v else 'not created'}"
                 + (f", visible {found['attributes'].get('url')}" if found and found["attributes"].get("visible") else ""))
-        ev = find_event(api, app_id, cfg["event"]["reference_name"])
-        log(f"Event: {ev['attributes'].get('eventState') if ev else 'not created'}")
+        for spec in events_of(cfg):
+            ev = find_event(api, app_id, spec["reference_name"])
+            log(f"Event “{spec['name']}”: {ev['attributes'].get('eventState') if ev else 'not created'}")
         return
-    event = build_event(api, app_id, cfg)
+    events = {spec["reference_name"]: build_event(api, app_id, cfg, spec) for spec in events_of(cfg)}
     built = build_pages(api, app_id, cfg)
-    try:
-        nominate(api, app_id, cfg, event)
-    except RuntimeError as err:
-        log(f"WARNING: nomination: {err}")
+    for nom in cfg.get("nominations") or ([cfg["nomination"]] if cfg.get("nomination") else []):
+        linked = events.get(nom.get("event")) if nom.get("event") else next(iter(events.values()), None)
+        try:
+            nominate(api, app_id, nom, linked)
+        except RuntimeError as err:
+            log(f"WARNING: nomination “{nom['name']}”: {err}")
     pending = [("appCustomProductPageVersion", "appCustomProductPageVersions", v["id"])
                for _, _, v in built if v and v["attributes"].get("state") in {"PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "REJECTED"}]
-    if event["attributes"].get("eventState") in EVENT_OPEN:
-        pending.append(("appEvent", "appEvents", event["id"]))
+    for event in events.values():
+        if event["attributes"].get("eventState") in EVENT_OPEN:
+            pending.append(("appEvent", "appEvents", event["id"]))
     if any(v and v["attributes"].get("state") in REVIEWING for _, _, v in built) and not pending:
         raise Stop("Waiting for App Review. Run this workflow again after Apple approves the pages.")
     if pending:
