@@ -75,9 +75,12 @@ struct AddMealSheet: View {
 
     @FocusState private var isInputFocused: Bool
 
-    /// The existing meal history, read-only: it feeds quick suggestions
-    /// and the recents list. Nothing here writes back.
-    @Query private var allMeals: [Meal]
+    /// The meal history, read once per opening on a background context
+    /// (suggestions, recents and saved meals), so typing never walks the
+    /// whole journal. Nothing here writes back.
+    @State private var history = AddMealHistorySnapshot()
+    /// Until her first meal is logged, nothing here talks about limits.
+    @State private var hasLoggedMeal = false
     @ObservedObject private var rootIndex = RootIndex.shared
 
     private let analysisService: AIService = AIServiceFactory.makeDefault()
@@ -86,42 +89,41 @@ struct AddMealSheet: View {
         self.initialMealType = initialMealType
         self.entryDate = entryDate
         self.onTalk = onTalk
-        _allMeals = Query()
     }
 
     // MARK: - Derived state (pure model, no side effects)
 
-    private var historyEntries: [AddMealPresentationModel.HistoryEntry] {
-        allMeals.map { meal in
-            .init(title: meal.title, mealType: meal.mealType, date: meal.createdAt)
-        }
-    }
-
     private var suggestions: [String] {
-        AddMealPresentationModel.suggestions(for: selectedMealType, history: historyEntries)
+        history.suggestions[selectedMealType] ?? []
     }
 
     private var recents: [AddMealPresentationModel.HistoryEntry] {
-        AddMealPresentationModel.recents(for: selectedMealType, history: historyEntries)
+        history.recents[selectedMealType] ?? []
     }
 
     private var pantryMatches: [(id: UUID, name: String, sub: String)] {
         let key = RootNorm.key(debounced)
         guard key.count >= 2 else { return [] }
-        return allMeals
-            .filter { $0.isPantryTemplate && RootNorm.key($0.title).contains(key) }
-            .sorted { ($0.pantrySavedAt ?? $0.createdAt) > ($1.pantrySavedAt ?? $1.createdAt) }
+        return history.pantry
+            .filter { $0.key.contains(key) }
             .prefix(2)
-            .map { (id: $0.id, name: $0.title, sub: "\(Int($0.calories.rounded())) kcal") }
+            .map { (id: $0.id, name: $0.name, sub: $0.sub) }
     }
 
     private var canAnalyze: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Until her first meal is logged, nothing here talks about limits.
-    private var hasLoggedMeal: Bool {
-        allMeals.contains { !$0.isPantryTemplate }
+    /// One cheap count, so the first frame already knows.
+    private func refreshHasLoggedMeal() {
+        var descriptor = FetchDescriptor<Meal>(predicate: #Predicate<Meal> { $0.isPantryTemplate == false })
+        descriptor.fetchLimit = 1
+        hasLoggedMeal = ((try? modelContext.fetchCount(descriptor)) ?? 0) > 0
+    }
+
+    private func reloadHistory() async {
+        let loaded = await AddMealHistorySnapshot.load(container: modelContext.container)
+        history = loaded
     }
 
     private let analysisProgressMessages = [
@@ -169,7 +171,7 @@ struct AddMealSheet: View {
     }
 
     private func rebuildRootIndex() {
-        rootIndex.rebuild(from: allMeals)
+        rootIndex.refresh(container: modelContext.container)
     }
 
     // MARK: - Body
@@ -271,9 +273,11 @@ struct AddMealSheet: View {
                 wordsToFoodText = nil
             }
             .onAppear {
+                RafePerf.event("AddMeal.open")
                 isComposerVisible = true
                 let opensCamera = data.addOpenCameraRequested
                 analysisService.prepareForAnalysis()
+                refreshHasLoggedMeal()
                 rebuildRootIndex()
                 if let presetType = data.addPresetType {
                     selectedMealType = presetType
@@ -305,6 +309,7 @@ struct AddMealSheet: View {
             .onChange(of: data.addOpenCameraRequested) { _, requested in
                 if requested { openCameraIfRequested() }
             }
+            .task { await reloadHistory() }
             .onChange(of: query) { _, value in
                 // The field grows vertically, so Return arrives as a newline:
                 // a newline at the end means Return, so analyze. Newlines
@@ -317,6 +322,7 @@ struct AddMealSheet: View {
                     if endsWithReturn { submitFromKeyboard() }
                     return
                 }
+                RafePerf.event("AddMeal.typing")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                     guard value == query else { return }
                     debounced = value
@@ -350,7 +356,11 @@ struct AddMealSheet: View {
             AIConsentSheet(onAllow: { analyze() })
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
-            DispatchQueue.main.async { rebuildRootIndex() }
+            DispatchQueue.main.async {
+                rebuildRootIndex()
+                refreshHasLoggedMeal()
+                Task { await reloadHistory() }
+            }
         }
         // Camera-denied notice: a Rafe bottom sheet (DesignSystem/RafeSheet.swift).
         .rafeSheet(item: $deniedPermission) { permission in
@@ -421,7 +431,11 @@ struct AddMealSheet: View {
                         offline = memory
                     },
                     onPantry: { id in
-                        guard let meal = allMeals.first(where: { $0.id == id && $0.isPantryTemplate }) else { return }
+                        var descriptor = FetchDescriptor<Meal>(
+                            predicate: #Predicate<Meal> { $0.id == id && $0.isPantryTemplate == true }
+                        )
+                        descriptor.fetchLimit = 1
+                        guard let meal = try? modelContext.fetch(descriptor).first else { return }
                         showRoots = false
                         pushReview(MealDraft(from: meal))
                     },

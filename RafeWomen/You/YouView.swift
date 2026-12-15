@@ -55,8 +55,10 @@ struct YouView: View {
     @Environment(\.openURL) private var openURL
     @ObservedObject private var gk = Gatekeeper.shared
     @ObservedObject private var weightStore = WeightStore.shared
-    @Query(sort: [SortDescriptor<Meal>(\.createdAt, order: .reverse)])
-    private var mealStore: [Meal]
+    /// Meal numbers for the identity row, counted on a background context
+    /// each time You opens and when meals change, so opening You never
+    /// loads the whole journal on the main thread.
+    @State private var mealSummary = YouMealSummary.cached
     @Query private var periodLogModels: [PeriodLog]
     @Query private var profiles: [WomanProfile]
     @State private var route: YouRoute? = nil
@@ -139,7 +141,10 @@ struct YouView: View {
             }
         }
         .onAppear {
-            levelStore.backfillIfNeeded(meals: mealStore)
+            RafePerf.event("You.open")
+            if levelStore.needsBackfill {
+                levelStore.backfillIfNeeded(meals: allMeals())
+            }
             DispatchQueue.main.async { presentPendingLevelCelebration() }
             refreshWidgetUsed()
             if data.showWindowRequested {
@@ -180,6 +185,10 @@ struct YouView: View {
             }
         }
         .task { await SubscriptionCenter.shared.configureOnce() }
+        .task { await reloadMealSummary() }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
+            Task { await reloadMealSummary() }
+        }
         .sheet(item: $route) { selectedRoute in
             Group {
                 switch selectedRoute {
@@ -415,7 +424,21 @@ struct YouView: View {
         }
     }
 
-    private var totalMealsCount: Int { mealStore.count }
+    private var totalMealsCount: Int { mealSummary.mealsCount }
+
+    private func reloadMealSummary() async {
+        let loaded = await YouMealSummary.load(container: modelContext.container)
+        guard loaded != mealSummary else { return }
+        mealSummary = loaded
+        loaded.saveAsCache()
+    }
+
+    /// The whole journal, newest first, for the rare moments that need
+    /// every meal (the report, the one-time levels backfill).
+    private func allMeals() -> [Meal] {
+        let descriptor = FetchDescriptor<Meal>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        return (try? modelContext.fetch(descriptor)) ?? []
+    }
 
     private var currentLevelName: String {
         LevelConfig.stages[LevelEngine.level(for: levelStore.count) - 1].name
@@ -427,10 +450,9 @@ struct YouView: View {
     }
 
     private var identityStats: IdentityStats {
-        let mealStats = MealDayStats.calculate(meals: mealStore, includePantryTemplates: true)
-        return IdentityStatsBuilder.build(
-            firstMealDate: mealStats.firstMealDate,
-            loggedDayDates: mealStats.loggedDayDates,
+        IdentityStatsBuilder.build(
+            firstMealDate: mealSummary.firstMealDate,
+            loggedDayDates: mealSummary.loggedDayDates,
             mealsCount: totalMealsCount
         )
     }
@@ -844,7 +866,7 @@ struct YouView: View {
 
     private func exportMealReport() {
         guard requireProForExport() else { return }
-        if let url = MealReportPDF.fileURL(meals: mealStore, name: YouLogic.displayName(data)) {
+        if let url = MealReportPDF.fileURL(meals: allMeals(), name: YouLogic.displayName(data)) {
             shareURL = ExportShareItem(url: url)
         } else {
             NotificationCenter.default.post(name: .rafeSheetEcho, object: "The meal report could not be prepared.")

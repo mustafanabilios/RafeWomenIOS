@@ -241,7 +241,9 @@ struct HomeDashboardView: View {
     }
 
     private func refreshMealMemo() {
+        let signpost = RafePerf.begin("Home.mealMemo")
         memo.refreshMeals(allMeals)
+        RafePerf.end("Home.mealMemo", signpost)
     }
 
     private var seedFlowerCount: Int { memo.flowerCount }
@@ -1304,7 +1306,7 @@ struct HomeDashboardView: View {
     }
 
     private func refreshRootIndex() {
-        RootIndex.shared.rebuild(from: allMeals)
+        RootIndex.shared.refresh(container: modelContext.container)
     }
 
     private func refreshWidgetSnapshot() {

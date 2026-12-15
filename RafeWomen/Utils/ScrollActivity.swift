@@ -28,6 +28,7 @@ private struct ReportsScrollActivity: ViewModifier {
             .environment(\.rafeIsScrolling, isScrolling)
             .onScrollPhaseChange { _, phase in
                 if phase.isScrolling != isScrolling { isScrolling = phase.isScrolling }
+                HitchMeter.shared.isScrolling = phase.isScrolling
             }
     }
 }

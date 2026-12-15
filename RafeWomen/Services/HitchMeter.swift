@@ -32,11 +32,49 @@ final class HitchMeter: NSObject {
         var ratio: Double { seconds > 0 ? hitchSeconds * 1000 / seconds : 0 }
     }
 
+    /// One long frame, with what was going on around it, so a report can
+    /// say why a screen stuttered and not only how much.
+    struct Stall: Identifiable, Equatable {
+        let id = UUID()
+        let late: Double
+        let screen: String
+        let secondsIntoScreen: Double
+        let scrolling: Bool
+        let event: String?
+        let eventAge: Double?
+        let work: String?
+
+        var line: String {
+            var parts = [String(format: "%.0f ms", late * 1000), screen]
+            parts.append(secondsIntoScreen < 1.2
+                ? String(format: "while opening (%.1f s in)", secondsIntoScreen)
+                : String(format: "%.0f s in", secondsIntoScreen))
+            if scrolling { parts.append("scrolling") }
+            if let event, let eventAge { parts.append(String(format: "after %@ (%.1f s before)", event, eventAge)) }
+            if let work { parts.append("during " + work) }
+            return parts.joined(separator: " · ")
+        }
+    }
+
     private(set) var screens: [String: Screen] = [:]
+    private(set) var stalls: [Stall] = []
     private var stack: [String] = []
     private var link: CADisplayLink?
     private var lastTarget: CFTimeInterval = 0
     private var lastTimestamp: CFTimeInterval = 0
+    private var screenEnteredAt: CFTimeInterval = CACurrentMediaTime()
+    private var lastEvent: (name: String, at: CFTimeInterval)?
+    private var openWork: [UInt64: (name: String, start: CFTimeInterval)] = [:]
+    private var recentWork: [(name: String, milliseconds: Double, endedAt: CFTimeInterval)] = []
+
+    /// Frames this late or later are kept as stalls.
+    private static let stallThreshold: Double = 0.05
+    private static let keptStalls = 8
+
+    /// Set by scroll views that report their activity.
+    var isScrolling = false
+
+    var isRunning: Bool { link != nil }
 
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
 
@@ -54,17 +92,43 @@ final class HitchMeter: NSObject {
 
     func enter(_ name: String) {
         stack.append(name)
+        screenEnteredAt = CACurrentMediaTime()
+        noteEvent("open " + name)
         resetTiming()
     }
 
     func leave(_ name: String) {
         if let index = stack.lastIndex(of: name) { stack.remove(at: index) }
+        screenEnteredAt = CACurrentMediaTime()
         resetTiming()
     }
 
     func reset() {
         screens = [:]
+        stalls = []
+        recentWork = []
         resetTiming()
+    }
+
+    // MARK: Breadcrumbs (main thread only; fed by RafePerf)
+
+    func noteEvent(_ name: String) {
+        guard isRunning else { return }
+        lastEvent = (name, CACurrentMediaTime())
+    }
+
+    func workBegan(id: UInt64, name: String) {
+        guard isRunning else { return }
+        openWork[id] = (name, CACurrentMediaTime())
+    }
+
+    func workEnded(id: UInt64) {
+        guard let work = openWork.removeValue(forKey: id) else { return }
+        let now = CACurrentMediaTime()
+        let milliseconds = (now - work.start) * 1000
+        guard milliseconds >= 4 else { return }
+        recentWork.append((work.name, milliseconds, now))
+        if recentWork.count > 24 { recentWork.removeFirst(recentWork.count - 24) }
     }
 
     var report: String {
@@ -75,7 +139,13 @@ final class HitchMeter: NSObject {
         let device = UIDevice.current.model + " iOS " + UIDevice.current.systemVersion
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        return (["Rafe smoothness · \(version) (\(build)) · \(device)"] + rows).joined(separator: "\n")
+        var lines = ["Rafe smoothness · \(version) (\(build)) · \(device)"] + rows
+        if !stalls.isEmpty {
+            lines.append("")
+            lines.append("Biggest stalls:")
+            lines += stalls.map { $0.line }
+        }
+        return lines.joined(separator: "\n")
     }
 
     private func start() {
@@ -114,6 +184,32 @@ final class HitchMeter: NSObject {
             screen.worst = max(screen.worst, late)
         }
         screens[current] = screen
+        if late >= Self.stallThreshold { recordStall(late: late, at: link.timestamp) }
+    }
+
+    private func recordStall(late: Double, at timestamp: CFTimeInterval) {
+        if stalls.count >= Self.keptStalls, let smallest = stalls.last, smallest.late >= late { return }
+        let now = CACurrentMediaTime()
+        // Work that finished around this frame is what held it up.
+        let window = late + 0.12
+        let work = recentWork
+            .filter { now - $0.endedAt <= window }
+            .max { $0.milliseconds < $1.milliseconds }
+            .map { String(format: "%@ (%.0f ms)", $0.name, $0.milliseconds) }
+        var event: (name: String, at: CFTimeInterval)?
+        if let last = lastEvent, now - last.at <= 3 { event = last }
+        let stall = Stall(
+            late: late,
+            screen: current,
+            secondsIntoScreen: max(timestamp - screenEnteredAt, 0),
+            scrolling: isScrolling,
+            event: event?.name,
+            eventAge: event.map { max(now - $0.at, 0) },
+            work: work
+        )
+        stalls.append(stall)
+        stalls.sort { $0.late > $1.late }
+        if stalls.count > Self.keptStalls { stalls.removeLast(stalls.count - Self.keptStalls) }
     }
 }
 
@@ -141,6 +237,7 @@ extension View {
 struct HitchMeterSection: View {
     @AppStorage(HitchMeter.enabledKey) private var enabled = false
     @State private var screens: [HitchMeter.Screen] = []
+    @State private var stalls: [HitchMeter.Stall] = []
 
     var body: some View {
         Section {
@@ -167,6 +264,18 @@ struct HitchMeterSection: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                if !stalls.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Biggest stalls")
+                            .font(.footnote.weight(.semibold))
+                        ForEach(stalls) { stall in
+                            Text(stall.line)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
                 Button("Refresh") { load() }
                 ShareLink(item: HitchMeter.shared.report) {
                     Label("Send the numbers", systemImage: "square.and.arrow.up")
@@ -179,13 +288,14 @@ struct HitchMeterSection: View {
         } header: {
             Text("Smoothness")
         } footer: {
-            Text("Milliseconds of stutter per second on each screen, and the worst single stutter. Green is under 5, amber under 10.")
+            Text("Milliseconds of stutter per second on each screen, and the worst single stutter. Green is under 5, amber under 10. The biggest stalls say what was happening at that moment.")
         }
         .onAppear { load() }
     }
 
     private func load() {
         screens = HitchMeter.shared.screens.values.sorted { $0.ratio > $1.ratio }
+        stalls = HitchMeter.shared.stalls
     }
 
     private func color(for ratio: Double) -> Color {
