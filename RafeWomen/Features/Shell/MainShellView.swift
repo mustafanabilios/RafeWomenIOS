@@ -47,6 +47,8 @@ struct MainShellView: View {
     /// Badge and gate numbers. A small observer keeps them current, so the
     /// shell (and every tab under it) doesn't redraw for each meal change.
     @State private var mealStats = ShellMealStats()
+    /// Her winter switch (You › Appearance); the season decides the rest.
+    @AppStorage(WinterTouch.enabledKey) private var winterEnabled = true
 
     var body: some View {
         let knocks = gk.knocksAll()
@@ -91,6 +93,7 @@ struct MainShellView: View {
                 .hitchScreen("You")
         }
         .background(ShellMealStatsObserver(stats: $mealStats))
+        .environment(\.rafeWinter, WinterTouch.isOn(enabled: winterEnabled))
         .onAppear {
             HitchMeter.shared.resumeIfEnabled()
             settingsData.restore()

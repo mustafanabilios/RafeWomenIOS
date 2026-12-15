@@ -89,6 +89,7 @@ struct HomeDashboardView: View {
     /// The date defaults the new stage's missing-date ask.
     var onRequestStageSwitch: (LifeStage, Date?) -> Void = { _, _ in }
 
+    @Environment(\.rafeWinter) private var isWinter
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -483,7 +484,18 @@ struct HomeDashboardView: View {
         .modifier(PullToSearch(showHistory: $showHistory))
         .pullToSearchDepth(progress: showHistory ? 1 : 0, reduceMotion: reduceMotion)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
-        .background(Theme.background.ignoresSafeArea())
+        .background {
+            // In winter a cooler light and the day's first snow sit behind
+            // the greeting; the content scrolls over them, still.
+            ZStack(alignment: .top) {
+                Theme.background
+                if isWinter {
+                    HomeWinterSky()
+                        .frame(height: 250)
+                }
+            }
+            .ignoresSafeArea()
+        }
         .accessibilityHidden(waterExperiencePresented)
 
         if WaterGate.enabled, waterEnabled, let waterStore, waterExperiencePresented {
