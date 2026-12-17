@@ -1,0 +1,63 @@
+name: Rafe Daily Numbers
+
+# Replaces the Codemagic workflow "Rafe Daily Numbers" (growth-numbers), which
+# could not push to this repo. Runs the same script (growth/asc_numbers.py) and
+# commits the same files (growth/data/*.json, growth/data/raw/*) to branch
+# growth/numbers, using the built-in GITHUB_TOKEN. No personal token needed.
+#
+# The scheduled trigger only fires from the copy of this file on the default
+# branch (main); the job always checks out and pushes growth/numbers.
+
+on:
+  schedule:
+    - cron: "0 16 * * *"   # 18:00 Gaza time (UTC+2), daily
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rafe-daily-numbers
+  cancel-in-progress: false
+
+jobs:
+  numbers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out growth/numbers
+        uses: actions/checkout@v4
+        with:
+          ref: growth/numbers
+          fetch-depth: 0
+
+      - name: Pull App Store numbers
+        env:
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APP_STORE_APPLE_ID: "6821346711"
+          VENDOR_NUMBER: "93981987"
+        run: |
+          for v in APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_PRIVATE_KEY; do
+            if [ -z "${!v}" ]; then echo "::error::missing repo secret for $v"; exit 1; fi
+          done
+          python3 growth/asc_numbers.py
+
+      - name: Save numbers to the repo
+        run: |
+          set -e
+          git config user.name "Rafe Numbers"
+          git config user.email "numbers@rafe.invalid"
+          git add -f growth/data
+          if git diff --cached --quiet; then
+            echo "No changes in growth/data"
+            exit 0
+          fi
+          git commit -m "numbers $(date -u +%F) [skip ci]"
+          for i in 1 2 3; do
+            if git push origin HEAD:growth/numbers; then exit 0; fi
+            echo "push rejected, rebasing (attempt $i)"
+            git pull --rebase origin growth/numbers
+          done
+          exit 1

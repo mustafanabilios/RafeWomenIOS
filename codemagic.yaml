@@ -105,11 +105,16 @@ workflows:
     # Runs on every push to branch growth/numbers (Claude pushes one each evening).
     # Reads App Store Connect analytics, reviews and (if VENDOR_NUMBER is set) sales,
     # then commits growth/data/*.json back to the same branch with [skip ci].
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: growth/numbers
+    # DISABLED 2026-12-17: this job now runs in GitHub Actions
+    # (.github/workflows/rafe-daily-numbers.yml, daily + manual), which pushes
+    # growth/data with the built-in GITHUB_TOKEN. No GH_PUSH_TOKEN and no
+    # "growth" variable group are needed. The push trigger was removed so this
+    # workflow no longer runs (and fails) on every push to growth/numbers.
+    # triggering:
+    #   events:
+    #     - push
+    #   branch_patterns:
+    #     - pattern: growth/numbers
     max_build_duration: 15
     instance_type: mac_mini_m2
     integrations:
@@ -118,8 +123,6 @@ workflows:
       vars:
         APP_STORE_APPLE_ID: 6821346711
         VENDOR_NUMBER: "93981987"
-      groups:
-        - growth   # holds GH_PUSH_TOKEN (secure), used only to save the numbers
     scripts:
       - name: Pull App Store numbers
         script: python3 growth/asc_numbers.py
