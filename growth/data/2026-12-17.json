@@ -1,31 +1,7 @@
 {
- "generated_at": "2026-12-17T11:26:57.650180Z",
+ "generated_at": "2026-12-17T11:29:02.735925Z",
  "app_id": "6821346711",
- "errors": [
-  "reports APP_STORE_COMMERCE: GET /analyticsReportRequests/2442d1b5-665d-4b09-8d2f-122fcf2c13b8/reports?filter[category]=APP_STORE_COMMERCE -> 400: {\n  \"errors\" : [ {\n    \"id\" : \"74d76515-93bb-40ac-9c52-1184ebed40ff\",\n    \"status\" : \"400\",\n    \"code\" : \"PARAMETER_ERROR.INVALID\",\n    \"title\" : \"A parameter has an invalid value\",\n    \"detail\" : \"'APP_STORE_COMMERCE' is not a valid filter value. Expected one of: APP_USAGE, APP_STORE_ENGAGEMENT, COMMERCE, FRAMEWORK_USAGE, PERFORMANCE\",\n    \"source\" : {\n      \"parameter\" : \"filter[category]\"\n    }\n  } ]\n}",
-  "reports APP_STORE_COMMERCE: GET /analyticsReportRequests/1b178477-9108-43fa-91c1-25a6f2dc6a53/reports?filter[category]=APP_STORE_COMMERCE -> 400: {\n  \"errors\" : [ {\n    \"id\" : \"147fed3b-c52a-4e60-8f47-991c9696adfe\",\n    \"status\" : \"400\",\n    \"code\" : \"PARAMETER_ERROR.INVALID\",\n    \"title\" : \"A parameter has an invalid value\",\n    \"detail\" : \"'APP_STORE_COMMERCE' is not a valid filter value. Expected one of: APP_USAGE, APP_STORE_ENGAGEMENT, COMMERCE, FRAMEWORK_USAGE, PERFORMANCE\",\n    \"source\" : {\n      \"parameter\" : \"filter[category]\"\n    }\n  } ]\n}",
-  "sales 2026-12-16: 406",
-  "sales 2026-12-15: 406",
-  "sales 2026-12-14: 406",
-  "sales 2026-12-13: 406",
-  "sales 2026-12-12: 406",
-  "sales 2026-12-11: 406",
-  "sales 2026-12-10: 406",
-  "sales 2026-12-09: 406",
-  "sales 2026-12-08: 406",
-  "sales 2026-12-07: 406",
-  "sales 2026-12-06: 406",
-  "sales 2026-12-05: 406",
-  "sales 2026-12-04: 406",
-  "sales 2026-12-03: 406",
-  "sales 2026-12-02: 406",
-  "sales 2026-12-01: 406",
-  "sales 2026-11-30: 406",
-  "sales 2026-11-29: 406",
-  "sales 2026-11-28: 406",
-  "sales 2026-11-27: 406",
-  "sales 2026-11-26: 406"
- ],
+ "errors": [],
  "report_requests": [
   {
    "id": "2442d1b5-665d-4b09-8d2f-122fcf2c13b8",
@@ -41,5 +17,138 @@
  "by_source": {},
  "by_territory": {},
  "reviews": [],
- "sales": {}
+ "sales": {
+  "2026-11-28": {
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-11-30": {
+   "1": 3.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-01": {
+   "3": 1.0,
+   "proceeds_GBP": 0.0,
+   "1": 2.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-02": {
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-03": {
+   "3": 1.0,
+   "proceeds_EUR": 0.0,
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-04": {
+   "1": 2.0,
+   "proceeds_ ": 0.0,
+   "3": 1.0,
+   "proceeds_USD": 0.0
+  },
+  "2026-12-05": {
+   "1": 2.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-06": {
+   "1": 2.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-07": {
+   "1": 1.0,
+   "proceeds_ ": 0.0,
+   "7": 1.0,
+   "proceeds_ILS": 0.0
+  },
+  "2026-12-08": {
+   "7": 128.0,
+   "proceeds_EUR": 0.0,
+   "proceeds_ILS": 0.0,
+   "proceeds_USD": 0.0,
+   "proceeds_SAR": 0.0,
+   "1": 1.0,
+   "proceeds_ ": 0.0,
+   "proceeds_CHF": 0.0,
+   "proceeds_GBP": 0.0,
+   "proceeds_RUB": 0.0,
+   "proceeds_CAD": 0.0,
+   "proceeds_PHP": 0.0
+  },
+  "2026-12-09": {
+   "7": 103.0,
+   "proceeds_JPY": 0.0,
+   "proceeds_AUD": 0.0,
+   "proceeds_EUR": 0.0,
+   "proceeds_IDR": 0.0,
+   "proceeds_BRL": 0.0,
+   "proceeds_INR": 0.0,
+   "proceeds_KRW": 0.0,
+   "proceeds_USD": 0.0,
+   "proceeds_PHP": 0.0,
+   "proceeds_HKD": 0.0,
+   "proceeds_GBP": 0.0,
+   "proceeds_ILS": 0.0,
+   "3": 1.0,
+   "proceeds_SAR": 0.0,
+   "proceeds_CAD": 0.0,
+   "proceeds_DKK": 0.0,
+   "proceeds_CHF": 0.0,
+   "proceeds_TRY": 0.0
+  },
+  "2026-12-10": {
+   "7": 8.0,
+   "proceeds_USD": 0.0,
+   "3": 1.0,
+   "proceeds_EUR": 0.0,
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-11": {
+   "7": 9.0,
+   "proceeds_EUR": 0.0,
+   "proceeds_GBP": 0.0,
+   "proceeds_USD": 0.0,
+   "proceeds_KRW": 0.0,
+   "3": 1.0,
+   "proceeds_HKD": 0.0
+  },
+  "2026-12-12": {
+   "7": 8.0,
+   "proceeds_EUR": 0.0,
+   "1": 1.0,
+   "proceeds_ ": 0.0,
+   "3": 1.0,
+   "proceeds_ILS": 0.0,
+   "proceeds_USD": 0.0
+  },
+  "2026-12-13": {
+   "7": 2.0,
+   "proceeds_EUR": 0.0,
+   "3": 1.0,
+   "proceeds_CHF": 0.0,
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-14": {
+   "7": 4.0,
+   "proceeds_EUR": 0.0,
+   "3": 1.0,
+   "proceeds_SAR": 0.0,
+   "1": 1.0,
+   "proceeds_ ": 0.0,
+   "proceeds_GBP": 0.0
+  },
+  "2026-12-15": {
+   "3": 3.0,
+   "proceeds_EUR": 0.0,
+   "1F": 1.0,
+   "proceeds_ ": 0.0,
+   "7": 3.0,
+   "proceeds_USD": 0.0,
+   "proceeds_PHP": 0.0,
+   "proceeds_SAR": 0.0
+  }
+ }
 }
