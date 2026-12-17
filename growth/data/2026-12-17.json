@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-17T13:35:59.271890Z",
+ "generated_at": "2026-12-17T16:04:55.270102Z",
  "app_id": "6821346711",
  "errors": [],
  "report_requests": [
@@ -35,15 +35,21 @@
   "2026-12-12": {},
   "2026-12-13": {},
   "2026-12-14": {},
-  "2026-12-15": {}
+  "2026-12-15": {},
+  "2026-12-16": {
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  }
  },
  "sales_other_apps_units": {
-  "JustSummarize: AI Summarizer": 249.0,
-  "BabyMeter: Baby Tracker & Book": 1.0,
+  "BabyMeter: Baby Tracker & Book": 9.0,
+  "JustSummarize: AI Summarizer": 254.0,
+  "Tanzeel: مدير الملفات وفك ZIP": 4.0,
   "Wight Loss for Women: Calo": 3.0,
-  "Tanzeel: مدير الملفات وفك ZIP": 3.0,
   "Tanzeel للملفات": 6.0,
   "JustSummarize - AI Summarizer": 37.0
  },
- "sales_by_country": {}
+ "sales_by_country": {
+  "new_US": 1.0
+ }
 }
