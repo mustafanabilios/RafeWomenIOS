@@ -1,0 +1,45 @@
+{
+ "generated_at": "2026-12-17T11:26:57.650180Z",
+ "app_id": "6821346711",
+ "errors": [
+  "reports APP_STORE_COMMERCE: GET /analyticsReportRequests/2442d1b5-665d-4b09-8d2f-122fcf2c13b8/reports?filter[category]=APP_STORE_COMMERCE -> 400: {\n  \"errors\" : [ {\n    \"id\" : \"74d76515-93bb-40ac-9c52-1184ebed40ff\",\n    \"status\" : \"400\",\n    \"code\" : \"PARAMETER_ERROR.INVALID\",\n    \"title\" : \"A parameter has an invalid value\",\n    \"detail\" : \"'APP_STORE_COMMERCE' is not a valid filter value. Expected one of: APP_USAGE, APP_STORE_ENGAGEMENT, COMMERCE, FRAMEWORK_USAGE, PERFORMANCE\",\n    \"source\" : {\n      \"parameter\" : \"filter[category]\"\n    }\n  } ]\n}",
+  "reports APP_STORE_COMMERCE: GET /analyticsReportRequests/1b178477-9108-43fa-91c1-25a6f2dc6a53/reports?filter[category]=APP_STORE_COMMERCE -> 400: {\n  \"errors\" : [ {\n    \"id\" : \"147fed3b-c52a-4e60-8f47-991c9696adfe\",\n    \"status\" : \"400\",\n    \"code\" : \"PARAMETER_ERROR.INVALID\",\n    \"title\" : \"A parameter has an invalid value\",\n    \"detail\" : \"'APP_STORE_COMMERCE' is not a valid filter value. Expected one of: APP_USAGE, APP_STORE_ENGAGEMENT, COMMERCE, FRAMEWORK_USAGE, PERFORMANCE\",\n    \"source\" : {\n      \"parameter\" : \"filter[category]\"\n    }\n  } ]\n}",
+  "sales 2026-12-16: 406",
+  "sales 2026-12-15: 406",
+  "sales 2026-12-14: 406",
+  "sales 2026-12-13: 406",
+  "sales 2026-12-12: 406",
+  "sales 2026-12-11: 406",
+  "sales 2026-12-10: 406",
+  "sales 2026-12-09: 406",
+  "sales 2026-12-08: 406",
+  "sales 2026-12-07: 406",
+  "sales 2026-12-06: 406",
+  "sales 2026-12-05: 406",
+  "sales 2026-12-04: 406",
+  "sales 2026-12-03: 406",
+  "sales 2026-12-02: 406",
+  "sales 2026-12-01: 406",
+  "sales 2026-11-30: 406",
+  "sales 2026-11-29: 406",
+  "sales 2026-11-28: 406",
+  "sales 2026-11-27: 406",
+  "sales 2026-11-26: 406"
+ ],
+ "report_requests": [
+  {
+   "id": "2442d1b5-665d-4b09-8d2f-122fcf2c13b8",
+   "type": "ONE_TIME_SNAPSHOT"
+  },
+  {
+   "id": "1b178477-9108-43fa-91c1-25a6f2dc6a53",
+   "type": "ONGOING"
+  }
+ ],
+ "analytics_files": 0,
+ "daily": {},
+ "by_source": {},
+ "by_territory": {},
+ "reviews": [],
+ "sales": {}
+}
