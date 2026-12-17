@@ -105,16 +105,17 @@ workflows:
     # Runs on every push to branch growth/numbers (Claude pushes one each evening).
     # Reads App Store Connect analytics, reviews and (if VENDOR_NUMBER is set) sales,
     # then commits growth/data/*.json back to the same branch with [skip ci].
-    # DISABLED 2026-12-17: this job now runs in GitHub Actions
-    # (.github/workflows/rafe-daily-numbers.yml, daily + manual), which pushes
-    # growth/data with the built-in GITHUB_TOKEN. No GH_PUSH_TOKEN and no
-    # "growth" variable group are needed. The push trigger was removed so this
-    # workflow no longer runs (and fails) on every push to growth/numbers.
-    # triggering:
-    #   events:
-    #     - push
-    #   branch_patterns:
-    #     - pattern: growth/numbers
+    # Pushing the numbers back uses a write deploy key for this repo only,
+    # stored base64-encoded as the secure variable GH_DEPLOY_KEY_B64 in the
+    # Codemagic variable group "growth". No personal GitHub token is needed.
+    # (The GitHub Actions copy of this job, .github/workflows/rafe-daily-numbers.yml,
+    # is disabled because GitHub refuses to start jobs on this private repo:
+    # "recent account payments have failed or your spending limit needs to be increased".)
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: growth/numbers
     max_build_duration: 15
     instance_type: mac_mini_m2
     integrations:
@@ -123,6 +124,8 @@ workflows:
       vars:
         APP_STORE_APPLE_ID: 6821346711
         VENDOR_NUMBER: "93981987"
+      groups:
+        - growth   # holds GH_DEPLOY_KEY_B64 (secure), used only to save the numbers
     scripts:
       - name: Pull App Store numbers
         script: python3 growth/asc_numbers.py
@@ -132,10 +135,20 @@ workflows:
           git config user.email "numbers@rafe.invalid"
           git add -f growth/data
           git commit -m "numbers $(date -u +%F) [skip ci]" || exit 0
-          if ! git push origin HEAD:growth/numbers; then
-            if [ -n "$GH_PUSH_TOKEN" ]; then
-              git push "https://x-access-token:${GH_PUSH_TOKEN}@github.com/mustafanabilios/rafewomenios.git" HEAD:growth/numbers
-            else
-              echo "Push refused and GH_PUSH_TOKEN is not set"; exit 1
-            fi
+          if git push origin HEAD:growth/numbers; then exit 0; fi
+          if [ -z "$GH_DEPLOY_KEY_B64" ]; then
+            echo "Push refused and GH_DEPLOY_KEY_B64 is not set"; exit 1
           fi
+          KEYDIR=$(mktemp -d)
+          echo "$GH_DEPLOY_KEY_B64" | base64 --decode > "$KEYDIR/deploy_key"
+          chmod 600 "$KEYDIR/deploy_key"
+          export GIT_SSH_COMMAND="ssh -i $KEYDIR/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          for i in 1 2 3; do
+            if git push git@github.com:mustafanabilios/RafeWomenIOS.git HEAD:growth/numbers; then
+              rm -rf "$KEYDIR"; exit 0
+            fi
+            echo "push rejected, rebasing (attempt $i)"
+            git pull --rebase git@github.com:mustafanabilios/RafeWomenIOS.git growth/numbers || true
+          done
+          rm -rf "$KEYDIR"
+          exit 1
