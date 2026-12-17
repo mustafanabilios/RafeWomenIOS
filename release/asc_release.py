@@ -444,26 +444,48 @@ def attach(version, build_number):
         elif v:
             log(f"Version {version} is {state_of(v)}; build not attached")
         if (cfg.get("testflight") or {}).get("all_groups", True):
-            beta_groups(api, app_id, build)
+            beta_groups(api, app_id, build, version, build_number)
     except Exception as err:  # never stop the build here
         log(f"WARNING: attach: {err}")
 
 
-def beta_groups(api, app_id, build):
+def find_build(api, app_id, version, build_number):
+    found = api.get_all(f"/builds?filter[app]={app_id}&filter[version]={build_number}"
+                        f"&filter[preReleaseVersion.version]={version}&limit=5")
+    return found[0] if found else None
+
+
+def beta_groups(api, app_id, build, version=None, build_number=None):
+    """Adds the build to every group that doesn't get all builds by itself.
+
+    Right after processing, App Store Connect can still answer 404 ("no
+    resource of type 'builds'") for a few minutes, so each group is retried
+    for up to 15 minutes, reading the build again each time.
+    """
     groups = api.get_all(f"/betaGroups?filter[app]={app_id}&limit=50")
     external = False
     for g in groups:
         a = g["attributes"]
+        name = a.get("name")
         if a.get("isInternalGroup") and a.get("hasAccessToAllBuilds"):
-            log(f"TestFlight group “{a.get('name')}” gets every build already")
+            log(f"TestFlight group “{name}” gets every build already")
             continue
-        try:
-            api.call("POST", f"/betaGroups/{g['id']}/relationships/builds",
-                     {"data": [{"type": "builds", "id": build["id"]}]})
-            log(f"TestFlight group “{a.get('name')}”: build added")
-            external = external or not a.get("isInternalGroup")
-        except RuntimeError as err:
-            log(f"WARNING: group {a.get('name')}: {err}")
+        for attempt in range(30):
+            try:
+                api.call("POST", f"/betaGroups/{g['id']}/relationships/builds",
+                         {"data": [{"type": "builds", "id": build["id"]}]})
+                log(f"TestFlight group “{name}”: build added")
+                external = external or not a.get("isInternalGroup")
+                break
+            except RuntimeError as err:
+                if "-> 404" not in str(err) or attempt == 29 or not (version and build_number):
+                    log(f"WARNING: group {name}: {err}")
+                    break
+                if attempt % 4 == 0:
+                    log(f"TestFlight group “{name}”: Apple isn't ready to hand the build to testers yet, waiting")
+                time.sleep(30)
+                api = Api()
+                build = find_build(api, app_id, version, build_number) or build
     if external:
         try:
             api.call("POST", "/betaAppReviewSubmissions", {"data": {
