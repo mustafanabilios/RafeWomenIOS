@@ -392,6 +392,20 @@ struct AddMealSheet: View {
             )
         }
         .onDisappear { AddMealSession.sheetClosed() }
+        // Layout B: leaving for the camera, scanner or a page with the
+        // keyboard up leaves a stale keyboard gap on the way back, which
+        // hides the box. Drop it on the way out, bring it back on return.
+        .onChange(of: path.count) { old, new in
+            guard layout == .test else { return }
+            if new > old {
+                isInputFocused = false
+            } else if new == 0, chatResult == nil, !isAnalyzing {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    guard path.isEmpty, chatResult == nil, !isAnalyzing else { return }
+                    isInputFocused = true
+                }
+            }
+        }
         .sheet(item: $offline) { memory in
             OfflineBreakdown(memory: memory, mealType: selectedMealType.title, onAdd: { payload in
                 let meal = Meal(
@@ -846,10 +860,12 @@ struct AddMealSheet: View {
                 },
                 onSavedMeals: {
                     AddMealSession.tapped("saved_meals")
+                    isInputFocused = false
                     path.append(.savedMeals)
                 },
                 onManual: {
                     AddMealSession.tapped("manual")
+                    isInputFocused = false
                     path.append(.manualEntry)
                 },
                 onSend: {
@@ -1043,6 +1059,7 @@ struct AddMealSheet: View {
                         isToday: chatIsToday,
                         onEdit: {
                             AddMealSession.tapped("edit_details")
+                            isInputFocused = false
                             pushReview(chatResult)
                         },
                         onLog: logChatResult
@@ -1175,6 +1192,7 @@ struct AddMealSheet: View {
 
     private func openCamera() {
         markTasteHintShown()
+        if layout == .test { isInputFocused = false }
         Task {
             if await PermissionService.requestCameraAccess() {
                 path.append(.camera)
@@ -1194,6 +1212,7 @@ struct AddMealSheet: View {
     /// of use, exactly like Camera.
     private func openBarcode() {
         markTasteHintShown()
+        if layout == .test { isInputFocused = false }
         Task {
             if await PermissionService.requestCameraAccess() {
                 path.append(.barcodeScanner)
