@@ -117,6 +117,7 @@ workflows:
     environment:
       vars:
         APP_STORE_APPLE_ID: 6821346711
+        VENDOR_NUMBER: "93981987"
     scripts:
       - name: Pull App Store numbers
         script: python3 growth/asc_numbers.py
