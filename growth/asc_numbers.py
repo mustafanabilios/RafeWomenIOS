@@ -144,6 +144,7 @@ def sales(api):
     if not vendor:
         summary["sales"] = "VENDOR_NUMBER not set (Payments and Financial Reports, top left)"
         return
+    countries = {}
     out = {}
     for back in range(1, 22):
         day = (dt.date.today() - dt.timedelta(days=back)).isoformat()
@@ -161,8 +162,15 @@ def sales(api):
             t = r.get("Product Type Identifier", "?")
             d[t] = d.get(t, 0) + num(r.get("Units", 0))
             d["proceeds_" + r.get("Currency of Proceeds", "?")] = d.get("proceeds_" + r.get("Currency of Proceeds", "?"), 0) + num(r.get("Developer Proceeds", 0)) * num(r.get("Units", 0))
+            if t in ("1", "1F", "1T", "3", "3F", "3T"):  # new downloads + re-downloads, by country
+                k = f"{'new' if t.startswith('1') else 'redownload'}_{r.get('Country Code', '?')}"
+                countries[k] = countries.get(k, 0) + num(r.get("Units", 0))
+            elif t.startswith("IA") or t.startswith("Auto"):  # in-app purchases / subscriptions
+                k = f"iap_{r.get('SKU', '?')}_{r.get('Country Code', '?')}"
+                countries[k] = countries.get(k, 0) + num(r.get("Units", 0))
         out[day] = d
     summary["sales"] = dict(sorted(out.items()))
+    summary["sales_by_country"] = dict(sorted(countries.items(), key=lambda kv: -kv[1]))
 
 
 def main():
