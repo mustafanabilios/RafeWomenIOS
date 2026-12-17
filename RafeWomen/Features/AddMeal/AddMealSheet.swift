@@ -82,6 +82,10 @@ struct AddMealSheet: View {
     /// Until her first meal is logged, nothing here talks about limits.
     @State private var hasLoggedMeal = false
     @ObservedObject private var rootIndex = RootIndex.shared
+    /// The layout under test for this opening (A: control, B: test), and
+    /// whether she is counted in the experiment.
+    @State private var experiment = AddMealLayout.resolve()
+    private var layout: AddMealLayout { experiment.layout }
 
     private let analysisService: AIService = AIServiceFactory.makeDefault()
 
@@ -334,6 +338,16 @@ struct AddMealSheet: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        // The whole sheet, not its first page: pushing the camera or the
+        // review must not end the measured session.
+        .onAppear {
+            AddMealSession.begin(
+                layout: experiment.layout,
+                counted: experiment.counted,
+                mealSlot: (data.addPresetType ?? initialMealType ?? selectedMealType).rawValue
+            )
+        }
+        .onDisappear { AddMealSession.sheetClosed() }
         .sheet(item: $offline) { memory in
             OfflineBreakdown(memory: memory, mealType: selectedMealType.title, onAdd: { payload in
                 let meal = Meal(
@@ -407,9 +421,11 @@ struct AddMealSheet: View {
                 tasteHint: tasteHint,
                 showsAllowance: hasLoggedMeal,
                 onCamera: {
+                    AddMealSession.tapped("camera")
                     gk.gated(.camera) { openCamera() }
                 },
                 onBarcode: {
+                    AddMealSession.tapped("barcode")
                     // A free scan is spent when food is added from the
                     // scanner, not when it opens.
                     if gk.state(.barcode) == .locked {
@@ -418,12 +434,19 @@ struct AddMealSheet: View {
                         openBarcode()
                     }
                 },
-                onSavedMeals: { path.append(.savedMeals) },
-                onTalk: onTalk,
+                onSavedMeals: {
+                    AddMealSession.tapped("saved_meals")
+                    path.append(.savedMeals)
+                },
+                onTalk: {
+                    AddMealSession.tapped("talk")
+                    onTalk()
+                },
                 rootPanel: showRoots ? RootResultsPanel(
                     roots: rootIndex.search(debounced),
                     pantry: pantryMatches,
                     onRoot: { memory in
+                        AddMealSession.tapped("memory")
                         RafeFeedback.haptic(.rigid(0.3))
                         withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .rafeFade) {
                             showRoots = false
@@ -431,6 +454,7 @@ struct AddMealSheet: View {
                         offline = memory
                     },
                     onPantry: { id in
+                        AddMealSession.tapped("saved_match")
                         var descriptor = FetchDescriptor<Meal>(
                             predicate: #Predicate<Meal> { $0.id == id && $0.isPantryTemplate == true }
                         )
@@ -504,6 +528,7 @@ struct AddMealSheet: View {
             if !showRoots {
                 if isRecentsOpen {
                     RecentsList(entries: recents) { entry in
+                        AddMealSession.tapped("recent")
                         query = entry.title
                         withAnimation(.easeInOut(duration: 0.2)) {
                             isRecentsOpen = false
@@ -516,6 +541,7 @@ struct AddMealSheet: View {
                         suggestions: suggestions,
                         text: query,
                         onToggle: { chip in
+                            AddMealSession.tapped("suggestion")
                             query = AddMealPresentationModel.text(byToggling: chip, in: query)
                             chipPulse += 1
                         }
@@ -544,8 +570,12 @@ struct AddMealSheet: View {
                 reduceMotion: reduceMotion,
                 needsConsent: needsConsent,
                 // Tapping "Allow & analyze" is the consent.
-                onAnalyze: { analyze(grantingConsent: needsConsent) },
+                onAnalyze: {
+                    AddMealSession.tapped("analyze")
+                    analyze(grantingConsent: needsConsent)
+                },
                 onManual: {
+                    AddMealSession.tapped("manual")
                     path.append(.manualEntry)
                 }
             )

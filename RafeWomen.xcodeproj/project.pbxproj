@@ -218,6 +218,7 @@
 			name = RafeWomen;
 			packageProductDependencies = (
 				049148EA163C1BD063888729 /* RevenueCat */,
+				B2C3D4E5F60718293A4B5C6D /* PostHog */,
 			);
 			productName = RafeWomen;
 			productReference = 184F590C2E6ACF1E00FBE038 /* RafeWomen.app */;
@@ -303,6 +304,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				01BFAFB94F952D9261952ABE /* XCRemoteSwiftPackageReference "purchases-ios" */,
+				A1B2C3D4E5F60718293A4B5C /* XCRemoteSwiftPackageReference "posthog-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 184F590D2E6ACF1E00FBE038 /* Products */;
@@ -801,6 +803,14 @@
 				minimumVersion = 5.0.0;
 			};
 		};
+		A1B2C3D4E5F60718293A4B5C /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/PostHog/posthog-ios.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.34.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -808,6 +818,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 01BFAFB94F952D9261952ABE /* XCRemoteSwiftPackageReference "purchases-ios" */;
 			productName = RevenueCat;
+		};
+		B2C3D4E5F60718293A4B5C6D /* PostHog */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F60718293A4B5C /* XCRemoteSwiftPackageReference "posthog-ios" */;
+			productName = PostHog;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -438,6 +438,7 @@ struct MealReviewView: View {
     static func log(_ meal: Meal, in modelContext: ModelContext) throws {
         try MealRepository(modelContext: modelContext).add(meal)
         NotificationCenter.default.post(name: .rafeMealLogged, object: nil)
+        AddMealSession.mealLogged(source: meal.source)
     }
 
     private func save() {

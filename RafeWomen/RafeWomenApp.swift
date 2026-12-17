@@ -23,6 +23,7 @@ struct RafeWomenApp: App {
         }
         #endif
         RafeSession.begin()
+        RafeAnalytics.start()
         WaterDiagnostics.configureDebugDefaultIfNeeded()
         WaterDiagnostics.recoverIfHomeWasRendered()
         container = ModelContainerFactory.makeShared()

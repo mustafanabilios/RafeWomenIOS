@@ -74,6 +74,8 @@ struct WaterDiagnosticsSheet: View {
             Form {
                 HitchMeterSection()
 
+                AddMealLayoutTestSection()
+
                 Section("Water isolation") {
                     Toggle("Water card", isOn: Binding(
                         get: { waterEnabled },
