@@ -99,3 +99,37 @@ workflows:
     scripts:
       - name: Product page test
         script: python3 release/ppo_experiment.py
+
+  growth-numbers:
+    name: Rafe Daily Numbers
+    # Runs on every push to branch growth/numbers (Claude pushes one each evening).
+    # Reads App Store Connect analytics, reviews and (if VENDOR_NUMBER is set) sales,
+    # then commits growth/data/*.json back to the same branch with [skip ci].
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: growth/numbers
+    max_build_duration: 15
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      vars:
+        APP_STORE_APPLE_ID: 6821346711
+    scripts:
+      - name: Pull App Store numbers
+        script: python3 growth/asc_numbers.py
+      - name: Save numbers to the repo
+        script: |
+          git config user.name "Rafe Numbers"
+          git config user.email "numbers@rafe.invalid"
+          git add -f growth/data
+          git commit -m "numbers $(date -u +%F) [skip ci]" || exit 0
+          if ! git push origin HEAD:growth/numbers; then
+            if [ -n "$GH_PUSH_TOKEN" ]; then
+              git push "https://x-access-token:${GH_PUSH_TOKEN}@github.com/mustafanabilios/rafewomenios.git" HEAD:growth/numbers
+            else
+              echo "Push refused and GH_PUSH_TOKEN is not set"; exit 1
+            fi
+          fi
