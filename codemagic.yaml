@@ -118,6 +118,8 @@ workflows:
       vars:
         APP_STORE_APPLE_ID: 6821346711
         VENDOR_NUMBER: "93981987"
+      groups:
+        - growth   # holds GH_PUSH_TOKEN (secure), used only to save the numbers
     scripts:
       - name: Pull App Store numbers
         script: python3 growth/asc_numbers.py
