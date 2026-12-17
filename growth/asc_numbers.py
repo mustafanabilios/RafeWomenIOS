@@ -31,6 +31,8 @@ def log(m):
 
 def fetch_bytes(url, token=None):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
+    if token and "/v1/salesReports" in url:
+        headers["Accept"] = "application/a-gzip"  # sales reports answer 406 without it
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as r:
         data = r.read()
     try:
@@ -72,7 +74,7 @@ def analytics(api):
     by_territory = {}
     files = 0
     for req in reqs:
-        for cat in ("APP_STORE_ENGAGEMENT", "APP_STORE_COMMERCE"):
+        for cat in ("APP_STORE_ENGAGEMENT", "COMMERCE"):  # Apple's category name is COMMERCE
             try:
                 reports = api.get_all(f"/analyticsReportRequests/{req['id']}/reports?filter[category]={cat}")
             except RuntimeError as e:
