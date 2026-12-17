@@ -145,6 +145,13 @@ def sales(api):
         summary["sales"] = "VENDOR_NUMBER not set (Payments and Financial Reports, top left)"
         return
     countries = {}
+    others = {}
+    try:
+        app_sku = api.call("GET", f"/apps/{APP_ID}").get("data", {}).get("attributes", {}).get("sku", "")
+    except Exception as e:
+        app_sku = ""
+        summary["errors"].append(f"app sku: {e}")
+    summary["app_sku"] = app_sku
     out = {}
     for back in range(1, 22):
         day = (dt.date.today() - dt.timedelta(days=back)).isoformat()
@@ -159,6 +166,12 @@ def sales(api):
             continue
         d = {}
         for r in rows:
+            # The vendor report covers every app on the account: keep Rafe's rows only
+            # (the app itself by Apple ID, its in-app purchases by parent SKU).
+            if r.get("Apple Identifier") != APP_ID and (not app_sku or r.get("Parent Identifier") != app_sku):
+                other = r.get("Title", "?")
+                others[other] = others.get(other, 0) + num(r.get("Units", 0))
+                continue
             t = r.get("Product Type Identifier", "?")
             d[t] = d.get(t, 0) + num(r.get("Units", 0))
             d["proceeds_" + r.get("Currency of Proceeds", "?")] = d.get("proceeds_" + r.get("Currency of Proceeds", "?"), 0) + num(r.get("Developer Proceeds", 0)) * num(r.get("Units", 0))
@@ -170,6 +183,7 @@ def sales(api):
                 countries[k] = countries.get(k, 0) + num(r.get("Units", 0))
         out[day] = d
     summary["sales"] = dict(sorted(out.items()))
+    summary["sales_other_apps_units"] = others
     summary["sales_by_country"] = dict(sorted(countries.items(), key=lambda kv: -kv[1]))
 
 
