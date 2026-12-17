@@ -37,3 +37,15 @@ struct WinterTouchTests {
         #expect(a.allSatisfy { (0...1).contains($0.x) && (0...1).contains($0.y) })
     }
 }
+
+struct AddMealGardenTests {
+    @Test func petalLinesFollowTheGarden() {
+        #expect(AddMealGarden.waitingLine(petals: 0, isToday: true) == "today’s flower is waiting for its first petal")
+        #expect(AddMealGarden.waitingLine(petals: 1, isToday: true) == "today’s flower is a bud so far")
+        #expect(AddMealGarden.waitingLine(petals: 3, isToday: false) == "that day’s flower has 3 petals so far")
+        #expect(AddMealGarden.opensLine(petalsBefore: 0, isToday: true) == "this plate opens today’s first petal")
+        #expect(AddMealGarden.opensLine(petalsBefore: 2, isToday: true) == "this plate adds petal 3 to today’s flower")
+        #expect(AddMealGarden.bloomLine(petals: 1) == "a bud — the garden remembers.")
+        #expect(AddMealGarden.bloomLine(petals: 9) == "a 6-petal bloom — the garden remembers.")
+    }
+}

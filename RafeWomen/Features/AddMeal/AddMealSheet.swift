@@ -87,6 +87,15 @@ struct AddMealSheet: View {
     @State private var experiment = AddMealLayout.resolve()
     private var layout: AddMealLayout { experiment.layout }
 
+    // Layout B: the conversation. Her message, Rafe's answer card, and the
+    // petal the logged meal opens.
+    @State private var chatMessage: String?
+    @State private var chatMessageIcon: String?
+    @State private var chatResult: MealDraft?
+    @State private var chatBloom: Int?
+    @State private var petalsToday = 0
+    @State private var stageNote: String?
+
     private let analysisService: AIService = AIServiceFactory.makeDefault()
 
     init(initialMealType: MealType? = nil, entryDate: Date? = nil, onTalk: @escaping () -> Void = {}) {
@@ -112,6 +121,34 @@ struct AddMealSheet: View {
             .filter { $0.key.contains(key) }
             .prefix(2)
             .map { (id: $0.id, name: $0.name, sub: $0.sub) }
+    }
+
+    /// Her remembered plates and saved meals that match what she types.
+    private var rootResultsPanel: RootResultsPanel {
+        RootResultsPanel(
+                    roots: rootIndex.search(debounced),
+                    pantry: pantryMatches,
+                    onRoot: { memory in
+                        AddMealSession.tapped("memory")
+                        RafeFeedback.haptic(.rigid(0.3))
+                        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .rafeFade) {
+                            showRoots = false
+                        }
+                        offline = memory
+                    },
+                    onPantry: { id in
+                        AddMealSession.tapped("saved_match")
+                        var descriptor = FetchDescriptor<Meal>(
+                            predicate: #Predicate<Meal> { $0.id == id && $0.isPantryTemplate == true }
+                        )
+                        descriptor.fetchLimit = 1
+                        guard let meal = try? modelContext.fetch(descriptor).first else { return }
+                        showRoots = false
+                        pushReview(MealDraft(from: meal))
+                    },
+                    onForget: { rootIndex.forget($0) }
+                )
+
     }
 
     private var canAnalyze: Bool {
@@ -182,19 +219,25 @@ struct AddMealSheet: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            RafeSheetScaffold {
-                headerRow
-            } card: {
-                inputCardSlot
-            } actions: {
-                analyzeRowSlot
+            Group {
+                if layout == .test {
+                    chatLayout
+                } else {
+                    RafeSheetScaffold {
+                        headerRow
+                    } card: {
+                        inputCardSlot
+                    } actions: {
+                        analyzeRowSlot
+                    }
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .camera:
                     CameraCaptureView(service: analysisService) { draft in
-                        pushReview(draft)
+                        receiveCapturedDraft(draft, message: "A photo of my plate", icon: "camera")
                     } onDescribe: {
                         // "Describe it instead": back to the composer,
                         // same as the barcode screen's escape hatch.
@@ -202,7 +245,7 @@ struct AddMealSheet: View {
                     }
                 case .scan:
                     ScanPhotoView(service: analysisService) { draft in
-                        pushReview(draft)
+                        receiveCapturedDraft(draft, message: "A photo of my meal", icon: "photo")
                     }
                 case .savedMeals:
                     SavedMealsView { draft in
@@ -282,6 +325,7 @@ struct AddMealSheet: View {
                 let opensCamera = data.addOpenCameraRequested
                 analysisService.prepareForAnalysis()
                 refreshHasLoggedMeal()
+                if layout == .test { refreshChatContext() }
                 rebuildRootIndex()
                 if let presetType = data.addPresetType {
                     selectedMealType = presetType
@@ -442,29 +486,7 @@ struct AddMealSheet: View {
                     AddMealSession.tapped("talk")
                     onTalk()
                 },
-                rootPanel: showRoots ? RootResultsPanel(
-                    roots: rootIndex.search(debounced),
-                    pantry: pantryMatches,
-                    onRoot: { memory in
-                        AddMealSession.tapped("memory")
-                        RafeFeedback.haptic(.rigid(0.3))
-                        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .rafeFade) {
-                            showRoots = false
-                        }
-                        offline = memory
-                    },
-                    onPantry: { id in
-                        AddMealSession.tapped("saved_match")
-                        var descriptor = FetchDescriptor<Meal>(
-                            predicate: #Predicate<Meal> { $0.id == id && $0.isPantryTemplate == true }
-                        )
-                        descriptor.fetchLimit = 1
-                        guard let meal = try? modelContext.fetch(descriptor).first else { return }
-                        showRoots = false
-                        pushReview(MealDraft(from: meal))
-                    },
-                    onForget: { rootIndex.forget($0) }
-                ) : nil,
+                rootPanel: showRoots ? rootResultsPanel : nil,
                 loadingText: isAnalyzing && pendingBarcodeCode == nil ? wordsToFoodText : nil,
                 loadingFinished: analysisHandoffDraft != nil,
                 onLoadingComplete: finishAnalysisHandoff
@@ -642,10 +664,24 @@ struct AddMealSheet: View {
             return
         }
 
-        let text = query
         let slot = selectedMealType
         let barcodeCode = pendingBarcodeCode
-        let usesWordsAnimation = barcodeCode == nil
+        // Layout B answers in the conversation; a barcode text still goes
+        // to the review as before.
+        let chat = layout == .test && barcodeCode == nil
+        let addition = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let previousMessage = chatMessage
+        let previousIcon = chatMessageIcon
+        let previousResult = chatResult
+        // "Missed something? Add it here": a typed addition refines the
+        // typed meal before it. A photo's answer starts fresh instead.
+        let text: String = {
+            if chat, previousResult != nil, previousIcon == nil, let previousMessage {
+                return "\(previousMessage), \(addition)"
+            }
+            return query
+        }()
+        let usesWordsAnimation = barcodeCode == nil && !chat
 
         isInputFocused = false
         isAnalyzing = true
@@ -659,6 +695,16 @@ struct AddMealSheet: View {
         errorText = nil
         showWeeklyWhisper = false
         analysisStartedAt = Date()
+        if chat {
+            query = ""
+            debounced = ""
+            showRoots = false
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.4, dampingFraction: 0.85)) {
+                chatMessage = text
+                chatMessageIcon = nil
+                chatResult = nil
+            }
+        }
 
         analysisTask = Task {
             do {
@@ -678,7 +724,16 @@ struct AddMealSheet: View {
                 }
 
                 analysisTask = nil
-                if usesWordsAnimation {
+                if chat {
+                    isAnalyzing = false
+                    analysisStartedAt = nil
+                    RafeFeedback.haptic(.success)
+                    var stamped = draft
+                    stamped.entryDate = entryDate
+                    withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.85)) {
+                        chatResult = stamped
+                    }
+                } else if usesWordsAnimation {
                     analysisHandoffDraft = draft
                 } else {
                     isAnalyzing = false
@@ -699,6 +754,21 @@ struct AddMealSheet: View {
                 analysisHandoffDraft = nil
                 wordsToFoodText = nil
                 analysisTask = nil
+                if chat {
+                    // Put things back as they were, with her words in the box.
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        if previousResult != nil {
+                            chatMessage = previousMessage
+                            chatMessageIcon = previousIcon
+                            chatResult = previousResult
+                            query = addition
+                        } else {
+                            chatMessage = nil
+                            chatMessageIcon = nil
+                            query = text
+                        }
+                    }
+                }
             }
         }
     }
@@ -710,6 +780,374 @@ struct AddMealSheet: View {
         isAnalyzing = false
         analysisStartedAt = nil
         pushReview(draft)
+    }
+
+    // MARK: - Layout B (the A/B test): the conversation
+
+    private var chatDay: Date { entryDate ?? .now }
+    private var chatIsToday: Bool { Calendar.current.isDateInToday(chatDay) }
+    private var isChatThread: Bool { chatMessage != nil }
+
+    private var chatPlaceholder: String {
+        if isAnalyzing { return "Rafe is estimating…" }
+        if chatResult != nil, chatMessageIcon == nil { return "Missed something? Add it here" }
+        return "Type a meal naturally…"
+    }
+
+    /// The day's flower and her season, read once as the sheet opens.
+    private func refreshChatContext() {
+        petalsToday = AddMealGarden.petals(on: chatDay, in: modelContext)
+        stageNote = AddMealStageNote.line(stage: data.stage, context: modelContext)
+    }
+
+    /// The foods Rafe seems to be picking out of her words, for its reply.
+    private var chatFoods: [String] {
+        guard let chatMessage, chatMessageIcon == nil else { return [] }
+        return AddMealPresentationModel.textItems(in: chatMessage)
+            .flatMap { $0.components(separatedBy: " and ") }
+            .flatMap { $0.components(separatedBy: " with ") }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.count <= 28 }
+    }
+
+    private var chatLayout: some View {
+        VStack(spacing: 0) {
+            chatHeader
+            Group {
+                if isChatThread {
+                    chatThread
+                } else {
+                    chatWelcome
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            chatNotices
+            AddMealChatComposer(
+                text: $query,
+                focus: $isInputFocused,
+                placeholder: chatPlaceholder,
+                canSend: canAnalyze && !isAnalyzing,
+                isAnalyzing: isAnalyzing,
+                onCamera: {
+                    AddMealSession.tapped("camera")
+                    gk.gated(.camera) { openCamera() }
+                },
+                onBarcode: {
+                    AddMealSession.tapped("barcode")
+                    if gk.state(.barcode) == .locked {
+                        gk.requestGate(.barcode)
+                    } else {
+                        openBarcode()
+                    }
+                },
+                onTalk: {
+                    AddMealSession.tapped("talk")
+                    onTalk()
+                },
+                onSavedMeals: {
+                    AddMealSession.tapped("saved_meals")
+                    path.append(.savedMeals)
+                },
+                onManual: {
+                    AddMealSession.tapped("manual")
+                    path.append(.manualEntry)
+                },
+                onSend: {
+                    AddMealSession.tapped("analyze")
+                    submitFromKeyboard()
+                },
+                onStop: stopChatAnalysis
+            )
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+        }
+        .background(alignment: .bottom) {
+            if isChatThread {
+                AddMealMeadowBand()
+                    .frame(height: 150)
+                    .transition(.opacity)
+            }
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .overlay {
+            if let chatBloom, let draft = chatResult {
+                AddMealBloomMoment(
+                    petals: chatBloom,
+                    summary: "\(draft.mealType.title) logged · \(Int(draft.calories.rounded())) kcal",
+                    reduceMotion: reduceMotion
+                )
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private var chatHeader: some View {
+        HStack(spacing: 12) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel(Text("Close"))
+            Spacer(minLength: 0)
+            MealTypeMenu(selection: $selectedMealType, showsLead: false)
+            Spacer(minLength: 0)
+            Color.clear.frame(width: 44, height: 44)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 4)
+    }
+
+    /// Before she sends: the day's flower, the question in Rafe's serif,
+    /// and what she logs often, right above the box and the keyboard.
+    private var chatWelcome: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 12)
+                    VStack(spacing: 10) {
+                        HStack(spacing: 6) {
+                            AddMealFlowerMark(petals: petalsToday, size: 22)
+                            Text(AddMealGarden.waitingLine(petals: petalsToday, isToday: chatIsToday))
+                                .font(.themeSerif(size: 13.5, weight: .medium, italic: true))
+                                .foregroundStyle(Theme.accent)
+                        }
+                        .padding(.leading, 6)
+                        .padding(.trailing, 12)
+                        .frame(minHeight: 30)
+                        .background(Capsule().fill(Theme.brandTint))
+                        .accessibilityElement(children: .combine)
+
+                        Text("What did you eat for \(selectedMealType.title.lowercased())?")
+                            .font(.themeSerif(size: 28, weight: .semibold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+
+                        Text("Like a message: “\(AddMealPresentationModel.exampleLine(for: selectedMealType).replacingOccurrences(of: "e.g. ", with: ""))”")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 28)
+                    Spacer(minLength: 16)
+                    chatSuggestions
+                }
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: geometry.size.height, alignment: .bottom)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.bottom)
+            .scrollDismissesKeyboard(.interactively)
+        }
+    }
+
+    private var chatSuggestions: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if showRoots {
+                Text("Rafe remembers this plate")
+                    .font(.themeSerif(size: 14, weight: .medium, italic: true))
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.leading, 4)
+                rootResultsPanel
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+                    .transition(.opacity)
+            } else if !recents.isEmpty {
+                Text("your recent plates")
+                    .font(.themeSerif(size: 14, weight: .medium, italic: true))
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.leading, 4)
+                ForEach(recents.prefix(3)) { entry in
+                    Button {
+                        AddMealSession.tapped("recent")
+                        query = entry.title
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "leaf")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                            Text(entry.title)
+                                .font(.body)
+                                .foregroundStyle(Theme.textPrimary)
+                                .lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(AddMealPresentationModel.relativeDayLabel(for: entry.date))
+                                .font(.footnote)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 4)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if !suggestions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(suggestions, id: \.self) { suggestion in
+                            SuggestionChip(
+                                name: suggestion,
+                                isSelected: AddMealPresentationModel.isSelected(suggestion, in: query),
+                                action: {
+                                    AddMealSession.tapped("suggestion")
+                                    query = AddMealPresentationModel.text(byToggling: suggestion, in: query)
+                                    chipPulse += 1
+                                }
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 8)
+                }
+                .scrollClipDisabled()
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
+        .sensoryFeedback(trigger: chipPulse) { _, _ in
+            RafeFeedback.isEnabled ? .selection : nil
+        }
+    }
+
+    /// After she sends: her message, Rafe reading it, then the answer card.
+    private var chatThread: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                if let chatMessage {
+                    AddMealMessageBubble(text: chatMessage, systemImage: chatMessageIcon)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if isAnalyzing {
+                    AddMealThinkingBubble(
+                        line: analysisProgressMessages[analysisMessageIndex % analysisProgressMessages.count],
+                        foods: chatFoods,
+                        reduceMotion: reduceMotion
+                    )
+                    .transition(.opacity)
+                }
+                if let chatResult {
+                    AddMealAnswerCard(
+                        draft: chatResult,
+                        stageNote: stageNote,
+                        petalsBefore: petalsToday,
+                        isToday: chatIsToday,
+                        onEdit: {
+                            AddMealSession.tapped("edit_details")
+                            pushReview(chatResult)
+                        },
+                        onLog: logChatResult
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 18)
+            .padding(.bottom, 16)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    @ViewBuilder
+    private var chatNotices: some View {
+        VStack(spacing: 8) {
+            if let errorText {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.subheadline.weight(.semibold))
+                    Text(errorText)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(Theme.onBerry)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.berryAlert, in: RoundedRectangle(cornerRadius: 16))
+            }
+            if let busyNoticeText {
+                Text(busyNoticeText)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.onPetal)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.petal, in: RoundedRectangle(cornerRadius: 16))
+            }
+            if showWeeklyWhisper {
+                Text("your weekly blooms are rested — Pro opens the gate again.")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.rafeOat, in: RoundedRectangle(cornerRadius: 16))
+            }
+            if !AIConsent.granted && !isAnalyzing {
+                aiConsentLine
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .animation(.easeInOut(duration: 0.2), value: errorText)
+    }
+
+    private func stopChatAnalysis() {
+        AddMealSession.tapped("stop")
+        analysisTask?.cancel()
+        analysisTask = nil
+        isAnalyzing = false
+        analysisStartedAt = nil
+        withAnimation(.easeInOut(duration: 0.2)) {
+            query = chatMessage ?? query
+            chatMessage = nil
+            chatMessageIcon = nil
+            chatResult = nil
+        }
+        isInputFocused = true
+    }
+
+    /// Log breakfast on the card: saved at once, then the day's flower opens
+    /// its petal and the sheet closes.
+    private func logChatResult() {
+        guard let draft = chatResult, chatBloom == nil else { return }
+        AddMealSession.tapped("log_card")
+        do {
+            try MealReviewView.quickLog(draft, in: modelContext)
+        } catch {
+            withAnimation(.easeInOut(duration: 0.25)) { errorText = error.localizedDescription }
+            return
+        }
+        RafeFeedback.moment(.light(0.8), .save)
+        isInputFocused = false
+        withAnimation(.easeInOut(duration: 0.25)) { chatBloom = petalsToday + 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 1.2 : 1.9)) {
+            dismiss()
+        }
+    }
+
+    /// A photo's draft: in layout B it comes back to the conversation as
+    /// an answer card; in A it goes to the review as before.
+    private func receiveCapturedDraft(_ draft: MealDraft, message: String, icon: String) {
+        guard layout == .test else {
+            pushReview(draft)
+            return
+        }
+        var stamped = draft
+        stamped.entryDate = entryDate
+        path.removeAll()
+        isInputFocused = false
+        chatMessage = message
+        chatMessageIcon = icon
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.85)) {
+            chatResult = stamped
+        }
     }
 
     // MARK: - Permission-gated entry points
@@ -812,13 +1250,17 @@ struct AddMealHeader: View {
 
 struct MealTypeMenu: View {
     @Binding var selection: MealType
+    /// Layout B shows the pill alone; the question sits in the middle.
+    var showsLead = true
 
     var body: some View {
         HStack(spacing: 10) {
-            Text("What did you eat for")
-                .font(.title3)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if showsLead {
+                Text("What did you eat for")
+                    .font(.title3)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Menu {
                 ForEach(MealType.allCases) { type in
