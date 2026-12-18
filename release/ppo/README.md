@@ -6,7 +6,7 @@ visitors: half see the current page, half see the new set.
 | Slide | Headline |
 |---|---|
 | 1 | Lose weight. Not yourself. (the four season flowers) |
-| 2 | Snap it. Say it. Scan it. |
+| 2 | A meal logged in seconds (photo, voice or barcode) |
 | 3 | Your season changes. Rafe changes too. (season picker) |
 | 4 | Over your goal? A coral heart. |
 | 5 | Rest days never break your garden. |
