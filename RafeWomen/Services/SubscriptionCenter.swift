@@ -17,7 +17,11 @@ import StoreKit
 final class SubscriptionCenter {
 
     static let shared = SubscriptionCenter()
-    static let storeKitProductIDs: Set<String> = ["rafe.weekly", "rafe.monthly", "rafe.yearly"]
+    /// Every plan that makes her Pro. `rafe.yearly.trial` is the yearly plan
+    /// with a free trial that only the hard paywall test offers.
+    static let storeKitProductIDs: Set<String> = [
+        "rafe.weekly", "rafe.monthly", "rafe.yearly", "rafe.yearly.trial",
+    ]
 
     let service: SubscriptionServicing
 

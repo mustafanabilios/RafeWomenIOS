@@ -369,6 +369,11 @@ struct HomeDashboardView: View {
                     action: onOpenProfile
                 )
 
+                // Paywall test, B: while her free trial runs.
+                if PaywallModel.assigned == .test || PaywallModel.forced == .test {
+                    TrialCountdownCard()
+                }
+
                 if seedProgramActive {
                     SeedTickerView(seedDay: gk.seedDay, flowers: flowers)
                         .padding(.top, 10)

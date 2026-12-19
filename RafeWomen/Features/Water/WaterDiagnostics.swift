@@ -75,6 +75,7 @@ struct WaterDiagnosticsSheet: View {
                 HitchMeterSection()
 
                 AddMealLayoutTestSection()
+                PaywallModelTestSection()
 
                 Section("Water isolation") {
                     Toggle("Water card", isOn: Binding(

@@ -81,8 +81,15 @@ final class PatronStore: ObservableObject {
             let result = try await SubscriptionCenter.shared.service.purchase(package)
             await refresh()
             await Gatekeeper.shared.refresh()
-            return result == .success && isPro
+            let succeeded = result == .success && isPro
+            RafePurchaseEvents.send(
+                productID: package.productIdentifier,
+                result: succeeded ? "success" : (result == .cancelled ? "cancelled" : "failed"),
+                source: "patron"
+            )
+            return succeeded
         } catch {
+            RafePurchaseEvents.send(productID: package.productIdentifier, result: "failed", source: "patron")
             await refresh()
             await Gatekeeper.shared.refresh()
             return false

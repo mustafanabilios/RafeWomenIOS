@@ -15,6 +15,7 @@ struct RootView: View {
 
     @StateObject private var onboardingData = RafeOnboardingData()
     @StateObject private var paywall = PaywallCoordinator()
+    @ObservedObject private var gatekeeper = Gatekeeper.shared
     @State private var themeStore = ThemeStore.shared
     @State private var deletionToast: String?
     @State private var launchCurtainHasLifted = LaunchCurtainState.hasLifted
@@ -50,10 +51,21 @@ struct RootView: View {
         profiles.first?.isOnboardingComplete ?? false
     }
 
+    /// Paywall test, B: once her trial or plan has ended, the garden rests
+    /// until she opens it again. Only her saved assignment counts, and only
+    /// once premium status is known, so nobody else is ever locked out.
+    private var isGardenResting: Bool {
+        hasOnboarded
+            && PaywallModel.locksApp
+            && gatekeeper.hasResolvedPremium
+            && !gatekeeper.premium
+    }
+
     private func presentWhatsNewIfReady() {
         let routeHasSettled = controlRouteHandledAt.map { Date().timeIntervalSince($0) > 10 } ?? true
         guard launchCurtainHasLifted,
               hasOnboarded,
+              !isGardenResting,
               paywall.activeTrigger == nil,
               !softAskWantsPlans,
               pendingControlURL == nil,
@@ -124,7 +136,11 @@ struct RootView: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if hasOnboarded {
+            if isGardenResting {
+                GardenRestingView()
+                    .rafeCenteredContent()
+                    .transition(.opacity)
+            } else if hasOnboarded {
                 MainShellView()
                     .rafeCenteredContent()
                     .transition(.opacity)
@@ -135,6 +151,7 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: hasOnboarded)
+        .animation(.easeInOut(duration: 0.25), value: isGardenResting)
         .environmentObject(onboardingData)
         .environmentObject(paywall)
         .environment(themeStore)
@@ -149,7 +166,7 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
             // Never in the first session: the Add meal whisper explains it.
-            guard !RafeSession.isFirstSession else { return }
+            guard !RafeSession.isFirstSession, !isGardenResting else { return }
             Task { await evaluatePaywall(.weeklyLimit) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafePremiumChanged)) { notification in
@@ -163,9 +180,12 @@ struct RootView: View {
         }
         // The full plans page. The first mention of Pro (.firstBloom) is
         // never this cover; it is the soft sheet below.
-        .fullScreenCover(item: plansCoverItem) { _ in
+        .fullScreenCover(item: plansCoverItem) { trigger in
             PatronPaywallView(coordinator: paywall)
                 .rafeCenteredContent()
+                .onAppear {
+                    RafeAnalytics.capture("paywall_viewed", ["screen": "patron", "source": trigger.rawValue])
+                }
         }
         // The first mention of Pro: a calm Rafe bottom sheet after 3 meals.
         .rafeSheet(item: softAskSheetItem, onDismiss: { softAskDismissed() }) { _ in
@@ -236,6 +256,7 @@ struct RootView: View {
         .task {
             RafeFeedback.warmUp()
             await refreshEntitlements()
+            await RafeSubscriptionPulse.refresh()
         }
         .onChange(of: scenePhase) { _, phase in
             handleScenePhase(phase)
@@ -322,6 +343,7 @@ struct RootView: View {
         drainControlRoute()
         Task {
             await refreshEntitlements()
+            await RafeSubscriptionPulse.refresh()
             await offerFirstPaywallIfDue(entitlementsRefreshed: true)
         }
     }
@@ -350,6 +372,7 @@ struct RootView: View {
     private func offerKindWordIfDue() {
         let routeHasSettled = controlRouteHandledAt.map { Date().timeIntervalSince($0) > 10 } ?? true
         guard hasOnboarded,
+              !isGardenResting,
               launchCurtainHasLifted,
               paywall.activeTrigger == nil,
               !showWhatsNew,
@@ -373,6 +396,7 @@ struct RootView: View {
         guard FirstPaywallPolicy.isDue(loggedMeals: count),
               launchCurtainHasLifted,
               hasOnboarded,
+              !isGardenResting,
               paywall.activeTrigger == nil,
               !showWhatsNew,
               !softAskWantsPlans,

@@ -36,9 +36,20 @@ enum RafeAnalytics {
         config.captureApplicationLifecycleEvents = true
         config.sessionReplay = false
         PostHogSDK.shared.setup(config)
-        PostHogSDK.shared.register(["is_testflight": isTestFlight])
+        PostHogSDK.shared.register([
+            "is_testflight": isTestFlight,
+            // Which paywall model she got at the end of onboarding, on every
+            // event, so every test can be read per paywall model too.
+            "paywall_model": PaywallModel.assigned?.rawValue ?? "none",
+        ])
         isStarted = true
         #endif
+    }
+
+    /// Adds properties to every later event.
+    static func register(_ properties: [String: Any]) {
+        guard isStarted else { return }
+        PostHogSDK.shared.register(properties)
     }
 
     static func capture(_ event: String, _ properties: [String: Any] = [:]) {
@@ -59,6 +70,7 @@ enum RafeAnalytics {
 /// Experiments, by their PostHog feature-flag key.
 enum RafeExperiment: String {
     case addMealLayout = "add-meal-layout"
+    case paywallModel = "paywall-model"
 }
 
 /// The two Add meal layouts under test. PostHog's default variant keys.
