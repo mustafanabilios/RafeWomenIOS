@@ -68,6 +68,10 @@ struct WaterDiagnosticsSheet: View {
     @AppStorage(WaterDiagnostics.timelineChipsKey) private var timelineChipsEnabled = true
     @AppStorage(WaterDiagnostics.waveBubblesKey) private var waveBubblesEnabled = true
     @AppStorage(WaterDiagnostics.lastMarkerKey) private var lastMarker = ""
+    /// Paywall test previews. Presented from here, not from inside the
+    /// Form: a cover attached to a Form section is copied onto every row,
+    /// and the copies fight and close everything.
+    @State private var paywallPreview: PaywallPreview?
 
     var body: some View {
         NavigationStack {
@@ -75,7 +79,7 @@ struct WaterDiagnosticsSheet: View {
                 HitchMeterSection()
 
                 AddMealLayoutTestSection()
-                PaywallModelTestSection()
+                PaywallModelTestSection(preview: $paywallPreview)
 
                 Section("Water isolation") {
                     Toggle("Water card", isOn: Binding(
@@ -117,6 +121,10 @@ struct WaterDiagnosticsSheet: View {
                 }
             }
             .tint(Color.rafeBrand)
+        }
+        .fullScreenCover(item: $paywallPreview) { preview in
+            PaywallPreviewScreen(preview: preview) { paywallPreview = nil }
+                .rafeCenteredContent()
         }
     }
 }

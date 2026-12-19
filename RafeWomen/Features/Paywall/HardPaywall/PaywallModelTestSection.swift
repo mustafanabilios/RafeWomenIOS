@@ -7,14 +7,21 @@
 //  paywall and the resting garden on TestFlight. Forcing never counts in
 //  the results and never locks the app.
 //
+//  The previews are presented by the Diagnostics sheet itself (see
+//  WaterDiagnosticsSheet), never from this Section.
+//
 
 import SwiftUI
 
+enum PaywallPreview: String, Identifiable {
+    case paywall
+    case resting
+    var id: String { rawValue }
+}
+
 struct PaywallModelTestSection: View {
+    @Binding var preview: PaywallPreview?
     @AppStorage(PaywallModel.overrideKey) private var forced = ""
-    @EnvironmentObject private var data: RafeOnboardingData
-    @State private var showPaywall = false
-    @State private var showResting = false
 
     var body: some View {
         Section {
@@ -27,25 +34,33 @@ struct PaywallModelTestSection: View {
                 Text(PaywallModel.assigned?.rawValue ?? "none (existing user)")
                     .foregroundStyle(.secondary)
             }
-            Button("Preview the hard paywall") { showPaywall = true }
-            Button("Preview the resting garden") { showResting = true }
+            Button("Preview the hard paywall") { preview = .paywall }
+            Button("Preview the resting garden") { preview = .resting }
         } header: {
             Text("Paywall test")
         } footer: {
             Text("Only fresh installs are assigned, at the end of onboarding. The picker changes what onboarding shows on this phone; previews and forced choices are never counted. Purchases here use the TestFlight sandbox.")
         }
-        .fullScreenCover(isPresented: $showPaywall) {
+    }
+}
+
+/// The screen a preview opens.
+struct PaywallPreviewScreen: View {
+    let preview: PaywallPreview
+    var onClose: () -> Void
+    @EnvironmentObject private var data: RafeOnboardingData
+
+    var body: some View {
+        switch preview {
+        case .paywall:
             HardPaywallView(
                 source: "diagnostics",
                 name: YouLogic.displayName(data),
-                onLeave: { showPaywall = false },
-                onFinish: { showPaywall = false }
+                onLeave: onClose,
+                onFinish: onClose
             )
-            .rafeCenteredContent()
-        }
-        .fullScreenCover(isPresented: $showResting) {
-            GardenRestingView(onClose: { showResting = false })
-                .rafeCenteredContent()
+        case .resting:
+            GardenRestingView(onClose: onClose)
         }
     }
 }

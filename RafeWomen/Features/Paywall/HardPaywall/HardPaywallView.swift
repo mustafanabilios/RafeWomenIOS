@@ -42,11 +42,20 @@ struct HardPaywallView: View {
     private var monthly: Product? { store.products[HardPaywallProducts.monthly] }
     private var selected: Product? { plan == .yearly ? yearly : monthly }
 
+    /// The Diagnostics preview shows the trial even to an Apple ID that has
+    /// already used one (a tester usually has), and says so on screen.
+    private var isPreview: Bool { source == "diagnostics" }
+
     /// The free trial's length in days, when the yearly plan has one and
     /// she can still use it.
     private var trialDays: Int? {
-        guard trialEligible,
-              let offer = yearly?.subscription?.introductoryOffer,
+        guard trialEligible || isPreview else { return nil }
+        return offerDays
+    }
+
+    /// The free trial set on the yearly product in App Store Connect.
+    private var offerDays: Int? {
+        guard let offer = yearly?.subscription?.introductoryOffer,
               offer.paymentMode == .freeTrial else { return nil }
         let period = offer.period
         switch period.unit {
@@ -66,6 +75,16 @@ struct HardPaywallView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     header
+                    if isPreview, let note = previewNote {
+                        Text(note)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.rafeSub)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(Color.rafeButter.opacity(0.25)))
+                            .padding(.top, 6)
+                    }
                     Text("\(name), your garden\nis ready to open")
                         .font(.themeSerif(size: 27, weight: .bold))
                         .foregroundStyle(Color.rafeStroke)
@@ -129,6 +148,14 @@ struct HardPaywallView: View {
                 .disabled(busy)
         }
         .padding(.top, 8)
+    }
+
+    /// What the Diagnostics preview needs to say about the trial.
+    private var previewNote: String? {
+        guard yearly != nil else { return nil }
+        if offerDays == nil { return "Preview · no free trial is set on rafe.yearly.trial yet" }
+        if !trialEligible { return "Preview · this Apple ID already used a Rafe trial, so buying here starts the yearly plan" }
+        return nil
     }
 
     // MARK: - Timeline content
