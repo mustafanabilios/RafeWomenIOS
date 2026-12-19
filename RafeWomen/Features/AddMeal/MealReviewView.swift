@@ -435,9 +435,18 @@ struct MealReviewView: View {
 
     // MARK: - Save
 
+    /// One-tap logging from Add meal's answer card (layout B): the same save
+    /// as this screen's at the analyzed serving, with the same donation.
+    static func quickLog(_ draft: MealDraft, in modelContext: ModelContext) throws {
+        let meal = draft.makeMeal()
+        try log(meal, in: modelContext)
+        DonationService.recordModelMeal(meal: meal, draft: draft)
+    }
+
     static func log(_ meal: Meal, in modelContext: ModelContext) throws {
         try MealRepository(modelContext: modelContext).add(meal)
         NotificationCenter.default.post(name: .rafeMealLogged, object: nil)
+        AddMealSession.mealLogged(source: meal.source)
     }
 
     private func save() {

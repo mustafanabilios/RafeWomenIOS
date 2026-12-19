@@ -15,6 +15,8 @@ struct HomeMeadowBackdrop: View {
     var showsSky = true
 
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.rafeWinter) private var isWinter
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Canvas { context, size in
@@ -59,6 +61,25 @@ struct HomeMeadowBackdrop: View {
             hill.closeSubpath()
             context.fill(hill, with: .color(Theme.accent.opacity(0.10)))
 
+            // The same crest again, open, for the winter snow to lie on.
+            var ridge = Path()
+            ridge.move(to: CGPoint(x: x(0), y: height))
+            ridge.addCurve(
+                to: CGPoint(x: x(0.34), y: height - crest * 0.68),
+                control1: CGPoint(x: x(0.12), y: height - crest * 0.10),
+                control2: CGPoint(x: x(0.22), y: height - crest * 0.68)
+            )
+            ridge.addCurve(
+                to: CGPoint(x: x(0.86), y: height - crest),
+                control1: CGPoint(x: x(0.55), y: height - crest * 0.70),
+                control2: CGPoint(x: x(0.70), y: height - crest * 1.16)
+            )
+            ridge.addCurve(
+                to: CGPoint(x: x(1), y: height - crest * 0.45),
+                control1: CGPoint(x: x(0.94), y: height - crest * 0.80),
+                control2: CGPoint(x: x(1), y: height - crest * 0.62)
+            )
+
             // A handful of blades, only where the plant lives, so the ring
             // keeps its clean ground.
             let blades: [(t: CGFloat, length: CGFloat, lean: CGFloat)] = [
@@ -81,6 +102,28 @@ struct HomeMeadowBackdrop: View {
                     path,
                     with: .color(Theme.accent.opacity(0.26)),
                     style: StrokeStyle(lineWidth: max(1, unit), lineCap: .round)
+                )
+            }
+
+            // Winter: a thin layer of settled snow along the crest. Still,
+            // drawn once, nothing moves.
+            if isWinter {
+                var snow = context
+                snow.clip(to: Path(
+                    roundedRect: CGRect(origin: .zero, size: size),
+                    cornerRadius: 18,
+                    style: .continuous
+                ))
+                let thickness = max(2.6, 3.4 * min(unit, 1.4))
+                snow.stroke(
+                    ridge.offsetBy(dx: 0, dy: 0.8),
+                    with: .color(Theme.accent.opacity(colorScheme == .dark ? 0.0 : 0.16)),
+                    style: StrokeStyle(lineWidth: thickness, lineCap: .round, lineJoin: .round)
+                )
+                snow.stroke(
+                    ridge.offsetBy(dx: 0, dy: -thickness * 0.2),
+                    with: .color(.white.opacity(colorScheme == .dark ? 0.82 : 0.96)),
+                    style: StrokeStyle(lineWidth: thickness, lineCap: .round, lineJoin: .round)
                 )
             }
         }

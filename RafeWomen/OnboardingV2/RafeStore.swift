@@ -31,9 +31,11 @@ final class RafeStore: ObservableObject {
         }
     }
 
-    func purchase(_ id: String) async {
+    /// `source` names the screen, for the purchase event.
+    func purchase(_ id: String, source: String = "onboarding_plans") async {
         guard let product = products[id] else {
             lastError = "This plan is unavailable right now."
+            RafePurchaseEvents.send(productID: id, result: "unavailable", source: source)
             await refreshStatus()
             await Gatekeeper.shared.refresh()
             return
@@ -47,11 +49,20 @@ final class RafeStore: ObservableObject {
                     await transaction.finish()
                     lastError = nil
                     completedPurchase = true
+                    RafePurchaseEvents.send(
+                        product: product,
+                        result: "success",
+                        source: source,
+                        trial: transaction.offer?.paymentMode == .freeTrial
+                    )
                 } else {
                     lastError = "We couldn’t verify the purchase. Please try again."
+                    RafePurchaseEvents.send(productID: id, result: "unverified", source: source)
                 }
-            case .userCancelled, .pending:
-                break
+            case .userCancelled:
+                RafePurchaseEvents.send(productID: id, result: "cancelled", source: source)
+            case .pending:
+                RafePurchaseEvents.send(productID: id, result: "pending", source: source)
             @unknown default:
                 break
             }
@@ -62,6 +73,7 @@ final class RafeStore: ObservableObject {
             }
         } catch {
             lastError = "Something went wrong. Please try again."
+            RafePurchaseEvents.send(productID: id, result: "failed", source: source)
             await refreshStatus()
             await Gatekeeper.shared.refresh()
         }
@@ -97,5 +109,32 @@ final class RafeStore: ObservableObject {
             break
         }
         isSubscribed = hasActiveSubscription
+    }
+}
+
+/// One `subscription_purchase` event per purchase attempt, from every
+/// paywall, so both paywall models are measured the same way. No health
+/// data: only the plan, the result and which screen.
+enum RafePurchaseEvents {
+    static func send(product: Product, result: String, source: String, trial: Bool) {
+        let properties: [String: Any] = [
+            "product": product.id,
+            "result": result,
+            "source": source,
+            "trial": trial,
+            "revenue": trial ? 0 : NSDecimalNumber(decimal: product.price).doubleValue,
+            "list_price": NSDecimalNumber(decimal: product.price).doubleValue,
+            "currency": product.priceFormatStyle.currencyCode,
+        ]
+        RafeAnalytics.capture("subscription_purchase", properties)
+    }
+
+    static func send(productID: String, result: String, source: String) {
+        RafeAnalytics.capture("subscription_purchase", [
+            "product": productID,
+            "result": result,
+            "source": source,
+            "trial": false,
+        ])
     }
 }

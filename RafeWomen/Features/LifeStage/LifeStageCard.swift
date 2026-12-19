@@ -797,10 +797,7 @@ struct LifeStageCardContainer: View {
             EmptyView()
         case .cycle:
             LifeStageCard(stage: .cycle, profile: profile) {
-                CycleCardBody(model: CycleCardViewModel(
-                    repository: PersistentLifeStageRepository(modelContext: modelContext),
-                    now: now
-                ))
+                CycleCardBody(now: now)
             }
         case .pregnant:
             LifeStageCard(stage: .pregnant, profile: profile) {

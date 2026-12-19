@@ -1,0 +1,103 @@
+{
+  "app_id": "6821346711",
+  "locale": "en-US",
+  "display_type": "APP_IPHONE_67",
+  "requires_version": "1.0.2",
+  "pages": [
+    {
+      "name": "Pregnancy",
+      "folder": "pregnancy",
+      "keywords": [
+        "pregnancy"
+      ],
+      "promotional_text": "Eat well for two, without a diet. Rafe never sets a weight-loss goal while you're pregnant. Log meals by photo, voice or barcode, and see your week."
+    },
+    {
+      "name": "Breastfeeding and postpartum",
+      "folder": "breastfeeding",
+      "keywords": [
+        "breastfeeding",
+        "postpartum"
+      ],
+      "promotional_text": "Feed your baby, feed yourself. No calorie deficit in the first 8 weeks after birth. Log a meal by photo or voice in seconds, at your own pace."
+    },
+    {
+      "name": "Cycle syncing",
+      "folder": "cycle",
+      "keywords": [
+        "period",
+        "cycle"
+      ],
+      "promotional_text": "Eat with your cycle, not against it. Gentle notes for each phase, period dates from Apple Health kept on your iPhone, and a calm calorie tracker."
+    },
+    {
+      "name": "Barcode and label scanner",
+      "folder": "scanner",
+      "keywords": [
+        "barcode",
+        "scanner"
+      ],
+      "promotional_text": "Scan a barcode and see calories for your real portion. No match? Snap the nutrition label: Rafe reads it on your iPhone and remembers it by its code."
+    }
+  ],
+  "events": [
+    {
+      "reference_name": "Rafe 1.0.2 label scanner",
+      "name": "Scan Any Nutrition Label",
+      "short_description": "Snap the label. Rafe reads it on your iPhone.",
+      "long_description": "Scan a barcode to see calories for your real portion. No match? Snap the nutrition label and Rafe remembers it.",
+      "badge": "MAJOR_UPDATE",
+      "purpose": "ATTRACT_NEW_USERS",
+      "priority": "HIGH",
+      "purchase_requirement": "NO_COST_ASSOCIATED",
+      "publish_in_days": 3,
+      "start_in_days": 5,
+      "days": 30,
+      "card": "card.jpg",
+      "details": "details.jpg",
+      "deep_link": "rafe://meal/add",
+      "folder": "event"
+    },
+    {
+      "reference_name": "Rafe 30-Day Garden January 2027",
+      "name": "30-Day Garden",
+      "short_description": "Grow a flower for every day you log.",
+      "long_description": "Start the year gently: log your meals each day and watch your garden bloom. No punishment diet, no red alarms.",
+      "badge": "CHALLENGE",
+      "purpose": "ATTRACT_NEW_USERS",
+      "priority": "HIGH",
+      "purchase_requirement": "NO_COST_ASSOCIATED",
+      "publish_start": "2026-12-19T08:00:00.000Z",
+      "event_start": "2027-01-01T08:00:00.000Z",
+      "event_end": "2027-01-31T08:00:00.000Z",
+      "deep_link": "rafe://meal/add",
+      "folder": "event-garden",
+      "card": "card.jpg",
+      "details": "details.jpg"
+    }
+  ],
+  "nominations": [
+    {
+      "name": "Rafe 1.0.2: Scan any nutrition label",
+      "type": "APP_ENHANCEMENTS",
+      "publish_in_days": 7,
+      "locales": [
+        "en-US"
+      ],
+      "description": "Rafe is a calm calorie tracker made for women at every life stage: everyday, cycle, pregnancy and breastfeeding. Version 1.0.2 rebuilds food scanning. Scan a barcode and Rafe shows the calories for your real portion first (one serving, 100 g or your own amount) before anything is added. If the barcode isn't in the food library, switch to Nutrition label and photograph the table: Vision reads it on the iPhone, nothing is uploaded, and Rafe remembers the product by its code for next time. The app never sets a weight-loss goal during pregnancy, keeps no calorie deficit in the first 8 weeks after birth, and shows a coral heart instead of a red alarm when a day runs over. Built natively in SwiftUI for iOS 26 with Liquid Glass, Dynamic Type and VoiceOver labels, a Home Screen water widget, and five themes in light and dark.",
+      "notes": "Made by an independent developer. Happy to provide TestFlight access, a demo video or more detail on request.",
+      "event": "Rafe 1.0.2 label scanner"
+    },
+    {
+      "name": "Rafe: a gentle start to the year",
+      "type": "NEW_CONTENT",
+      "event": "Rafe 30-Day Garden January 2027",
+      "publish_in_days": 4,
+      "locales": [
+        "en-US"
+      ],
+      "description": "January is when most women start a diet, and many start with punishment. Rafe offers the opposite: the 30-Day Garden. Every day she logs her meals, a flower grows in her garden; rest days never break it, and a day over her goal shows a coral heart, never a red alarm. Rafe is a calm calorie tracker made for every life stage: it never sets a weight-loss goal during pregnancy and keeps no calorie deficit in the first 8 weeks after birth. Meals are logged by photo, voice or barcode, and nutrition labels are read on the iPhone. Built natively in SwiftUI for iOS 26 with Liquid Glass, Dynamic Type and VoiceOver.",
+      "notes": "Made by an independent developer. Happy to provide TestFlight access, a demo video or more detail on request."
+    }
+  ]
+}

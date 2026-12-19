@@ -4,8 +4,8 @@
 //
 //  Pure cycle calculations. No phase, prediction or lateness copy lives
 //  here — numbers and rules only; copy comes from LifeStageClinicalConfig.
-//  Fertile window, ovulation day and conception chances are intentionally
-//  not computed anywhere.
+//  Fertile window, ovulation estimate and chance of pregnancy live in
+//  CycleForecast, on top of this snapshot.
 //
 
 import Foundation
@@ -94,7 +94,9 @@ enum CycleEngine {
                 let gap = calendar.dateComponents([.day], from: starts[index - 1], to: starts[index]).day ?? 0
                 gaps.append(gap)
             }
-            gaps = Array(gaps.suffix(6))
+            // A gap of months means periods in between were not logged;
+            // it says nothing about her cycle length.
+            gaps = Array(gaps.filter { $0 <= 60 }.suffix(6))
         }
         let cycleLength: Int
         if gaps.isEmpty {

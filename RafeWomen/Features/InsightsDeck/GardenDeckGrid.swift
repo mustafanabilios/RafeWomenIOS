@@ -188,6 +188,8 @@ private struct GardenDateMark: View {
 private struct GardenDayFlower: View {
     let day: GardenDay
 
+    @Environment(\.rafeWinter) private var isWinter
+
     /// One petal per meal, up to six.
     private var petals: Int { min(day.summary.mealCount, 6) }
 
@@ -206,11 +208,17 @@ private struct GardenDayFlower: View {
                             .frame(width: 5.4, height: 5.4)
                     }
                     .frame(width: bloomSize, height: bloomSize)
+                    .overlay(alignment: .top) {
+                        if isWinter { snowCap(width: bloomSize * 0.56).offset(y: -1.6) }
+                    }
             } else if petals == 1 {
                 GardenBudShape()
                     .fill(InsightsDeckPalette.highlight)
                     .overlay(GardenBudShape().stroke(InsightsDeckPalette.gardenNightInk.opacity(0.35), lineWidth: 0.5))
                     .frame(width: 11, height: 15)
+                    .overlay(alignment: .top) {
+                        if isWinter { snowCap(width: 8).offset(y: -1.4) }
+                    }
             } else {
                 Circle()
                     .fill(InsightsDeckPalette.ink.opacity(0.30))
@@ -219,6 +227,15 @@ private struct GardenDayFlower: View {
         }
         .frame(width: GardenDeckGrid.flowerBox, height: GardenDeckGrid.flowerBox)
         .accessibilityHidden(true)
+    }
+
+    /// Winter: a small cap of snow on the flower's top, outlined faintly so
+    /// it reads on the light sheet. Still; nothing here moves.
+    private func snowCap(width: CGFloat) -> some View {
+        SnowCapShape()
+            .fill(Color.white)
+            .overlay(SnowCapShape().stroke(InsightsDeckPalette.gardenNightInk.opacity(0.22), lineWidth: 0.5))
+            .frame(width: width, height: width * 0.34)
     }
 
     /// The bloom grows with the day's calories but never leaves its cell.

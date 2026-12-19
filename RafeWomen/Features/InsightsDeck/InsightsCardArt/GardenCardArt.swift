@@ -15,6 +15,17 @@ struct GardenCardArt: View {
     var tendedDays: Int = 7
     var colours: [Color] = []
 
+    @Environment(\.rafeWinter) private var isWinter
+
+    /// Winter: snow in the night sky over the hills, falling into place for
+    /// a few seconds when the card comes forward, then still.
+    private static let winterFlakes = SnowField.flakes(
+        count: 70,
+        seed: 7,
+        yRange: 0.03...0.97,
+        radii: [0.9, 1.2, 1.5, 1.5, 1.9, 2.3, 2.8]
+    )
+
     private var flowerCount: Int { PosterArtData.gardenFlowerCount(tendedDays: tendedDays) }
 
     var body: some View {
@@ -38,6 +49,11 @@ struct GardenCardArt: View {
                         .fill(InsightsDeckPalette.gardenFrontHill)
                 }
                 .drawingGroup()
+
+                if isWinter {
+                    SnowfallLayer(flakes: Self.winterFlakes, play: isActive, fallDistance: 0.14)
+                        .frame(width: proxy.size.width, height: proxy.size.height * 0.64)
+                }
 
                 AmbientClock(isActive: isActive) { time in
                     ZStack(alignment: .topLeading) {
@@ -141,6 +157,17 @@ struct GardenCardArt: View {
                 radiusY: 2.6,
                 color: centreColour
             )
+
+            if isWinter {
+                // A small cap of snow resting on the top petal.
+                SnowPaint.cap(
+                    &flowerContext,
+                    centerX: 0,
+                    top: space.length(-11.4),
+                    width: space.length(9),
+                    shade: nil
+                )
+            }
         }
 
         for fly in PosterArtData.gardenFireflies {

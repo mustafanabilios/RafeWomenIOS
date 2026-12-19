@@ -18,6 +18,9 @@ struct OnboardingV2Container: View {
     @State private var step: OnboardingStep = .welcome
     @State private var forward = true
     @State private var showPlans = false
+    /// The paywall test's model, decided once when she reaches the end.
+    @State private var paywallModel: PaywallModel?
+    @State private var showHardPaywall = false
     /// Same key RootView reads: someone who just finished onboarding is new
     /// to Rafe, so the current What's New counts as seen.
     @AppStorage("rafe.whatsNew.lastSeenCatalogID") private var lastSeenWhatsNewID = ""
@@ -54,6 +57,25 @@ struct OnboardingV2Container: View {
             .rafeCenteredContent()
             .presentationDetents([.large])
             .presentationBackground(Color.rafeSurf)
+            .onAppear {
+                RafeAnalytics.capture("paywall_viewed", ["screen": "onboarding_plans", "source": "onboarding"])
+            }
+        }
+        // Paywall test, B: the plans page after her plan. No way into the
+        // app from here without a plan; going back asks once, then returns
+        // to her plan.
+        .fullScreenCover(isPresented: $showHardPaywall) {
+            HardPaywallView(
+                source: "onboarding",
+                name: YouLogic.displayName(data),
+                onLeave: { showHardPaywall = false },
+                onFinish: {
+                    showHardPaywall = false
+                    data.persist()
+                    markOnboarded()
+                }
+            )
+            .rafeCenteredContent()
         }
     }
     @ViewBuilder private func header(_ vine: Int) -> some View {
@@ -105,17 +127,40 @@ struct OnboardingV2Container: View {
                         onJump: { go(to: $0) })
                 .environmentObject(data)
         case .paywall:
-            SeedCeremonyView(
-                onStart: {
-                    data.persist()
-                    markOnboarded()
-                },
-                onSeePlans: { showPlans = true }
-            )
-            .environmentObject(data)
+            if paywallModel == .test {
+                PlanRevealView(onOpen: openHardPaywall)
+                    .environmentObject(data)
+            } else {
+                SeedCeremonyView(
+                    onStart: {
+                        data.persist()
+                        markOnboarded()
+                    },
+                    onSeePlans: { showPlans = true }
+                )
+                .environmentObject(data)
+            }
         }
     }
+    /// B: someone who already has a plan (restored, or a gift) goes
+    /// straight in.
+    private func openHardPaywall() {
+        if Gatekeeper.shared.premium {
+            data.persist()
+            markOnboarded()
+        } else {
+            showHardPaywall = true
+        }
+    }
+
+    /// The paywall model is read the moment she reaches the end of
+    /// onboarding, never earlier, so only people who get there are counted.
+    private func prepare(for next: OnboardingStep) {
+        guard next == .paywall, paywallModel == nil else { return }
+        paywallModel = PaywallModel.resolveAtOnboardingEnd()
+    }
     private func go(to step: OnboardingStep) {
+        prepare(for: step)
         forward = step.rawValue > self.step.rawValue
         withAnimation(.rafeSpring) { self.step = step }
         data.persist()
@@ -123,6 +168,7 @@ struct OnboardingV2Container: View {
     private func go(back: Bool) {
         guard let next = back ? OnboardingStep(rawValue: step.rawValue - 1)
                               : OnboardingStep(rawValue: step.rawValue + 1) else { return }
+        prepare(for: next)
         forward = !back
         withAnimation(.rafeSpring) { step = next }
         data.persist()
@@ -130,6 +176,9 @@ struct OnboardingV2Container: View {
     /// Marks onboarding complete exactly the way the old flow did: a
     /// full WomanProfile saved through the repository.
     private func markOnboarded() {
+        RafeAnalytics.capture("onboarding_finished", [
+            "model": (paywallModel ?? PaywallModel.assigned ?? .control).rawValue,
+        ])
         lastSeenWhatsNewID = WhatsNewContent.presentationID
         var draft = WomanProfileDraft()
         draft.lifeStage = data.stage.map { stage in

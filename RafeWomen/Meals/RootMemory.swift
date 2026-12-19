@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import SwiftData
 
 struct RootSource: Equatable {
     let name: String; let portionLabel: String; let grams: Double?
@@ -94,13 +95,53 @@ final class RootIndex: ObservableObject {
         }
         if let lastMealFingerprint, lastMealFingerprint == fingerprint { return }
         lastMealFingerprint = fingerprint
-        let sources = eligibleMeals.map { meal in
-            let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
-            return RootSource(name: meal.title, portionLabel: grams.map { "\(Int($0)) g" } ?? "",
-                              grams: grams, kcal: meal.calories, p: meal.proteinGrams,
-                              c: meal.carbohydrateGrams, f: meal.fatGrams, date: meal.createdAt)
+        rebuildIndex(from: eligibleMeals.map(Self.source(for:)))
+    }
+
+    private var refreshTask: Task<Void, Never>?
+
+    /// Rebuilds from the whole journal without holding up the screen: the
+    /// meals are read and the index is built on a background context, and
+    /// only the finished list comes back to the main thread.
+    func refresh(container: ModelContainer) {
+        RafePerf.event("RootIndex.refresh")
+        refreshTask?.cancel()
+        let forgotten = self.forgotten
+        let previous = lastSources
+        refreshTask = Task.detached(priority: .utility) { [weak self] in
+            let context = ModelContext(container)
+            let descriptor = FetchDescriptor<Meal>(predicate: #Predicate<Meal> { $0.isPantryTemplate == false })
+            guard let meals = try? context.fetch(descriptor), !Task.isCancelled else { return }
+            let sources = meals.map(RootIndex.source(for:))
+            if let previous, previous == sources { return }
+            let rebuilt = RootIndex.buildRoots(from: sources, forgotten: forgotten)
+            let cache = try? JSONEncoder().encode(rebuilt)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                self?.apply(sources: sources, roots: rebuilt, cache: cache)
+            }
         }
-        rebuildIndex(from: sources)
+    }
+
+    private func apply(sources: [RootSource], roots rebuilt: [MealMemory], cache: Data?) {
+        lastSources = sources
+        lastMealFingerprint = nil
+        // Something forgotten while the list was being built stays forgotten.
+        let visible = rebuilt.filter { !forgotten.contains($0.key) }
+        guard roots != visible else { return }
+        roots = visible
+        if visible.count == rebuilt.count, let cache {
+            UserDefaults.standard.set(cache, forKey: "rafe.roots.cache")
+        } else {
+            UserDefaults.standard.set(try? JSONEncoder().encode(visible), forKey: "rafe.roots.cache")
+        }
+    }
+
+    static func source(for meal: Meal) -> RootSource {
+        let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
+        return RootSource(name: meal.title, portionLabel: grams.map { "\(Int($0)) g" } ?? "",
+                          grams: grams, kcal: meal.calories, p: meal.proteinGrams,
+                          c: meal.carbohydrateGrams, f: meal.fatGrams, date: meal.createdAt)
     }
 
     func rebuild(from sources: [RootSource]) {
@@ -113,6 +154,14 @@ final class RootIndex: ObservableObject {
     private func rebuildIndex(from sources: [RootSource]) {
         if let lastSources, lastSources == sources { return }
         lastSources = sources
+        let rebuilt = Self.buildRoots(from: sources, forgotten: forgotten)
+        guard roots != rebuilt else { return }
+        roots = rebuilt
+        UserDefaults.standard.set(try? JSONEncoder().encode(roots), forKey: "rafe.roots.cache")
+    }
+
+    /// The pure part of the index: no state, safe off the main thread.
+    static func buildRoots(from sources: [RootSource], forgotten: Set<String>) -> [MealMemory] {
         var map: [String: MealMemory] = [:]
         for s in sources {
             let k = RootNorm.key(s.name)
@@ -140,10 +189,7 @@ final class RootIndex: ObservableObject {
             m.lastUsed = max(m.lastUsed, s.date)
             map[k] = m
         }
-        let rebuilt = map.values.sorted { $0.lastUsed > $1.lastUsed }
-        guard roots != rebuilt else { return }
-        roots = rebuilt
-        UserDefaults.standard.set(try? JSONEncoder().encode(roots), forKey: "rafe.roots.cache")
+        return map.values.sorted { $0.lastUsed > $1.lastUsed }
     }
 
     func search(_ q: String) -> [MealMemory] {
@@ -174,6 +220,7 @@ final class RootIndex: ObservableObject {
     }
 
     func clear() {
+        refreshTask?.cancel()
         roots = []
         forgotten.removeAll()
         lastMealFingerprint = nil

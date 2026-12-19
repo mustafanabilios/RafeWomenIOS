@@ -14,6 +14,7 @@ struct AppearancePickerView: View {
     @State private var focusedTheme: RafeThemeID?
     @AppStorage("appearance") private var appearanceRaw = AppearanceOption.system.rawValue
     @AppStorage(GrowthPlantStore.Key.enabled) private var gardenEnabled = true
+    @AppStorage(WinterTouch.enabledKey) private var winterEnabled = true
 
     private let themes: [RafeThemeID] = [.meadowLinen, .pearlPeony, .velvetVerdigris, .ivoryOnyx]
 
@@ -37,6 +38,7 @@ struct AppearancePickerView: View {
                     colorModeSection
                     paletteSection
                     gardenSection
+                    winterSection
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 12)
@@ -384,6 +386,27 @@ struct AppearancePickerView: View {
         .padding(.top, 4)
         .accessibilityLabel(Text("Garden"))
         .accessibilityHint(Text("Show your plant growing on Home since your first meal."))
+    }
+
+    /// The winter touch, shown only while it is winter where she lives.
+    @ViewBuilder
+    private var winterSection: some View {
+        if WinterTouch.isAvailable {
+            Toggle(isOn: $winterEnabled) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Winter garden")
+                        .font(.rafeHeadline)
+                        .foregroundStyle(tone(.textPrimary))
+                    Text("Snow on your garden from December to February. It falls once, then rests.")
+                        .font(.rafeFootnote)
+                        .foregroundStyle(tone(.textSecondary))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(tone(.accent))
+            .accessibilityLabel(Text("Winter garden"))
+            .accessibilityHint(Text("Snow on your garden from December to February."))
+        }
     }
 
     private func lockedLevelLabel(_ theme: RafeThemeID) -> String {

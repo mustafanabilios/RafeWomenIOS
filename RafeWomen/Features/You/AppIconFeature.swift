@@ -5,7 +5,7 @@ import Combine
 // MARK: - Options
 
 enum AppIconOption: String, CaseIterable, Identifiable, Hashable {
-    case meadow, pearl, velvet, onyx
+    case meadow, pearl, velvet, onyx, frost
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum AppIconOption: String, CaseIterable, Identifiable, Hashable {
         case .pearl: "Pearl & Peony"
         case .velvet: "Velvet & Verdigris"
         case .onyx: "Onyx Night"
+        case .frost: "Winter Meadow"
         }
     }
 
@@ -24,6 +25,7 @@ enum AppIconOption: String, CaseIterable, Identifiable, Hashable {
         case .pearl: "Rosy & dressed"
         case .velvet: "Cellar night, verdigris morning"
         case .onyx: "Ink daylight, onyx night"
+        case .frost: "The original calm, under snow"
         }
     }
 
@@ -35,6 +37,7 @@ enum AppIconOption: String, CaseIterable, Identifiable, Hashable {
         case .pearl: .pearlPeony
         case .velvet: .velvetVerdigris
         case .onyx: .ivoryOnyx
+        case .frost: .meadowLinen
         }
     }
 
@@ -44,6 +47,7 @@ enum AppIconOption: String, CaseIterable, Identifiable, Hashable {
         case .pearl: "AppIcon-Pearl"
         case .velvet: "AppIcon-Velvet"
         case .onyx: "AppIcon-Onyx"
+        case .frost: "AppIcon-Frost"
         }
     }
 
@@ -53,10 +57,18 @@ enum AppIconOption: String, CaseIterable, Identifiable, Hashable {
         case .pearl: "AppIconPreview-Pearl"
         case .velvet: "AppIconPreview-Velvet"
         case .onyx: "AppIconPreview-Onyx"
+        case .frost: "AppIconPreview-Frost"
         }
     }
 
     var alternateName: String? { self == .meadow ? nil : bundleImage }
+
+    /// The winter icon is offered in winter only, or while it is her icon.
+    var isSeasonal: Bool { self == .frost }
+
+    static func offered(current: AppIconOption) -> [AppIconOption] {
+        allCases.filter { !$0.isSeasonal || WinterTouch.isAvailable || $0 == current }
+    }
 
     static func from(alternate: String?) -> AppIconOption {
         guard let alternate else { return .meadow }
@@ -195,7 +207,7 @@ struct AppIconPickerSheet: View {
     @State private var contentHeight: CGFloat = 0
     @State private var bottomInset: CGFloat = 0
 
-    private let options = AppIconOption.allCases
+    private var options: [AppIconOption] { AppIconOption.offered(current: store.current) }
     private let cardSize = CGSize(width: 260, height: 250)
 
     private var focus: AppIconOption { focusedOption ?? store.current }
@@ -408,7 +420,7 @@ struct AppIconPickerSheet: View {
             .disabled(busy || !store.isSupported)
 
             VStack(alignment: .leading, spacing: 4) {
-                note("All four icons are free — no Pro, no level, no coin.")
+                note("Every icon is free — no Pro, no level, no coin.")
                 note("The change is instant and stays after relaunch.")
                 note("Only the Home Screen face changes. Your garden is untouched.")
                 if !store.isSupported {

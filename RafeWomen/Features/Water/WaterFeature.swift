@@ -123,12 +123,37 @@ struct WaterBottleView: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.rafeIsScrolling) private var isScrolling
     @AppStorage(WaterDiagnostics.waveBubblesKey) private var waveBubblesEnabled = true
     @State private var sheen: CGFloat = -0.6
+    @State private var clock = WaveClock()
+
+    /// Wave time that stops while paused, so the wave picks up exactly where
+    /// it stopped instead of jumping ahead.
+    private final class WaveClock {
+        private var pausedAt: Date?
+        private var offset: TimeInterval = 0
+
+        func time(_ date: Date) -> TimeInterval {
+            date.timeIntervalSinceReferenceDate - offset
+        }
+
+        func setPaused(_ paused: Bool, now: Date = .now) {
+            if paused {
+                if pausedAt == nil { pausedAt = now }
+            } else if let pausedAt {
+                offset += now.timeIntervalSince(pausedAt)
+                self.pausedAt = nil
+            }
+        }
+    }
 
     private var shouldReduceMotion: Bool { reduceMotionOverride ?? reduce }
+    /// The wave holds still (on its current frame) while Home scrolls and in
+    /// Low Power Mode, so scrolling gets every frame.
     private var paused: Bool {
         shouldReduceMotion || scenePhase != .active || !cardVisible
+            || isScrolling || ProcessInfo.processInfo.isLowPowerModeEnabled
     }
     private var safeLevel: Double { level.isFinite ? min(max(level, 0), 1) : 0 }
     private var liquidColors: [Color] {
@@ -144,7 +169,7 @@ struct WaterBottleView: View {
         Group {
             if waveBubblesEnabled {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: paused)) { timeline in
-                    let time = timeline.date.timeIntervalSinceReferenceDate
+                    let time = clock.time(timeline.date)
                     bottleGeometry(phase: shouldReduceMotion ? 0 : time * 1.1,
                                    time: time,
                                    includesBubbles: !shouldReduceMotion,
@@ -226,7 +251,8 @@ struct WaterBottleView: View {
                     withAnimation(.easeInOut(duration: 1.3)) { sheen = 1.2 }
                 }
                 .onChange(of: paused) { _, isPaused in
-                    if isPaused { resetSheen() }
+                    clock.setPaused(isPaused)
+                    if isPaused && !isScrolling { resetSheen() }
                 }
             }
         }

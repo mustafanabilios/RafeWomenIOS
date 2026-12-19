@@ -34,6 +34,7 @@ struct GrowthPlantArtwork: View {
     let stage: GrowthPlantStage
 
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.rafeWinter) private var isWinter
 
     var body: some View {
         Canvas { context, size in
@@ -63,6 +64,10 @@ struct GrowthPlantArtwork: View {
                 Self.drawSapling(in: &canvas, point: point, scale: scale)
             case .tree:
                 Self.drawTree(in: &canvas, point: point, scale: scale)
+            }
+
+            if isWinter {
+                Self.drawWinterSnow(for: stage, in: &canvas, point: point, scale: scale)
             }
         }
         .allowsHitTesting(false)
@@ -442,4 +447,44 @@ private extension GrowthPlantArtwork {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Theme.surface)
     .environment(\.colorScheme, .dark)
+}
+
+// MARK: - Winter
+
+private extension GrowthPlantArtwork {
+
+    /// A little snow on the plant in winter: a low drift at its foot and a
+    /// small cap on its highest point. The seed stays as it is.
+    static func drawWinterSnow(for stage: GrowthPlantStage,
+                               in context: inout GraphicsContext,
+                               point: GrowthPoint,
+                               scale: CGFloat) {
+        let cap: (x: CGFloat, top: CGFloat, width: CGFloat)
+        let driftWidth: CGFloat
+        switch stage {
+        case .seed:
+            return
+        case .sprout:
+            cap = (85, 146.5, 7.5)
+            driftWidth = 26
+        case .seedling:
+            cap = (83, 87, 9.5)
+            driftWidth = 32
+        case .sapling:
+            cap = (89, 82.2, 21)
+            driftWidth = 38
+        case .tree:
+            cap = (90, 24.2, 38)
+            driftWidth = 44
+        }
+        let shade = Theme.accent.opacity(0.20)
+
+        let footCenter = point(84, GrowthPlantMetrics.soilY + 0.5)
+        let drift = ellipse(center: footCenter, width: driftWidth * scale, height: 5 * scale)
+        context.fill(drift.offsetBy(dx: 0, dy: 0.8), with: .color(shade))
+        context.fill(drift, with: .color(.white))
+
+        let top = point(cap.x, cap.top)
+        SnowPaint.cap(&context, centerX: top.x, top: top.y, width: cap.width * scale, shade: shade)
+    }
 }

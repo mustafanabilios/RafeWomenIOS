@@ -41,6 +41,7 @@ struct GrowthPlantView: View {
     var onTap: () -> Void = {}
 
     @State private var sway: CGFloat = 0
+    @Environment(\.rafeIsScrolling) private var isScrolling
     @State private var settleScale: CGFloat = 1
     @State private var dropOffset: CGFloat
 
@@ -79,6 +80,15 @@ struct GrowthPlantView: View {
         .task(id: isDropping) { await playDropIfNeeded() }
         .onAppear { startSwayIfNeeded() }
         .onDisappear { sway = 0 }
+        // Hold still while Home scrolls, so every frame goes to the scroll;
+        // the breath resumes once it settles.
+        .onChange(of: isScrolling) { _, scrolling in
+            if scrolling {
+                withAnimation(.easeOut(duration: 0.2)) { sway = 0 }
+            } else {
+                startSwayIfNeeded()
+            }
+        }
     }
 
     private var labelText: String {

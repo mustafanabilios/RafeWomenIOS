@@ -54,8 +54,17 @@ enum HomePresenter {
 
     /// Meals logged on the given calendar day, newest first.
     static func meals(on date: Date, from allMeals: [Meal], calendar: Calendar = .current) -> [Meal] {
-        allMeals
-            .filter { calendar.isDate($0.createdAt, inSameDayAs: date) }
+        // Two calendar calls for the day's bounds, then plain date compares:
+        // the same meals as isDate(inSameDayAs:) at a fraction of the cost,
+        // which matters once she has months of meals.
+        let start = calendar.startOfDay(for: date)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else {
+            return allMeals
+                .filter { calendar.isDate($0.createdAt, inSameDayAs: date) }
+                .sorted { $0.createdAt > $1.createdAt }
+        }
+        return allMeals
+            .filter { $0.createdAt >= start && $0.createdAt < end }
             .sorted { $0.createdAt > $1.createdAt }
     }
 

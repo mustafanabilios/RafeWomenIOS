@@ -122,7 +122,7 @@ class Api:
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as err:
             detail = err.read().decode(errors="replace")
-            raise RuntimeError(f"{method} {path} -> {err.code}: {detail[:600]}") from None
+            raise RuntimeError(f"{method} {path} -> {err.code}: {detail[:6000]}") from None
 
     def get_all(self, path):
         out, nxt = [], path
@@ -226,6 +226,93 @@ def set_app_info(api, app_id, locale, info):
             log(f"WARNING: could not set {field}: {err}")
 
 
+def editable_app_info(api, app_id):
+    """The App Information record a new version can still change, or None."""
+    for attempt in range(4):
+        infos = api.get_all(f"/apps/{app_id}/appInfos")
+        editable = [i for i in infos if state_of(i) not in INFO_LOCKED]
+        if editable:
+            return editable[0]["id"]
+        time.sleep(5)
+    return None
+
+
+def apply_localizations(api, app_id, version, primary, cfg):
+    """Name, subtitle and keywords for every other App Store language in `localizations`.
+
+    A language the page already has is updated in place. A language it doesn't
+    have yet is added, with its description, promotional text and What's New
+    (Apple shows the primary language's screenshots for it). Every language
+    adds its own name, subtitle and 100 keyword characters to the storefronts
+    that read it: the US store also reads Spanish (Mexico), Arabic, Russian,
+    French, Portuguese (Brazil), Chinese, Vietnamese and Korean.
+    """
+    table = cfg.get("localizations") or {}
+    if not table:
+        return
+    base = cfg.get("version_localization") or {}
+    versions = api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&filter[versionString]={version}")
+    if not versions:
+        log("WARNING: version not found while setting languages")
+        return
+    vlocs = {l["attributes"].get("locale"): l
+             for l in api.get_all(f"/appStoreVersions/{versions[0]['id']}/appStoreVersionLocalizations")}
+    info_id = editable_app_info(api, app_id)
+    ilocs = ({l["attributes"].get("locale"): l for l in api.get_all(f"/appInfos/{info_id}/appInfoLocalizations")}
+             if info_id else {})
+    privacy = cfg.get("privacy_policy_url")
+    for locale, spec in table.items():
+        if locale == primary:
+            continue
+        names = {k: spec[k] for k in ("name", "subtitle") if spec.get(k)}
+        try:
+            if locale in ilocs:
+                changed = {k: v for k, v in names.items() if ilocs[locale]["attributes"].get(k) != v}
+                if changed:
+                    api.call("PATCH", f"/appInfoLocalizations/{ilocs[locale]['id']}", {"data": {
+                        "type": "appInfoLocalizations", "id": ilocs[locale]["id"], "attributes": changed}})
+                    log(f"{locale}: name and subtitle set")
+            elif info_id and names.get("name"):
+                attrs = dict(names, locale=locale)
+                if privacy:
+                    attrs["privacyPolicyUrl"] = privacy
+                api.call("POST", "/appInfoLocalizations", {"data": {
+                    "type": "appInfoLocalizations", "attributes": attrs,
+                    "relationships": {"appInfo": {"data": {"type": "appInfos", "id": info_id}}}}})
+                log(f"{locale}: added to App Information")
+        except RuntimeError as err:
+            log(f"WARNING: {locale} name and subtitle: {err}")
+        try:
+            if locale in vlocs:
+                attrs = {}
+                if spec.get("keywords") and vlocs[locale]["attributes"].get("keywords") != spec["keywords"]:
+                    attrs["keywords"] = spec["keywords"]
+                if spec.get("promotional_text"):
+                    attrs["promotionalText"] = spec["promotional_text"]
+                if attrs:
+                    api.call("PATCH", f"/appStoreVersionLocalizations/{vlocs[locale]['id']}", {"data": {
+                        "type": "appStoreVersionLocalizations", "id": vlocs[locale]["id"], "attributes": attrs}})
+                    log(f"{locale}: keywords set")
+            else:
+                lang = locale.split("-")[0]
+                whats_new = (spec.get("whats_new") or (cfg.get("whats_new_localized") or {}).get(lang)
+                             or base.get("whats_new"))
+                attrs = {"locale": locale,
+                         "description": spec.get("description") or base.get("description"),
+                         "keywords": spec.get("keywords") or base.get("keywords"),
+                         "promotionalText": spec.get("promotional_text") or base.get("promotional_text"),
+                         "supportUrl": base.get("support_url"),
+                         "whatsNew": whats_new}
+                api.call("POST", "/appStoreVersionLocalizations", {"data": {
+                    "type": "appStoreVersionLocalizations",
+                    "attributes": {k: v for k, v in attrs.items() if v},
+                    "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions",
+                                                                    "id": versions[0]["id"]}}}}})
+                log(f"{locale}: added to version {version}")
+        except RuntimeError as err:
+            log(f"WARNING: {locale} keywords: {err}")
+
+
 def fill_whats_new(api, app_id, version, primary, cfg):
     """Apple needs What's New in every language of an update, not only the primary one.
 
@@ -257,9 +344,305 @@ def fill_whats_new(api, app_id, version, primary, cfg):
             log(f"WARNING: What's New for {loc}: {err}")
 
 
+def version_record(api, app_id, version):
+    found = api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&filter[versionString]={version}")
+    return found[0] if found else None
+
+
+def fill_primary(api, app_id, version, primary, cfg):
+    """The primary language's description, keywords, promo text, support URL and What's New.
+
+    When the version is submitted, `app-store-connect publish` writes these; when the page
+    is only prepared, nothing else does.
+    """
+    vl = cfg.get("version_localization") or {}
+    v = version_record(api, app_id, version)
+    if not v or not vl:
+        return
+    locs = api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations")
+    loc = next((l for l in locs if l["attributes"].get("locale") == primary), None)
+    if not loc:
+        log(f"WARNING: no {primary} localization on {version}")
+        return
+    names = {"description": "description", "keywords": "keywords", "promotional_text": "promotionalText",
+             "support_url": "supportUrl", "marketing_url": "marketingUrl", "whats_new": "whatsNew"}
+    attrs = {names[k]: val for k, val in vl.items() if k in names and val}
+    try:
+        api.call("PATCH", f"/appStoreVersionLocalizations/{loc['id']}", {"data": {
+            "type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": attrs}})
+        log(f"{primary}: {', '.join(sorted(attrs))} set")
+    except RuntimeError as err:
+        log(f"WARNING: {primary} text: {err}")
+
+
+def sync_version_screenshots(api, app_id, version, primary, cfg):
+    """Replace the primary language's iPhone screenshots with release/<version>/<screenshots>/, in name order."""
+    folder = cfg.get("screenshots")
+    if not folder:
+        return
+    from ppo_experiment import sync_screenshots, wait_processed  # lazy: that module imports this one
+    path = os.path.join(ROOT, version, folder)
+    files = sorted(os.path.join(path, f) for f in os.listdir(path) if f.lower().endswith((".jpg", ".png")))
+    display = cfg.get("display_type", "APP_IPHONE_67")
+    v = version_record(api, app_id, version)
+    if not v or not files:
+        return
+    loc = next((l for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations")
+                if l["attributes"].get("locale") == primary), None)
+    if not loc:
+        return
+    sets = api.get_all(f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")
+    found = next((x for x in sets if x["attributes"].get("screenshotDisplayType") == display), None)
+    set_id = found["id"] if found else api.call("POST", "/appScreenshotSets", {"data": {
+        "type": "appScreenshotSets", "attributes": {"screenshotDisplayType": display},
+        "relationships": {"appStoreVersionLocalization": {"data": {
+            "type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]["id"]
+    ids = sync_screenshots(api, set_id, files, f"{primary} screenshots")
+    if ids:
+        wait_processed(api, ids)
+        log(f"{primary}: {len(files)} screenshots uploaded")
+
+
+def attach(version, build_number):
+    """After upload: wait for the build, attach it to the version page, and send it to every TestFlight group.
+
+        python3 release/asc_release.py attach 1.0.2 23
+
+    Never submits the version to App Review. Never stops the build.
+    """
+    app_id = os.environ.get("APP_STORE_APPLE_ID", "")
+    try:
+        cfg = json.load(open(os.path.join(ROOT, version, "app-store.json"), encoding="utf-8"))
+    except OSError:
+        cfg = {}
+    try:
+        api = Api()
+        build = None
+        for attempt in range(80):  # up to 40 minutes
+            api = Api()  # a fresh token: each one lasts 20 minutes
+            found = api.get_all(f"/builds?filter[app]={app_id}&filter[version]={build_number}"
+                                f"&filter[preReleaseVersion.version]={version}&limit=5")
+            build = found[0] if found else None
+            st = build["attributes"].get("processingState") if build else "NOT_FOUND"
+            if st == "VALID":
+                break
+            if st in {"FAILED", "INVALID"}:
+                log(f"WARNING: build {version} ({build_number}) is {st}")
+                return
+            if attempt % 6 == 0:
+                log(f"Build {version} ({build_number}): {st}, waiting")
+            time.sleep(30)
+        else:
+            log(f"WARNING: build {version} ({build_number}) still processing; attach it in App Store Connect")
+            return
+        log(f"Build {version} ({build_number}) is ready")
+        v = version_record(api, app_id, version)
+        if v and state_of(v) in EDITABLE:
+            api.call("PATCH", f"/appStoreVersions/{v['id']}/relationships/build",
+                     {"data": {"type": "builds", "id": build["id"]}})
+            log(f"Build {build_number} attached to the {version} App Store page (not submitted)")
+        elif v:
+            log(f"Version {version} is {state_of(v)}; build not attached")
+        if (cfg.get("testflight") or {}).get("all_groups", True):
+            beta_groups(api, app_id, build, version, build_number)
+    except Exception as err:  # never stop the build here
+        log(f"WARNING: attach: {err}")
+
+
+def find_build(api, app_id, version, build_number):
+    found = api.get_all(f"/builds?filter[app]={app_id}&filter[version]={build_number}"
+                        f"&filter[preReleaseVersion.version]={version}&limit=5")
+    return found[0] if found else None
+
+
+def beta_groups(api, app_id, build, version=None, build_number=None):
+    """Adds the build to every group that doesn't get all builds by itself.
+
+    Right after processing, App Store Connect can still answer 404 ("no
+    resource of type 'builds'") for a few minutes, so each group is retried
+    for up to 15 minutes, reading the build again each time.
+    """
+    groups = api.get_all(f"/betaGroups?filter[app]={app_id}&limit=50")
+    external = False
+    for g in groups:
+        a = g["attributes"]
+        name = a.get("name")
+        if a.get("isInternalGroup") and a.get("hasAccessToAllBuilds"):
+            log(f"TestFlight group “{name}” gets every build already")
+            continue
+        for attempt in range(30):
+            try:
+                api.call("POST", f"/betaGroups/{g['id']}/relationships/builds",
+                         {"data": [{"type": "builds", "id": build["id"]}]})
+                log(f"TestFlight group “{name}”: build added")
+                external = external or not a.get("isInternalGroup")
+                break
+            except RuntimeError as err:
+                if "-> 404" not in str(err) or attempt == 29 or not (version and build_number):
+                    log(f"WARNING: group {name}: {err}")
+                    break
+                if attempt % 4 == 0:
+                    log(f"TestFlight group “{name}”: Apple isn't ready to hand the build to testers yet, waiting")
+                time.sleep(30)
+                api = Api()
+                build = find_build(api, app_id, version, build_number) or build
+    if external:
+        try:
+            api.call("POST", "/betaAppReviewSubmissions", {"data": {
+                "type": "betaAppReviewSubmissions",
+                "relationships": {"build": {"data": {"type": "builds", "id": build["id"]}}}}})
+            log("Sent to TestFlight beta review for the external testers")
+        except RuntimeError as err:
+            log(f"Beta review: {err}")
+
+
+def complete_locales(api, v, primary, cfg):
+    """App Review refuses a version while any language lacks a required field.
+
+    Fills what is empty in every language: description, keywords, support URL,
+    What's New. Text comes from that language's entry in `localizations`, else
+    the primary language's text.
+    """
+    base = cfg.get("version_localization") or {}
+    table = cfg.get("localizations") or {}
+    wn = cfg.get("whats_new_localized") or {}
+    for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations"):
+        a = l["attributes"]
+        loc = a.get("locale", "")
+        spec = table.get(loc) or {}
+        lang = loc.split("-")[0]
+        want = {
+            "description": spec.get("description") or base.get("description"),
+            "keywords": spec.get("keywords") or base.get("keywords"),
+            "supportUrl": base.get("support_url"),
+            "whatsNew": spec.get("whats_new") or wn.get(loc) or wn.get(lang) or base.get("whats_new"),
+        }
+        missing = {k: val for k, val in want.items() if val and not (a.get(k) or "").strip()}
+        if not missing:
+            continue
+        try:
+            api.call("PATCH", f"/appStoreVersionLocalizations/{l['id']}", {"data": {
+                "type": "appStoreVersionLocalizations", "id": l["id"], "attributes": missing}})
+            log(f"{loc}: filled empty {', '.join(sorted(missing))}")
+        except RuntimeError as err:
+            log(f"WARNING: {loc}: {err}")
+
+
+def explain_refusal(api, err):
+    """Turn Apple's 409 on a review item into one line per language and field."""
+    text = str(err)
+    try:
+        body = json.loads(text[text.index("{"):])
+    except ValueError:
+        log(text)
+        return
+    for e in body.get("errors", []):
+        log(f"Apple: {e.get('title')}")
+        for path, errs in (e.get("meta", {}).get("associatedErrors") or {}).items():
+            where = path
+            if "appStoreVersionLocalizations/" in path:
+                try:
+                    where = api.call("GET", path)["data"]["attributes"].get("locale", path)
+                except RuntimeError:
+                    pass
+            for x in errs:
+                log(f"  {where}: {x.get('code')} {x.get('detail') or x.get('title')}")
+
+
+def submit_version(version):
+    """Send the prepared page of `version`, with the build already on TestFlight, to App Review.
+
+        python3 release/asc_release.py submit 1.0.2
+
+    No new build: it uses the latest processed build of that version. Re-applies the
+    page text from release/<version>/app-store.json first. Returns a process exit code.
+    """
+    app_id = os.environ.get("APP_STORE_APPLE_ID", "")
+    cfg = json.load(open(os.path.join(ROOT, version, "app-store.json"), encoding="utf-8"))
+    api = Api()
+    locale = cfg.get("locale") or api.call("GET", f"/apps/{app_id}")["data"]["attributes"].get("primaryLocale") or "en-US"
+    v = version_record(api, app_id, version)
+    if not v:
+        ok, reason = ensure_version(api, app_id, version, cfg.get("release_type", "MANUAL"))
+        log(reason)
+        if not ok:
+            return 1
+        v = version_record(api, app_id, version)
+    st = state_of(v)
+    log(f"Version {version}: {st}")
+    if st not in EDITABLE:
+        log(f"Nothing to send: {version} is {st}")
+        return 0 if st in BUSY or st in SHIPPED else 1
+
+    # The page text, again, so this run is complete on its own.
+    set_app_info(api, app_id, locale, cfg.get("app_info"))
+    apply_localizations(api, app_id, version, locale, cfg)
+    fill_primary(api, app_id, version, locale, cfg)
+    fill_whats_new(api, app_id, version, locale, cfg)
+    sync_version_screenshots(api, app_id, version, locale, cfg)
+    try:
+        api.call("PATCH", f"/appStoreVersions/{v['id']}", {"data": {"type": "appStoreVersions", "id": v["id"],
+                 "attributes": {"releaseType": cfg.get("release_type", "MANUAL")}}})
+    except RuntimeError as err:
+        log(f"WARNING: release type: {err}")
+
+    complete_locales(api, v, locale, cfg)
+
+    # The build: keep the one attached, else the newest processed build of this version.
+    attached = (api.call("GET", f"/appStoreVersions/{v['id']}/build").get("data") or None)
+    if attached:
+        log(f"Build {attached['attributes'].get('version')} is attached")
+    else:
+        builds = api.get_all(f"/builds?filter[app]={app_id}&filter[preReleaseVersion.version]={version}"
+                             f"&filter[processingState]=VALID&sort=-uploadedDate&limit=5")
+        if not builds:
+            log(f"ERROR: no processed build of {version} on TestFlight")
+            return 1
+        api.call("PATCH", f"/appStoreVersions/{v['id']}/relationships/build",
+                 {"data": {"type": "builds", "id": builds[0]["id"]}})
+        log(f"Build {builds[0]['attributes'].get('version')} attached")
+
+    # One review submission: reuse an open draft, else make one.
+    subs = api.get_all(f"/reviewSubmissions?filter[app]={app_id}&filter[platform]=IOS"
+                       f"&filter[state]=READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES")
+    busy = [x for x in subs if x["attributes"].get("state") != "READY_FOR_REVIEW"]
+    if busy:
+        log(f"ERROR: App Review already has a submission ({busy[0]['attributes'].get('state')}). "
+            "Wait for it, or remove it in App Store Connect, then run this again.")
+        return 1
+    draft = next((x for x in subs if x["attributes"].get("state") == "READY_FOR_REVIEW"), None)
+    if not draft:
+        draft = api.call("POST", "/reviewSubmissions", {"data": {
+            "type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+            "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})["data"]
+    items = api.call("GET", f"/reviewSubmissions/{draft['id']}/items?include=appStoreVersion").get("data", [])
+    if not any((it.get("relationships", {}).get("appStoreVersion", {}).get("data") or {}).get("id") == v["id"]
+               for it in items):
+        try:
+            api.call("POST", "/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+                "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": draft["id"]}},
+                "appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}})
+        except RuntimeError as err:
+            log(f"ERROR: Apple won't take {version} for review yet:")
+            explain_refusal(api, err)
+            return 1
+    if len(items) > 0:
+        log(f"The submission also carries {len(items)} item(s) that were already waiting in it")
+    api.call("PATCH", f"/reviewSubmissions/{draft['id']}", {"data": {
+        "type": "reviewSubmissions", "id": draft["id"], "attributes": {"submitted": True}}})
+    log(f"Sent {version} to App Review. Release: {cfg.get('release_type', 'MANUAL')} "
+        "(after approval, press Release in App Store Connect)")
+    return 0
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
+        return
+    if sys.argv[1] == "submit":
+        sys.exit(submit_version(sys.argv[2].strip()))
+    if sys.argv[1] == "attach":
+        attach(sys.argv[2].strip(), sys.argv[3].strip())
         return
     version = sys.argv[1].strip()
     cfg_path = os.path.join(ROOT, version, "app-store.json")
@@ -274,14 +657,25 @@ def main():
         app = api.call("GET", f"/apps/{app_id}")
         locale = cfg.get("locale") or app["data"]["attributes"].get("primaryLocale") or locale
         log(f"App {app_id}, primary locale {locale}")
-        if not cfg.get("submit_for_review"):
+        submit = bool(cfg.get("submit_for_review"))
+        if not submit and not cfg.get("prepare_page"):
             write_outputs(cfg, locale, False, "submit_for_review is off")
             return
         ok, reason = ensure_version(api, app_id, version, cfg.get("release_type", "MANUAL"))
         if ok:
             set_app_info(api, app_id, locale, cfg.get("app_info"))
+            apply_localizations(api, app_id, version, locale, cfg)
+            if not submit:
+                fill_primary(api, app_id, version, locale, cfg)
             fill_whats_new(api, app_id, version, locale, cfg)
-        write_outputs(cfg, locale, ok, reason)
+            try:
+                sync_version_screenshots(api, app_id, version, locale, cfg)
+            except Exception as err:  # never stop the build here
+                log(f"WARNING: screenshots: {err}")
+        if not submit:
+            reason = (f"page for {version} prepared, not submitted; the build is attached after upload"
+                      if ok else reason)
+        write_outputs(cfg, locale, ok and submit, reason)
     except Exception as err:  # never stop the build here
         log(f"WARNING: {err}")
         write_outputs(cfg, locale, False, "release preparation failed")

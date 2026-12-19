@@ -43,6 +43,17 @@ enum LifeStageClinicalConfig {
             .luteal: ["Magnesium", "Complex carbs", "Hydration"]
         ]
 
+        /// What the phase means for calories. Rafe keeps the same goal in
+        /// every phase; the luteal note reflects a 2026 systematic review
+        /// (Frontiers in Physiology) that found resting energy use about
+        /// 30-120 kcal a day higher before a period in most studies.
+        static let calorieShift: [CyclePhase: (value: String, note: String)] = [
+            .menstrual: ("Same as usual", "Your goal stays the same. Iron-rich food and plenty of water help now."),
+            .follicular: ("Same as usual", "Your goal stays the same. Energy often builds in these days."),
+            .midCycle: ("Same as usual", "Your goal stays the same. Balanced meals and water keep you steady."),
+            .luteal: ("+30 to 120 kcal", "Before your period your body may use a little more energy. Your goal stays the same; a small snack fits if you're hungrier.")
+        ]
+
         /// Logging a start closer than this to an existing one asks the
         /// user first, so a mistyped day never splits one cycle in two.
         static let minDaysBetweenPeriodStarts = 10

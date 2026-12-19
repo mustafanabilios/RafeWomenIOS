@@ -89,6 +89,7 @@ struct HomeDashboardView: View {
     /// The date defaults the new stage's missing-date ask.
     var onRequestStageSwitch: (LifeStage, Date?) -> Void = { _, _ in }
 
+    @Environment(\.rafeWinter) private var isWinter
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -240,7 +241,9 @@ struct HomeDashboardView: View {
     }
 
     private func refreshMealMemo() {
+        let signpost = RafePerf.begin("Home.mealMemo")
         memo.refreshMeals(allMeals)
+        RafePerf.end("Home.mealMemo", signpost)
     }
 
     private var seedFlowerCount: Int { memo.flowerCount }
@@ -366,6 +369,11 @@ struct HomeDashboardView: View {
                     action: onOpenProfile
                 )
 
+                // Paywall test, B: while her free trial runs.
+                if PaywallModel.assigned == .test || PaywallModel.forced == .test {
+                    TrialCountdownCard()
+                }
+
                 if seedProgramActive {
                     SeedTickerView(seedDay: gk.seedDay, flowers: flowers)
                         .padding(.top, 10)
@@ -479,10 +487,22 @@ struct HomeDashboardView: View {
             .padding(.horizontal, Theme.screenPadding)
             .padding(.bottom, 160)
         }
+        .reportsScrollActivity()
         .modifier(PullToSearch(showHistory: $showHistory))
         .pullToSearchDepth(progress: showHistory ? 1 : 0, reduceMotion: reduceMotion)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
-        .background(Theme.background.ignoresSafeArea())
+        .background {
+            // In winter a cooler light and the day's first snow sit behind
+            // the greeting; the content scrolls over them, still.
+            ZStack(alignment: .top) {
+                Theme.background
+                if isWinter {
+                    HomeWinterSky()
+                        .frame(height: 250)
+                }
+            }
+            .ignoresSafeArea()
+        }
         .accessibilityHidden(waterExperiencePresented)
 
         if WaterGate.enabled, waterEnabled, let waterStore, waterExperiencePresented {
@@ -547,7 +567,8 @@ struct HomeDashboardView: View {
                     }
                 },
                 onKeepFree: {
-                    UserDefaults.standard.set(true, forKey: "rafe.rate.harvestPending")
+                    // No kind-word ask here: right after a choice about Pro is
+                    // the wrong moment. It comes after a meal lands instead.
                     HarvestLogic.choice = "free"
                     GraceLogic.registerOpen()
                     showHarvest = false
@@ -1290,7 +1311,7 @@ struct HomeDashboardView: View {
     }
 
     private func refreshRootIndex() {
-        RootIndex.shared.rebuild(from: allMeals)
+        RootIndex.shared.refresh(container: modelContext.container)
     }
 
     private func refreshWidgetSnapshot() {

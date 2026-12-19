@@ -15,6 +15,7 @@ struct RootView: View {
 
     @StateObject private var onboardingData = RafeOnboardingData()
     @StateObject private var paywall = PaywallCoordinator()
+    @ObservedObject private var gatekeeper = Gatekeeper.shared
     @State private var themeStore = ThemeStore.shared
     @State private var deletionToast: String?
     @State private var launchCurtainHasLifted = LaunchCurtainState.hasLifted
@@ -27,6 +28,7 @@ struct RootView: View {
     /// soft sheet has fully gone.
     @State private var softAskWantsPlans = false
     @State private var softAskMealCount = FirstPaywallPolicy.mealsBeforeFirstAsk
+    @State private var showKindWord = false
     @AppStorage("rafe.whatsNew.lastSeenCatalogID") private var lastSeenWhatsNewID = ""
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -49,10 +51,21 @@ struct RootView: View {
         profiles.first?.isOnboardingComplete ?? false
     }
 
+    /// Paywall test, B: once her trial or plan has ended, the garden rests
+    /// until she opens it again. Only her saved assignment counts, and only
+    /// once premium status is known, so nobody else is ever locked out.
+    private var isGardenResting: Bool {
+        hasOnboarded
+            && PaywallModel.locksApp
+            && gatekeeper.hasResolvedPremium
+            && !gatekeeper.premium
+    }
+
     private func presentWhatsNewIfReady() {
         let routeHasSettled = controlRouteHandledAt.map { Date().timeIntervalSince($0) > 10 } ?? true
         guard launchCurtainHasLifted,
               hasOnboarded,
+              !isGardenResting,
               paywall.activeTrigger == nil,
               !softAskWantsPlans,
               pendingControlURL == nil,
@@ -123,7 +136,11 @@ struct RootView: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if hasOnboarded {
+            if isGardenResting {
+                GardenRestingView()
+                    .rafeCenteredContent()
+                    .transition(.opacity)
+            } else if hasOnboarded {
                 MainShellView()
                     .rafeCenteredContent()
                     .transition(.opacity)
@@ -134,6 +151,7 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: hasOnboarded)
+        .animation(.easeInOut(duration: 0.25), value: isGardenResting)
         .environmentObject(onboardingData)
         .environmentObject(paywall)
         .environment(themeStore)
@@ -143,11 +161,12 @@ struct RootView: View {
             Task {
                 try? await Task.sleep(for: .seconds(2))
                 await offerFirstPaywallIfDue()
+                offerKindWordIfDue()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
             // Never in the first session: the Add meal whisper explains it.
-            guard !RafeSession.isFirstSession else { return }
+            guard !RafeSession.isFirstSession, !isGardenResting else { return }
             Task { await evaluatePaywall(.weeklyLimit) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafePremiumChanged)) { notification in
@@ -161,14 +180,19 @@ struct RootView: View {
         }
         // The full plans page. The first mention of Pro (.firstBloom) is
         // never this cover; it is the soft sheet below.
-        .fullScreenCover(item: plansCoverItem) { _ in
+        .fullScreenCover(item: plansCoverItem) { trigger in
             PatronPaywallView(coordinator: paywall)
                 .rafeCenteredContent()
+                .onAppear {
+                    RafeAnalytics.capture("paywall_viewed", ["screen": "patron", "source": trigger.rawValue])
+                }
         }
         // The first mention of Pro: a calm Rafe bottom sheet after 3 meals.
         .rafeSheet(item: softAskSheetItem, onDismiss: { softAskDismissed() }) { _ in
             softAskSheetContent
         }
+        // A kind word, right after a meal lands on her 3rd, 10th and 30th day.
+        .kindWordHost(show: $showKindWord)
         .sheet(isPresented: $showWhatsNew, onDismiss: {
             if recordWhatsNewOnDismiss {
                 lastSeenWhatsNewID = WhatsNewContent.presentationID
@@ -232,6 +256,7 @@ struct RootView: View {
         .task {
             RafeFeedback.warmUp()
             await refreshEntitlements()
+            await RafeSubscriptionPulse.refresh()
         }
         .onChange(of: scenePhase) { _, phase in
             handleScenePhase(phase)
@@ -318,6 +343,7 @@ struct RootView: View {
         drainControlRoute()
         Task {
             await refreshEntitlements()
+            await RafeSubscriptionPulse.refresh()
             await offerFirstPaywallIfDue(entitlementsRefreshed: true)
         }
     }
@@ -326,6 +352,37 @@ struct RootView: View {
         (try? modelContext.fetchCount(
             FetchDescriptor<Meal>(predicate: #Predicate<Meal> { !$0.isPantryTemplate })
         )) ?? 0
+    }
+
+    /// Distinct days with a logged meal, from her latest 300 meals.
+    private func loggedDayCount() -> Int {
+        var descriptor = FetchDescriptor<Meal>(
+            predicate: #Predicate<Meal> { !$0.isPantryTemplate },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = 300
+        let meals = (try? modelContext.fetch(descriptor)) ?? []
+        let calendar = Calendar.current
+        return Set(meals.map { calendar.startOfDay(for: $0.createdAt) }).count
+    }
+
+    /// The kind-word moment: a meal has just landed on Home and nothing else
+    /// is on screen. It never stacks on Pro, What's New or a widget route,
+    /// and RatingMoments keeps it to her 3rd, 10th and 30th day at most.
+    private func offerKindWordIfDue() {
+        let routeHasSettled = controlRouteHandledAt.map { Date().timeIntervalSince($0) > 10 } ?? true
+        guard hasOnboarded,
+              !isGardenResting,
+              launchCurtainHasLifted,
+              paywall.activeTrigger == nil,
+              !showWhatsNew,
+              !softAskWantsPlans,
+              !showKindWord,
+              pendingControlURL == nil,
+              routeHasSettled,
+              RafePresentation.isClear,
+              RatingMoments.shouldAskAfterMeal(loggedDays: loggedDayCount()) else { return }
+        showKindWord = true
     }
 
     /// The first mention of Pro, only when FirstPaywallPolicy allows it and
@@ -339,6 +396,7 @@ struct RootView: View {
         guard FirstPaywallPolicy.isDue(loggedMeals: count),
               launchCurtainHasLifted,
               hasOnboarded,
+              !isGardenResting,
               paywall.activeTrigger == nil,
               !showWhatsNew,
               !softAskWantsPlans,

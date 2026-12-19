@@ -87,6 +87,9 @@ final class NursingSettings {
 
 enum DailyFlagKind: String, Codable, CaseIterable {
     case prenatalVitamin
+    // Cycle mini app: one flow level a day, any number of symptoms.
+    case flowSpotting, flowLight, flowMedium, flowHeavy
+    case cramps, headache, bloating, cravings, tired, moodLow, moodHappy, acne, tenderBreasts
 }
 
 /// A per-day boolean the stage cards toggle (for example, the prenatal

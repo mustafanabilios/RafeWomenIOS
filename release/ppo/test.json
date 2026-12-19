@@ -1,23 +1,15 @@
 {
   "app_id": "6821346711",
-  "name": "Screenshots: snap vs kind vs seasons",
-  "traffic_proportion": 75,
+  "name": "Screenshots: every season vs current",
+  "traffic_proportion": 50,
   "locales": [
     "en-US"
   ],
   "display_type": "APP_IPHONE_67",
   "treatments": [
     {
-      "name": "A · Quick logging",
-      "folder": "A-quick-logging"
-    },
-    {
-      "name": "B · Kind by design",
-      "folder": "B-kind-by-design"
-    },
-    {
-      "name": "C · Every season",
-      "folder": "C-every-season"
+      "name": "Every season",
+      "folder": "D-every-season"
     }
   ]
 }
