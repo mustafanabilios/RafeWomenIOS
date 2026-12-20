@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-19T16:10:36.269057Z",
+ "generated_at": "2026-12-20T16:00:49.617737Z",
  "app_id": "6821346711",
  "errors": [],
  "report_requests": [
@@ -12,7 +12,7 @@
    "type": "ONGOING"
   }
  ],
- "analytics_files": 5,
+ "analytics_files": 8,
  "daily": {
   "2026-12-08": {
    "impression": 19.0,
@@ -48,64 +48,76 @@
    "impression": 73.0
   },
   "2026-12-16": {
-   "impression": 39.0
+   "impression": 52.0
   },
   "2026-12-17": {
-   "impression": 12.0,
-   "page_view": 7.0,
-   "app_store_web_preview_engagement_standard_page_view": 2.0
+   "impression": 24.0,
+   "page_view": 14.0,
+   "app_store_web_preview_engagement_standard_page_view": 4.0
+  },
+  "2026-12-18": {
+   "page_view": 11.0,
+   "impression": 17.0,
+   "app_store_web_preview_engagement_standard_page_view": 1.0
+  },
+  "2026-12-19": {
+   "downloads_first-time_download": 1.0
   }
  },
  "by_source": {
-  "impression|App Store search": 205.0,
-  "page_view|Unavailable": 24.0,
-  "page_view|App Store browse": 13.0,
-  "page_view|App Store search": 8.0,
-  "impression|App Store browse": 5.0,
-  "page_view|App referrer": 3.0,
-  "app_store_web_preview_engagement_standard_page_view|Unavailable": 3.0,
+  "impression|App Store search": 245.0,
+  "page_view|Unavailable": 33.0,
+  "page_view|App Store browse": 18.0,
+  "page_view|App Store search": 11.0,
+  "impression|App Store browse": 7.0,
+  "app_store_web_preview_engagement_standard_page_view|Unavailable": 6.0,
+  "page_view|App referrer": 4.0,
   "tap|App Store browse": 2.0,
   "page_view|Web referrer": 1.0,
-  "tap|App Store search": 1.0
+  "tap|App Store search": 1.0,
+  "downloads_first-time_download|App Store search": 1.0
  },
  "by_territory": {
-  "page_view|IL": 41.0,
-  "impression|US": 39.0,
-  "impression|RU": 31.0,
-  "impression|ID": 30.0,
-  "impression|IL": 15.0,
-  "impression|IT": 11.0,
-  "impression|DE": 10.0,
-  "impression|NL": 7.0,
-  "impression|CI": 7.0,
-  "impression|FR": 6.0,
-  "impression|AE": 5.0,
+  "page_view|IL": 59.0,
+  "impression|US": 46.0,
+  "impression|RU": 34.0,
+  "impression|ID": 33.0,
+  "impression|IL": 27.0,
+  "impression|DE": 12.0,
+  "impression|IT": 12.0,
+  "impression|NL": 8.0,
+  "impression|CI": 8.0,
+  "impression|FR": 7.0,
+  "impression|AE": 6.0,
+  "impression|MX": 5.0,
   "impression|CL": 5.0,
-  "impression|MX": 4.0,
+  "impression|DZ": 4.0,
+  "impression|KZ": 3.0,
   "impression|TH": 3.0,
   "impression|SA": 3.0,
   "impression|MR": 3.0,
   "page_view|RU": 2.0,
   "impression|KE": 2.0,
   "page_view|US": 2.0,
-  "impression|KZ": 2.0,
   "impression|BE": 2.0,
   "page_view|CI": 2.0,
   "page_view|DE": 2.0,
+  "impression|UA": 2.0,
   "impression|SN": 2.0,
   "impression|CH": 2.0,
+  "impression|CO": 2.0,
   "impression|PK": 2.0,
   "impression|PE": 2.0,
-  "impression|DZ": 2.0,
+  "impression|AR": 2.0,
+  "app_store_web_preview_engagement_standard_page_view|US": 2.0,
+  "app_store_web_preview_engagement_standard_page_view|BG": 2.0,
   "impression|RO": 1.0,
   "tap|IL": 1.0,
   "impression|CA": 1.0,
   "impression|EG": 1.0,
   "tap|US": 1.0,
-  "impression|UA": 1.0,
   "impression|KH": 1.0,
   "impression|NI": 1.0,
-  "impression|CO": 1.0,
   "impression|QA": 1.0,
   "impression|VN": 1.0,
   "impression|UY": 1.0,
@@ -115,14 +127,15 @@
   "impression|PT": 1.0,
   "impression|KR": 1.0,
   "app_store_web_preview_engagement_standard_page_view|IN": 1.0,
-  "impression|AR": 1.0,
-  "app_store_web_preview_engagement_standard_page_view|US": 1.0,
-  "app_store_web_preview_engagement_standard_page_view|BG": 1.0
+  "impression|FI": 1.0,
+  "impression|NG": 1.0,
+  "impression|HN": 1.0,
+  "app_store_web_preview_engagement_standard_page_view|NE": 1.0,
+  "downloads_first-time_download|IL": 1.0
  },
  "reviews": [],
  "app_sku": "RAFE-001",
  "sales": {
-  "2026-11-28": {},
   "2026-11-30": {},
   "2026-12-01": {},
   "2026-12-02": {},
@@ -144,17 +157,22 @@
    "proceeds_ ": 0.0
   },
   "2026-12-17": {},
-  "2026-12-18": {}
+  "2026-12-18": {},
+  "2026-12-19": {
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  }
  },
  "sales_other_apps_units": {
-  "BabyMeter: Baby Tracker & Book": 15.0,
-  "JustSummarize: AI Summarizer": 261.0,
+  "JustSummarize: AI Summarizer": 262.0,
+  "BabyMeter: Baby Tracker & Book": 17.0,
   "Tanzeel: مدير الملفات وفك ZIP": 4.0,
   "Wight Loss for Women: Calo": 3.0,
   "Tanzeel للملفات": 6.0,
-  "JustSummarize - AI Summarizer": 37.0
+  "JustSummarize - AI Summarizer": 36.0
  },
  "sales_by_country": {
+  "new_IL": 1.0,
   "new_US": 1.0
  }
 }
