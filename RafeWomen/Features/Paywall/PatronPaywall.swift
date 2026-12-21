@@ -559,7 +559,7 @@ struct PatronPaywallView: View {
             )
             .overlay(alignment: .topLeading) {
                 if let badge = badge(for: product) {
-                    Text(badge.text)
+                    Text(badge.text).lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(Color.rafeStroke)
                         .padding(.horizontal, 9).padding(.vertical, 4)

@@ -163,7 +163,7 @@ struct NutritionLabelFormView: View {
     private var saveButton: some View {
         VStack(spacing: 6) {
             Button(action: save) {
-                Text("Save & review")
+                Text("Save & review").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color.rafeOnBrand)
                     .frame(maxWidth: .infinity)

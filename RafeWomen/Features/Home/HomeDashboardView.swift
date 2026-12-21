@@ -813,7 +813,7 @@ struct HomeDashboardView: View {
                                    : .spring(response: 0.35, dampingFraction: 0.72), value: open)
                         .accessibilityHidden(true)
 
-                    Text(open ? "Collapse all" : "Expand all")
+                    Text(open ? "Collapse all" : "Expand all").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.rafeSans(11.5, .semibold))
                         .foregroundStyle(Theme.textPrimary)
                         .contentTransition(.interpolate)
@@ -1066,7 +1066,7 @@ struct HomeDashboardView: View {
                 Button {
                     onRequestStageSwitch(.breastfeeding, pregnancyDueDate)
                 } label: {
-                    Text(LifeStageClinicalConfig.ArrivalCard.yes)
+                    Text(LifeStageClinicalConfig.ArrivalCard.yes).lineLimit(1).minimumScaleFactor(0.8)
                         .font(.footnote.weight(.bold))
                         .foregroundStyle(Theme.onPrimary)
                         .padding(.horizontal, 18)
@@ -1079,7 +1079,7 @@ struct HomeDashboardView: View {
                 Button {
                     snoozeBabyArrivalCard()
                 } label: {
-                    Text(LifeStageClinicalConfig.ArrivalCard.notYet)
+                    Text(LifeStageClinicalConfig.ArrivalCard.notYet).lineLimit(1).minimumScaleFactor(0.8)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 18)
@@ -1459,18 +1459,38 @@ struct DaySwitcher: View {
     let options: [HomeDayTabOption]
 
     var body: some View {
-        HStack(spacing: 20) {
-            ForEach(options) { option in
-                dayButton(option)
+        HStack(spacing: 0) {
+            // The roomiest row that fits this iPhone and text size: full
+            // spacing, then tighter, then short names ("Sat" for
+            // "2 days ago"). Never a truncated "2 days a…".
+            ViewThatFits(in: .horizontal) {
+                row(spacing: 20, padding: 14, compact: false)
+                row(spacing: 8, padding: 12, compact: false)
+                row(spacing: 4, padding: 10, compact: true)
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
         .sensoryFeedback(trigger: selection) { _, _ in
             RafeFeedback.isEnabled ? .impact(weight: .light) : nil
         }
     }
 
-    private func dayButton(_ option: HomeDayTabOption) -> some View {
+    private func row(spacing: CGFloat, padding: CGFloat, compact: Bool) -> some View {
+        HStack(spacing: spacing) {
+            ForEach(options) { option in
+                dayButton(option, padding: padding, compact: compact)
+            }
+        }
+    }
+
+    /// A shorter name for narrow screens: the weekday for "2 days ago".
+    private func title(for option: HomeDayTabOption, compact: Bool) -> String {
+        guard compact, !option.isLifeStage, option.dayOffset >= 2,
+              case .date(let date) = option.target else { return option.title }
+        return date.formatted(.dateTime.weekday(.abbreviated))
+    }
+
+    private func dayButton(_ option: HomeDayTabOption, padding: CGFloat, compact: Bool) -> some View {
         let isSelected = selection == option.dayOffset
         return Button {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
@@ -1482,7 +1502,7 @@ struct DaySwitcher: View {
                     Image(systemName: iconName)
                         .font(.system(size: 15, weight: .semibold))
                 }
-                Text(option.title)
+                Text(title(for: option, compact: compact))
                     .font(.callout.weight(isSelected ? .bold : .medium))
                     // One line, always: scale down slightly instead of
                     // wrapping ("Yester-day").
@@ -1490,7 +1510,7 @@ struct DaySwitcher: View {
                     .minimumScaleFactor(0.7)
             }
             .foregroundStyle(isSelected ? Theme.onPetal : Theme.textSecondary)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, padding)
             .frame(minHeight: 34)
             .background {
                 if isSelected {
@@ -1525,6 +1545,9 @@ struct DailySummaryCard: View {
     @AppStorage(GrowthPlantStore.Key.enabled) private var gardenEnabled = true
     @State private var growthStore = GrowthPlantStore.shared
     @State private var isPlantCardPresented = false
+    /// True on narrow layouts (iPhone SE, mini, Display Zoom, large text):
+    /// a smaller ring leaves the numbers room to stay on one line.
+    @State private var isCompact = false
 
     private var percent: Int {
         HomePresenter.percentLogged(totals, target: target)
@@ -1541,6 +1564,7 @@ struct DailySummaryCard: View {
     var body: some View {
         ZStack(alignment: .growthPlant) {
             summaryContent
+                .onGeometryChange(for: Bool.self) { $0.size.width < 300 } action: { isCompact = $0 }
 
             growthPlant
         }
@@ -1582,6 +1606,8 @@ struct DailySummaryCard: View {
                     Text("Daily target · \(Int((target?.estimatedCalories ?? 0).rounded()).formatted()) kcal")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
                 .monospacedDigit()
 
@@ -1602,14 +1628,14 @@ struct DailySummaryCard: View {
                 .accessibilityLabel(Text("How was this calculated?"))
             }
 
-            HStack(spacing: 20) {
+            HStack(spacing: isCompact ? 12 : 20) {
                 DayGaugeView(
                     fraction: ringFraction,
                     percent: percent,
                     isOverGoal: isOverTarget,
                     reduceMotion: reduceMotion
                 )
-                .frame(width: 112, height: 112)
+                .frame(width: isCompact ? 92 : 112, height: isCompact ? 92 : 112)
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(Int(totals.calories.rounded()), format: .number)
@@ -1625,6 +1651,8 @@ struct DailySummaryCard: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.textSecondary)
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
 
                     remainingChip
                 }
@@ -1632,7 +1660,7 @@ struct DailySummaryCard: View {
             }
             // The ring sits inside the meadow band with room around it, never
             // flush against (or past) the band's leading edge.
-            .padding(.leading, gardenEnabled ? 22 : 0)
+            .padding(.leading, gardenEnabled ? (isCompact ? 12 : 22) : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: gardenEnabled ? GrowthPlantMetrics.bandHeight : nil)
             .background {
@@ -1689,7 +1717,7 @@ struct DailySummaryCard: View {
     @ViewBuilder
     private var growthToast: some View {
         if gardenEnabled, growthStore.toastVisible {
-            Text("Your first seed is planted")
+            Text("Your first seed is planted").lineLimit(1).minimumScaleFactor(0.8)
                 .font(.themeSerif(size: 13, weight: .semibold, italic: true))
                 .foregroundStyle(Theme.textPrimary)
                 .padding(.horizontal, 14)
@@ -1726,7 +1754,7 @@ struct DailySummaryCard: View {
         HStack(spacing: 6) {
             Image(systemName: "target")
                 .font(.caption.weight(.bold))
-            Text(remainingText)
+            Text(remainingText).lineLimit(1).minimumScaleFactor(0.8)
                 .font(.footnote.weight(.semibold))
                 .monospacedDigit()
         }

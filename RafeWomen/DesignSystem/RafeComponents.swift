@@ -638,7 +638,7 @@ struct RafeBottomSheetHeader: View {
 
 #Preview("Buttons and cards, light") {
     VStack(spacing: 16) {
-        RafePrimaryButton(title: "Get Started", iconName: "chevron.right") {}
+        RafePrimaryButton(title: "Get Started", iconName: "chevron.forward") {}
         RafeSecondaryButton(title: "Restore purchases") {}
         FillingAnalysisButton(title: "Analyze meal", isAnalyzing: true, startedAt: .now.addingTimeInterval(-6)) {}
         FillingAnalysisButton(title: "Analyze meal") {}
@@ -660,7 +660,7 @@ struct RafeBottomSheetHeader: View {
 
 #Preview("Buttons and cards, dark") {
     VStack(spacing: 16) {
-        RafePrimaryButton(title: "Get Started", iconName: "chevron.right") {}
+        RafePrimaryButton(title: "Get Started", iconName: "chevron.forward") {}
         RafeSecondaryButton(title: "Restore purchases") {}
         RafeSelectionCard(
             title: "Cycle", subtitle: "Nutrition with cycle context.",

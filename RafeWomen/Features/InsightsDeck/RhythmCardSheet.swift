@@ -320,7 +320,7 @@ struct RhythmCardSheet: View {
                 .foregroundStyle(InsightsDeckPalette.inkSoft)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 8) {
                 ForEach(chips, id: \.self) { chip in
-                    Text(chip)
+                    Text(chip).lineLimit(1).minimumScaleFactor(0.8)
                         .font(.rafeSans(11, .medium))
                         .foregroundStyle(InsightsDeckPalette.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)

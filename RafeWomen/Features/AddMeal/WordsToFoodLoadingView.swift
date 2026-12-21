@@ -63,7 +63,10 @@ struct WordsToFoodLoadingView: View {
                 }
 
                 if captionOpacity > 0 {
-                    Text("Preparing your meal…")
+                    // In the language she typed in. Rafe's interface is
+                    // English-only, so this is not a bundle translation:
+                    // an Arabic one would turn the whole app right-to-left.
+                    Text(verbatim: textDirection == .rightToLeft ? "عم نجهّز وجبتك…" : "Preparing your meal…")
                         .font(.rafeFootnote)
                         .foregroundStyle(Theme.textSecondary)
                         .opacity(captionOpacity)

@@ -149,7 +149,7 @@ private struct GardenDateMark: View {
     var body: some View {
         Group {
             if state == .today {
-                Text(isFirstOfMonth ? monthName : dayNumber)
+                Text(isFirstOfMonth ? monthName : dayNumber).lineLimit(1).minimumScaleFactor(0.8)
                     .font(.rafeSans(10.5, .bold).monospacedDigit())
                     .foregroundStyle(InsightsDeckPalette.page)
                     .padding(.horizontal, 6)

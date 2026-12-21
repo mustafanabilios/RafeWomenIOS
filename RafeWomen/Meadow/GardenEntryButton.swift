@@ -82,7 +82,7 @@ struct GardenEntryButton: View {
                     .foregroundStyle(Color.rafeInk)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
-                Text("60 DAYS")
+                Text("60 DAYS").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.rafeSans(8.5, .bold)).tracking(0.8)
                     .foregroundStyle(Color.rafeMint)
                     .padding(.horizontal, 6).padding(.vertical, 3)
@@ -139,7 +139,7 @@ struct GardenEntryButton: View {
             LockGlyph()
                 .stroke(Color.rafeOnPetal, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
                 .frame(width: 10, height: 10)
-            Text("PRO")
+            Text("PRO").lineLimit(1).minimumScaleFactor(0.8)
                 .font(.rafeSans(9, .bold)).tracking(1.2)
                 .foregroundStyle(Color.rafeOnPetal)
         }

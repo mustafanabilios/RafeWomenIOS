@@ -87,7 +87,7 @@ struct GardenCameraOverlay: View {
                     shutter.position(x: g.size.width / 2, y: g.size.height - 150)
                     thumbBox.position(x: g.size.width - 46, y: g.size.height - 150)
                     Button(action: onDescribe) {
-                        Text("or describe it in words")
+                        Text("or describe it in words").lineLimit(1).minimumScaleFactor(0.8)
                             .font(.themeSerif(size: 12.5, weight: .semibold).italic())
                             .foregroundStyle(Color.rafeLinen.opacity(0.9))
                             .padding(.horizontal, 20).padding(.vertical, 12)
@@ -175,7 +175,7 @@ struct GardenCameraOverlay: View {
     private var topBar: some View {
         HStack {
             Button(action: onDismiss) {
-                Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
+                Image(systemName: "chevron.backward").font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
                     .frame(width: 44, height: 44).background(Circle().fill(Color.rafeLinen.opacity(0.92)))
             }

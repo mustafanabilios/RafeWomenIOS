@@ -297,7 +297,7 @@ struct RootResultsPanel: View {
                                     .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Color.rafeSub)
                             }
                             Spacer()
-                            Text("remembered").font(.system(size: 8.5, weight: .bold))
+                            Text("remembered").font(.system(size: 8.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                                 .tracking(0.8).foregroundStyle(Color.rafeBrand)
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Capsule().fill(Color.rafeBrand.opacity(0.1)))
@@ -319,7 +319,7 @@ struct RootResultsPanel: View {
                         Text(pm.name).font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Color.rafeStroke).lineLimit(1)
                         Spacer()
-                        Text("saved").font(.system(size: 8.5, weight: .bold)).tracking(0.8)
+                        Text("saved").font(.system(size: 8.5, weight: .bold)).tracking(0.8).lineLimit(1).minimumScaleFactor(0.8)
                             .foregroundStyle(Color.rafeStroke)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Capsule().fill(Color.rafeButter.opacity(0.35)))
@@ -388,7 +388,7 @@ struct OfflineBreakdown: View {
             }
             if let onAdd {
                 Button { onAdd(memoPayload); onDismiss() } label: {
-                    Text("Add to today").font(.system(size: 15, weight: .semibold))
+                    Text("Add to today").font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundStyle(Color.rafeOnBrand).frame(maxWidth: .infinity)
                         .padding(.vertical, 15).background(Capsule().fill(Color.rafeBrand))
                 }

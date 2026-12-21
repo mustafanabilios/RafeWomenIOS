@@ -82,7 +82,7 @@ struct OnboardingV2Container: View {
         VStack(spacing: 14) {
             HStack {
                 Button { go(back: true) } label: {
-                    Image(systemName: "chevron.left")
+                    Image(systemName: "chevron.backward")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Color.rafeStroke)
                         .frame(width: 42, height: 42)

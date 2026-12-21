@@ -121,7 +121,7 @@ struct RhythmChartView: View {
                     )
                     .accessibilityHidden(true)
 
-                    Text("your daily goal")
+                    Text("your daily goal").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.rafeSans(8, .medium))
                         .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 4)

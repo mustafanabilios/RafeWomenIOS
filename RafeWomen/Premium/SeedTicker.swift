@@ -79,7 +79,7 @@ struct SeedTickerView: View {
                 Text(verbatim: "\(14 - seedDay) days to your harvest 🌾")
                     .font(.system(size: 11.5, weight: .bold)).foregroundStyle(Color.rafeStroke)
                 Spacer()
-                Text("your summary is growing").font(.system(size: 10.5, weight: .medium))
+                Text("your summary is growing").font(.system(size: 10.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(Color.rafeSub)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)

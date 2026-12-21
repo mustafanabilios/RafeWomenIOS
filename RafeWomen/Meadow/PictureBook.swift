@@ -79,7 +79,7 @@ struct PictureBook: View {
                         mode = (mode + 4) % 5
                     }
                 } label: {
-                    Image(systemName: "chevron.left")
+                    Image(systemName: "chevron.backward")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(width: 48, height: 46)
@@ -93,9 +93,9 @@ struct PictureBook: View {
                     }
                 } label: {
                     HStack(spacing: 7) {
-                        Text(mode == 4 ? "Start again" : "Next page")
+                        Text(mode == 4 ? "Start again" : "Next page").lineLimit(1).minimumScaleFactor(0.8)
                             .font(.system(size: 14, weight: .semibold))
-                        Image(systemName: mode == 4 ? "arrow.counterclockwise" : "chevron.right")
+                        Image(systemName: mode == 4 ? "arrow.counterclockwise" : "chevron.forward")
                             .font(.system(size: 12, weight: .semibold))
                     }
                     .foregroundStyle(Theme.onPrimary)

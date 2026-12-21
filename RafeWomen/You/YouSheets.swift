@@ -374,7 +374,7 @@ struct NumbersEditor: View {
                     NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
                     confirm("Kept. Your numbers are in step.")
                 } label: {
-                    Text("Keep these")
+                    Text("Keep these").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.rafeOnBrand)
                         .frame(maxWidth: .infinity)
@@ -450,7 +450,7 @@ struct LogWeightSheet: View {
                     data.persist()
                     confirm("Noted. Trends, not verdicts.")
                 } label: {
-                    Text("Note it")
+                    Text("Note it").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.rafeOnBrand)
                         .frame(maxWidth: .infinity)
@@ -561,7 +561,7 @@ struct ClinicianSheet: View {
                                 confirm("Back to Rafe’s gentle math.")
                             }
                         } label: {
-                            Text("Tear it")
+                            Text("Tear it").lineLimit(1).minimumScaleFactor(0.8)
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Color.rafeBerry)
                                 .frame(maxWidth: .infinity)
@@ -579,7 +579,7 @@ struct ClinicianSheet: View {
                         NotificationCenter.default.post(name: .rafeProfileChanged, object: nil)
                         confirm("Rafe steps aside — this number leads.")
                     } label: {
-                        Text("Honor it")
+                        Text("Honor it").lineLimit(1).minimumScaleFactor(0.8)
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Color.rafeOnBrand)
                             .frame(maxWidth: .infinity)

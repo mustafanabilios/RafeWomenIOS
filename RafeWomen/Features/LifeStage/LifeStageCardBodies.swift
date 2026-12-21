@@ -117,7 +117,7 @@ struct CycleCardBody: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text("My cycle")
-                        Image(systemName: "chevron.right")
+                        Image(systemName: "chevron.forward")
                             .font(.system(size: 13, weight: .bold))
                     }
                 }
@@ -200,7 +200,7 @@ private struct WrappingChipsRow: View {
     var body: some View {
         WrappingLayout(spacing: 8) {
             ForEach(chips, id: \.self) { chip in
-                Text(chip)
+                Text(chip).lineLimit(1).minimumScaleFactor(0.8)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .padding(.horizontal, 12)
@@ -323,7 +323,7 @@ struct PregnancyCardBody: View {
                     .foregroundStyle(Theme.textPrimary)
                     .monospacedDigit()
                 if let badge = model.trimesterBadge {
-                    Text(badge)
+                    Text(badge).lineLimit(1).minimumScaleFactor(0.8)
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(Theme.onPetal)
                         .padding(.horizontal, 10)

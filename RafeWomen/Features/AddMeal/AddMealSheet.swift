@@ -1301,7 +1301,7 @@ struct MealTypeMenu: View {
                 HStack(spacing: 6) {
                     MealSlotGlyph(slot: selection, color: Theme.onPetal)
                     .frame(width: 15, height: 15)
-                    Text(selection.title)
+                    Text(selection.title).lineLimit(1).minimumScaleFactor(0.8)
                     Image(systemName: "chevron.down")
                         .font(.caption2.weight(.bold))
                 }
@@ -1377,7 +1377,7 @@ struct MealInputCard: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                Text("Saved · Recent")
+                Text("Saved · Recent").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(Theme.textSecondary)
                     .padding(.horizontal, 9)
@@ -1809,7 +1809,7 @@ struct BottomActions: View {
                     if !isWordsToFoodLoading {
                         RafeLogoAnimated(size: 44, autoPlay: .spinner)
                     }
-                    Text("Analyzing…")
+                    Text("Analyzing…").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.title3.weight(.bold))
                         .foregroundStyle(Theme.onPrimary)
                 }

@@ -22,7 +22,7 @@ struct PlanRevealView: View {
                 Image(systemName: "leaf")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.rafeBrand)
-                Text("made from your answers")
+                Text("made from your answers").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.themeSerif(size: 13.5, weight: .medium).italic())
                     .foregroundStyle(Color.rafeBrand)
             }
@@ -54,7 +54,7 @@ struct PlanRevealView: View {
             Spacer(minLength: 16)
 
             Button(action: onOpen) {
-                Text("Open my garden")
+                Text("Open my garden").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Color.rafeOnBrand)
                     .frame(maxWidth: .infinity)

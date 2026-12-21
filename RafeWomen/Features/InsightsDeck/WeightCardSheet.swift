@@ -374,7 +374,7 @@ struct WeightCardSheet: View {
             HStack(spacing: 8) {
                 Image(systemName: "plus")
                     .font(.system(size: 14, weight: .bold))
-                Text("Log today")
+                Text("Log today").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.rafeSans(16, .bold))
             }
             .foregroundStyle(InsightsDeckPalette.nightPine)

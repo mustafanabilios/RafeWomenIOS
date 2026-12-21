@@ -45,7 +45,7 @@ struct PremiumStatusCard: View {
 
                 Spacer(minLength: RafeSpacing.s)
 
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.forward")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(RafeColor.border)
             }

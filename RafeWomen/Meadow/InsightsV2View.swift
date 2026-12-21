@@ -834,7 +834,7 @@ struct InsightsV2View: View {
                 Text("Peek deeper")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.forward")
                     .font(.system(size: 11, weight: .semibold))
             }
             .foregroundStyle(Theme.textPrimary)

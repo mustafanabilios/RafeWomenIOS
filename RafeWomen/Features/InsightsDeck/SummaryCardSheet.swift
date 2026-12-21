@@ -177,7 +177,7 @@ struct SummaryCardSheet: View {
 
     private var gentleNote: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("One gentle thing")
+            Text("One gentle thing").lineLimit(1).minimumScaleFactor(0.8)
                 .font(.rafeSans(11.5, .bold))
                 .foregroundStyle(InsightsDeckPalette.nightPine)
                 .padding(.horizontal, 10)

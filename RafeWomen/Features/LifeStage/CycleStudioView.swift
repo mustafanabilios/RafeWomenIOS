@@ -744,7 +744,7 @@ struct CycleStudioView: View {
             if !chips.isEmpty {
                 HStack(spacing: 8) {
                     ForEach(chips, id: \.self) { chip in
-                        Text(chip)
+                        Text(chip).lineLimit(1).minimumScaleFactor(0.8)
                             .font(.themeSans(size: 13, weight: .medium))
                             .foregroundStyle(Theme.textPrimary)
                             .padding(.horizontal, 10)
@@ -900,7 +900,7 @@ struct CycleMonthCalendar: View {
         VStack(spacing: 12) {
             HStack {
                 Button { move(-1) } label: {
-                    Image(systemName: "chevron.left")
+                    Image(systemName: "chevron.backward")
                         .font(.system(size: 15, weight: .semibold))
                         .frame(width: 44, height: 44)
                 }
@@ -911,7 +911,7 @@ struct CycleMonthCalendar: View {
                     .foregroundStyle(Theme.textPrimary)
                 Spacer()
                 Button { move(1) } label: {
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.forward")
                         .font(.system(size: 15, weight: .semibold))
                         .frame(width: 44, height: 44)
                 }
@@ -1276,7 +1276,7 @@ struct CycleStudioSettings: View {
                                     Text("\(days) days")
                                         .foregroundStyle(Theme.textSecondary)
                                 }
-                                Image(systemName: "chevron.right")
+                                Image(systemName: "chevron.forward")
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(Theme.textSecondary)
                             }

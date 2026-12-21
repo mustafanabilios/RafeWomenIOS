@@ -436,6 +436,8 @@ struct InsightsIntroOverlay: View {
                     )
             }
         }
+        // Letters of one Latin word: always in reading order.
+        .environment(\.layoutDirection, .leftToRight)
         .fixedSize()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measuredTitleWidth = $0 }
         .scaleEffect(isTravellingToHeader ? 32 / 82 : 1, anchor: .topLeading)

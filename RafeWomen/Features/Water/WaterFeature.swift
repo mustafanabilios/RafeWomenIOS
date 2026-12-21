@@ -584,7 +584,7 @@ struct WaterHomeCard: View {
                             .monospacedDigit()
                             .lineLimit(1)
                             .minimumScaleFactor(0.72)
-                        Text("at your pace")
+                        Text("at your pace").lineLimit(1).minimumScaleFactor(0.8)
                             .font(.themeSans(.caption, weight: .medium))
                             .foregroundStyle(Color.rafeInk.opacity(0.86))
                             .padding(.horizontal, 10)

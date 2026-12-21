@@ -336,7 +336,7 @@ struct AddMealAnswerCard: View {
 
             HStack(spacing: 10) {
                 Button(action: onEdit) {
-                    Text("Edit details")
+                    Text("Edit details").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity, minHeight: 48)

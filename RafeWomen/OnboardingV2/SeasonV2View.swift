@@ -151,7 +151,7 @@ struct SeasonV2View: View {
             panel
             Spacer(minLength: 12)
             Button(action: onNext) {
-                Text("Continue").font(.system(size: 17, weight: .semibold))
+                Text("Continue").font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(data.stage == nil ? Color.rafeSurf : Color.rafeOnBrand)
                     .frame(maxWidth: .infinity).padding(.vertical, 18)
                     .background(Capsule().fill(data.stage == nil ? Color.rafeDisabled : Color.rafeBrand))
@@ -235,7 +235,7 @@ struct SeasonV2View: View {
                         .font(.themeSerif(size: 13, weight: .semibold).italic())
                         .foregroundStyle(Color.rafeAccent)
                 case .breast:
-                    Text("Baby’s age").font(.system(size: 12, weight: .medium))
+                    Text("Baby’s age").font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundStyle(Color.rafeSub)
                     HStack(spacing: 8) {
                         ForEach(["0–6 m", "6–12 m", "12 m+"], id: \.self) { opt in

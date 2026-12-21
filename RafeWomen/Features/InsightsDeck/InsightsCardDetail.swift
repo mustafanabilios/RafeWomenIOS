@@ -110,7 +110,7 @@ struct InsightsCardDetail: View {
 
     private var backButton: some View {
         Button(action: onClose) {
-            Image(systemName: "chevron.left")
+            Image(systemName: "chevron.backward")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(InsightsDeckPalette.ink)
                 .frame(width: 44, height: 44)
@@ -212,7 +212,7 @@ struct InsightsCardFaceLayer: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
 
-                Image(systemName: "arrow.right")
+                Image(systemName: "arrow.forward")
                     .font(.system(size: 26 * scale, weight: .regular))
                     .foregroundStyle(InsightsDeckPalette.inverseInk(for: card))
                     .frame(width: 57 * scale, height: 57 * scale)

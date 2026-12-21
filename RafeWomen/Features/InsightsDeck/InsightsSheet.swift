@@ -199,7 +199,7 @@ struct InsightsSheet: View {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 10, weight: .semibold))
-                    Text("Swipe up for more")
+                    Text("Swipe up for more").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.rafeSans(12.5, .semibold))
                 }
                 .foregroundStyle(InsightsDeckPalette.ink)

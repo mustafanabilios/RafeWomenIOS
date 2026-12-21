@@ -80,7 +80,7 @@ struct HarvestMomentView: View {
                         .padding(.top, 10).padding(.horizontal, 30)
                     }
                     Button(action: onOpenGate) {
-                        Text("Open my full garden").font(.system(size: 16, weight: .semibold))
+                        Text("Open my full garden").font(.system(size: 16, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                             .foregroundStyle(Color.rafeOnBrand).frame(maxWidth: .infinity)
                             .padding(.vertical, 17).background(Capsule().fill(Color.rafeBrand))
                     }.padding(.top, 18).padding(.horizontal, 24)
@@ -156,7 +156,7 @@ struct GraceCardView: View {
             }
             HStack(spacing: 8) {
                 Button(action: onOpen) {
-                    Text("Open the gate").font(.system(size: 12.5, weight: .bold))
+                    Text("Open the gate").font(.system(size: 12.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundStyle(Color.rafeOnBrand).padding(.horizontal, 14).padding(.vertical, 9)
                         .background(Capsule().fill(Color.rafeBrand))
                 }

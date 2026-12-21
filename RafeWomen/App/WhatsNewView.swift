@@ -59,7 +59,7 @@ struct WhatsNewView: View {
             }
 
             Button(action: onContinue) {
-                Text("Lovely, let’s go")
+                Text("Lovely, let’s go").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Theme.onScrim)
                     .frame(maxWidth: .infinity)

@@ -1360,7 +1360,7 @@ struct InsightsDeckView: View {
                     .padding(.top, 12 * scale)
 
                 Button(action: presentInsightsPaywall) {
-                    Text("Subscribe to Pro")
+                    Text("Subscribe to Pro").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.rafeSans(17 * scale, .bold))
                         .foregroundStyle(InsightsDeckPalette.lockButtonInk)
                         .frame(width: min(horizontalFitWidth, 268 * scale), height: 56 * scale)

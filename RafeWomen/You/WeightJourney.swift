@@ -440,9 +440,9 @@ private struct WeightJourneyPeek: View {
                 .frame(height: 164)
             Button(action: onOpenFullPath) {
                 HStack {
-                    Text("Open Lightness Path")
+                    Text("Open Lightness Path").lineLimit(1).minimumScaleFactor(0.8)
                     Spacer()
-                    Image(systemName: "arrow.right")
+                    Image(systemName: "arrow.forward")
                 }
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Color.rafeOnBrand)
@@ -547,7 +547,7 @@ struct WeightJourneyPage: View {
             Button { showingLogSheet = true } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "plus")
-                    Text("Log today")
+                    Text("Log today").lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.rafeOnBrand)
@@ -735,7 +735,7 @@ struct WeightJourneyPage: View {
             HStack(spacing: 5) {
                 ForEach(WeightJourneyRange.allCases) { option in
                     Button { range = option } label: {
-                        Text(option.title)
+                        Text(option.title).lineLimit(1).minimumScaleFactor(0.8)
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(range == option ? Color.rafeOnBrand : Color.rafeSub)
                             .frame(maxWidth: .infinity)
@@ -892,7 +892,7 @@ private struct WeightGoalEditor: View {
                 store.setGoal(kilograms)
                 dismiss()
             } label: {
-                Text("Keep this direction")
+                Text("Keep this direction").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.rafeOnBrand)
                     .frame(maxWidth: .infinity)

@@ -127,7 +127,7 @@ struct HardPaywallView: View {
     private var header: some View {
         HStack {
             Button(action: leaveTapped) {
-                Image(systemName: asksBeforeLeaving ? "chevron.left" : "xmark")
+                Image(systemName: asksBeforeLeaving ? "chevron.backward" : "xmark")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.rafeStroke)
                     .frame(width: 44, height: 44)
@@ -264,7 +264,7 @@ struct HardPaywallView: View {
             )
             .overlay(alignment: .topTrailing) {
                 if let badge {
-                    Text(badge)
+                    Text(badge).lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 11.5, weight: .bold))
                         .foregroundStyle(Color.rafeOnPetal)
                         .padding(.horizontal, 9)
@@ -289,7 +289,7 @@ struct HardPaywallView: View {
                     if busy {
                         ProgressView().tint(Color.rafeOnBrand)
                     } else {
-                        Text(ctaTitle)
+                        Text(ctaTitle).lineLimit(1).minimumScaleFactor(0.8)
                             .contentTransition(.opacity)
                     }
                 }

@@ -171,7 +171,7 @@ private struct TalkToLogWelcomeView: View {
                 HStack(spacing: 9) {
                     if isStarting { ProgressView().tint(Theme.onPrimary) }
                     else { Image(systemName: "mic") }
-                    Text(isStarting ? "Opening the microphone…" : "Start listening")
+                    Text(isStarting ? "Opening the microphone…" : "Start listening").lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .font(.system(.headline, design: .rounded).weight(.bold))
                 .foregroundStyle(Theme.onPrimary)
@@ -1400,7 +1400,7 @@ private struct TalkItemRow: View {
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .medium))
-                    Text("Retry")
+                    Text("Retry").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.themeSans(size: 13, weight: .medium))
                 }
                 .foregroundStyle(Theme.accent)
@@ -1832,7 +1832,7 @@ private struct TalkUndoToast: View {
                 .foregroundStyle(Theme.onPrimary)
                 .environment(\.layoutDirection, TalkTextDirection.containsArabic(name) ? .rightToLeft : .leftToRight)
             Button(action: onUndo) {
-                Text("Undo")
+                Text("Undo").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.themeSans(size: 13, weight: .medium))
                     .foregroundStyle(Theme.petal)
                     .padding(.horizontal, 12)

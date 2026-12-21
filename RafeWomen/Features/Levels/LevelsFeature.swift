@@ -797,7 +797,7 @@ struct LevelsView: View {
                 Button(action: onLogMeal) {
                     HStack(spacing: 10) {
                         LevelGlyphView(glyph: .plus, color: Theme.onPrimary).frame(width: 20, height: 20)
-                        Text("Log a meal")
+                        Text("Log a meal").lineLimit(1).minimumScaleFactor(0.8)
                             .font(.levelsBody(size: 16, weight: .bold))
                     }
                     .foregroundStyle(Theme.onPrimary)
@@ -935,7 +935,7 @@ struct LevelsView: View {
             HStack(spacing: 8) {
                 ForEach(filters.indices, id: \.self) { index in
                     Button { filter = index } label: {
-                        Text(filters[index])
+                        Text(filters[index]).lineLimit(1).minimumScaleFactor(0.8)
                             .font(.levelsBody(size: 12, weight: .semibold))
                             .foregroundStyle(filter == index ? Theme.onPetal : Theme.textSecondary)
                             .padding(.horizontal, 15)
@@ -979,7 +979,7 @@ struct LevelsView: View {
                         .font(levelsSerif(20, weight: .semibold))
                         .foregroundStyle(Theme.textPrimary)
                     if current {
-                        Text("You are here")
+                        Text("You are here").lineLimit(1).minimumScaleFactor(0.8)
                             .font(.levelsBody(size: 9, weight: .bold))
                             .foregroundStyle(Theme.onPetal)
                             .padding(.horizontal, 8)

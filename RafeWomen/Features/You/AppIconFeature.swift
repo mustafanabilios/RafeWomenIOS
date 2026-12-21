@@ -288,7 +288,7 @@ struct AppIconPickerSheet: View {
                     .font(.rafeSerif(22, .bold))
                     .foregroundStyle(Color.rafeInk)
                 Spacer(minLength: 8)
-                Text("ALWAYS FREE")
+                Text("ALWAYS FREE").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.rafeSans(9.5, .bold))
                     .tracking(1.2)
                     .foregroundStyle(Color.rafeInk)
@@ -357,7 +357,7 @@ struct AppIconPickerSheet: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    Text(selected ? "Current icon" : "Use this icon")
+                    Text(selected ? "Current icon" : "Use this icon").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.rafeSans(11.5, .semibold))
                         .foregroundStyle(palette.color(for: .onPrimary))
                         .frame(maxWidth: .infinity)
@@ -409,7 +409,7 @@ struct AppIconPickerSheet: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { select(.meadow) } label: {
-                Text("Reset to Meadow Linen")
+                Text("Reset to Meadow Linen").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.rafeSans(12, .semibold))
                     .foregroundStyle(Color.rafeStroke)
                     .padding(.horizontal, 14)
@@ -502,7 +502,7 @@ struct AppIconRow: View {
                         .foregroundStyle(Color.rafeStroke)
                 }
                 Spacer(minLength: 0)
-                Text("Free")
+                Text("Free").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.rafeSans(9, .bold))
                     .tracking(0.8)
                     .foregroundStyle(Color.rafeInk)

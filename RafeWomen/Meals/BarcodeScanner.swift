@@ -862,7 +862,7 @@ struct ScannerScreen: View {
                     .focused($customFocused)
                     .frame(width: 72)
                     .accessibilityLabel("Amount in grams")
-                Text("g")
+                Text("g").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.themeSans(size: 15, weight: .semibold))
                     .foregroundStyle(Color.rafeSub)
             }
@@ -879,7 +879,7 @@ struct ScannerScreen: View {
         return Button {
             if isLabel { addFromLabel() } else { addFromBarcode() }
         } label: {
-            Text(enabled ? addTitle : "Name it to add")
+            Text(enabled ? addTitle : "Name it to add").lineLimit(1).minimumScaleFactor(0.8)
                 .font(.themeSans(size: 17, weight: .bold))
                 .foregroundStyle(Color.rafeOnBrand)
                 .frame(maxWidth: .infinity)
@@ -1474,7 +1474,7 @@ struct ScannerScreen: View {
                     }
                     Button { submitManualCode() } label: {
                         ZStack {
-                            Text("Look up").opacity(manualBusy ? 0 : 1)
+                            Text("Look up").opacity(manualBusy ? 0 : 1).lineLimit(1).minimumScaleFactor(0.8)
                             if manualBusy { ProgressView().tint(Color.rafeOnBrand) }
                         }
                         .font(.system(size: 15, weight: .semibold))

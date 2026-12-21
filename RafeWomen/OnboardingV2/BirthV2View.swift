@@ -48,7 +48,7 @@ struct BirthV2View: View {
                 withAnimation(.rafeSpring) { flying = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { onNext() }
             } label: {
-                Text("See my plan ✓").font(.system(size: 17, weight: .semibold))
+                Text("See my plan ✓").font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(Color.rafeOnBrand)
                     .frame(maxWidth: .infinity).padding(.vertical, 18)
                     .background(Capsule().fill(Color.rafeBrand))

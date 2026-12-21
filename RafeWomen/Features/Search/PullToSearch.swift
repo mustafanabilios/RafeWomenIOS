@@ -438,7 +438,7 @@ struct HistoryPanel: View {
         HStack(spacing: 6) {
             ForEach(MealType.allCases) { mealType in
                 Button { period = mealType } label: {
-                    Text(mealType.title)
+                    Text(mealType.title).lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(period == mealType ? Color.rafeOnBrand : Color.rafeSub)
                         .padding(.horizontal, 12)

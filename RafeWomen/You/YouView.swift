@@ -363,7 +363,7 @@ struct YouView: View {
                     .background(Capsule().fill(Theme.surface))
                     .overlay(Capsule().stroke(Theme.locket.opacity(0.35), lineWidth: 1))
                 } else {
-                    Text(cycleAwareStageLabel)
+                    Text(cycleAwareStageLabel).lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 12.5, weight: .bold))
                         .foregroundStyle(Color.rafeStroke)
                         .padding(.horizontal, 14)
@@ -805,14 +805,14 @@ struct YouView: View {
                         .foregroundStyle(Color.rafeSub)
                 }
                 Spacer(minLength: 4)
-                Text("PRO")
+                Text("PRO").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 9, weight: .heavy, design: .rounded))
                     .tracking(0.6)
                     .foregroundStyle(Color.rafeBrand)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .background(Capsule().fill(Color.rafeBrand.opacity(0.12)))
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.forward")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Color.rafeSub.opacity(0.65))
             }
@@ -836,7 +836,7 @@ struct YouView: View {
                         .foregroundStyle(Color.rafeSub)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.forward")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Theme.berryAlert.opacity(0.7))
             }
@@ -1029,7 +1029,7 @@ struct YouView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if let value {
-                    Text(value)
+                    Text(value).lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 11.5, weight: .bold))
                         .foregroundStyle(Color.rafeStroke)
                         .padding(.horizontal, 11)
@@ -1037,7 +1037,7 @@ struct YouView: View {
                         .background(Capsule().fill(Color.rafeAccentSoft))
                         .fixedSize()
                 }
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.forward")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Color.rafeSub.opacity(0.6))
             }

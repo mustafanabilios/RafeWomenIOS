@@ -591,7 +591,7 @@ struct CameraEstimateCard: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
-                    Text("Review this meal")
+                    Text("Review this meal").lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .font(.body.weight(.bold))
                 .foregroundStyle(Theme.onPrimary)

@@ -102,7 +102,7 @@ struct MeadowDrawerView: View {
                     Text("Morning bloom note · Premium")
                         .font(.system(size: 14, weight: .semibold))
                     Spacer()
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.forward")
                         .font(.system(size: 10, weight: .semibold))
                 }
                 .foregroundStyle(Theme.textPrimary)

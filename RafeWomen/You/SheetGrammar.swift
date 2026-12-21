@@ -341,7 +341,7 @@ struct StageSheet: View {
                 HStack(spacing: 8) {
                     ForEach(["Breast", "Formula", "Mixed"], id: \.self) { option in
                         Button { feeding = option } label: {
-                            Text(option)
+                            Text(option).lineLimit(1).minimumScaleFactor(0.8)
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(feeding == option ? Color.rafeOnBrand : Color.rafeSub)
                                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -356,7 +356,7 @@ struct StageSheet: View {
             Button {
                 saveStage(stage, confirm: confirm)
             } label: {
-                Text("Save stage")
+                Text("Save stage").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.rafeOnBrand)
                     .frame(maxWidth: .infinity)

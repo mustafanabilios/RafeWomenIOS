@@ -83,7 +83,7 @@ struct BloomCeremony: View {
 
                 if done {
                     Button(action: complete) {
-                        Text("Into the meadow")
+                        Text("Into the meadow").lineLimit(1).minimumScaleFactor(0.8)
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Theme.onPrimary)
                             .padding(.horizontal, 22)

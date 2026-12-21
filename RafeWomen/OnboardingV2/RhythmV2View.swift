@@ -27,7 +27,7 @@ struct RhythmV2View: View {
             Spacer(minLength: 10)
             LivePill()
             Button(action: onNext) {
-                Text("Continue").font(.system(size: 17, weight: .semibold))
+                Text("Continue").font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(data.goal == nil ? Color.rafeSurf : Color.rafeOnBrand)
                     .frame(maxWidth: .infinity).padding(.vertical, 18)
                     .background(Capsule().fill(data.goal == nil ? Color.rafeDisabled : Color.rafeBrand))

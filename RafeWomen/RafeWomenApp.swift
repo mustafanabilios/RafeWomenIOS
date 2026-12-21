@@ -45,6 +45,10 @@ struct RafeWomenApp: App {
             }
             .environment(authService)
             .tint(RafeColor.coral)
+            // Text grows with the iPhone's Text Size up to the largest
+            // standard size. The accessibility sizes beyond it would break
+            // Rafe's drawn cards (rings, pills, the meadow) on every phone.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
     }
 }

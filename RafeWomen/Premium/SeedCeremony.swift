@@ -175,7 +175,7 @@ struct SeedCeremonyView: View {
         Button {
             if planted { onStart() } else { plant() }
         } label: {
-            Text(ctaMorph ? "Enter my meadow →" : "Start my 14-day seed")
+            Text(ctaMorph ? "Enter my meadow →" : "Start my 14-day seed").lineLimit(1).minimumScaleFactor(0.8)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Color.rafeOnBrand)
                 .frame(maxWidth: .infinity).padding(.vertical, 17)

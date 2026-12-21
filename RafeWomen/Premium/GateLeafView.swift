@@ -22,7 +22,7 @@ struct GateLeafView: View {
                 cell("\(stats.knocks)", "gate knocks")
             }.padding(.top, 14)
             Button(action: onOpen) {
-                Text("Open the gate").font(.system(size: 15, weight: .semibold))
+                Text("Open the gate").font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(Color.rafeOnBrand).frame(maxWidth: .infinity)
                     .padding(.vertical, 15).background(Capsule().fill(Color.rafeBrand))
             }.padding(.horizontal, 22).padding(.top, 16)

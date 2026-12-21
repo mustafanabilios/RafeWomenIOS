@@ -24,7 +24,7 @@ struct DaySummaryView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
                     Button(action: onBack) {
-                        Image(systemName: "chevron.left")
+                        Image(systemName: "chevron.backward")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.meadowInk)
                             .frame(width: 40, height: 40)
@@ -98,7 +98,7 @@ struct DaySummaryView: View {
         VStack(spacing: 16) {
             HStack {
                 Spacer(minLength: 0)
-                Text(day.isOver ? "wide bloom 🌼" : "full bloom 🌼")
+                Text(day.isOver ? "wide bloom 🌼" : "full bloom 🌼").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.meadowMint)
                     .padding(.horizontal, 11)

@@ -115,7 +115,7 @@ struct SixtyDaysView: View {
 
     private var backButton: some View {
         Button(action: { dismiss() }) {
-            Image(systemName: "chevron.left")
+            Image(systemName: "chevron.backward")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
                 .frame(width: 40, height: 40)
@@ -186,7 +186,7 @@ struct SixtyDaysView: View {
         HStack(spacing: 5) {
             Image(systemName: "arrow.2.circlepath")
                 .font(.system(size: 9, weight: .semibold))
-            Text("Cycle")
+            Text("Cycle").lineLimit(1).minimumScaleFactor(0.8)
                 .font(.rafeSans(9, .semibold))
         }
         .foregroundStyle(Theme.textSecondary)

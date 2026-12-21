@@ -51,7 +51,7 @@ struct AIConsentSheet: View {
                 onAllow()
                 dismiss()
             } label: {
-                Text("Allow")
+                Text("Allow").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color.rafeOnBrand)
                     .frame(maxWidth: .infinity)

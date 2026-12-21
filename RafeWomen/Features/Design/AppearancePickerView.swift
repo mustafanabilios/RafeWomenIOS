@@ -222,7 +222,7 @@ struct AppearancePickerView: View {
                     .font(.rafeCardTitle)
                     .foregroundStyle(tone(.textPrimary))
                 if selected {
-                    Text("CURRENT")
+                    Text("CURRENT").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 9, weight: .bold, design: .rounded))
                         .tracking(0.7)
                         .foregroundStyle(tone(.accent))

@@ -77,7 +77,7 @@ struct GardenRestingView: View {
                     RafeAnalytics.capture("resting_reopen_tapped")
                     showPlans = true
                 } label: {
-                    Text("Open my garden again")
+                    Text("Open my garden again").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.rafeOnBrand)
                         .frame(maxWidth: .infinity)

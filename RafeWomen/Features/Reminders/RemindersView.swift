@@ -209,7 +209,7 @@ struct RemindersView: View {
                         expandedReminderID = expandedReminderID == reminder.id ? nil : reminder.id
                     }
                 } label: {
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.forward")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(RafeColor.textSecondary)
                         .rotationEffect(.degrees(expandedReminderID == reminder.id ? 90 : 0))
@@ -287,8 +287,8 @@ struct RemindersView: View {
                 isAddPresented = true
             } label: {
                 HStack(spacing: RafeSpacing.s) {
-                    Text("Add reminder")
-                    Image(systemName: "chevron.right")
+                    Text("Add reminder").lineLimit(1).minimumScaleFactor(0.8)
+                    Image(systemName: "chevron.forward")
                 }
                 .font(.rafeHeadline)
                 .foregroundStyle(Color.white)

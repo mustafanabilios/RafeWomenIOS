@@ -435,6 +435,8 @@ struct WelcomeFirstPageView: View {
                                        value: appeared)
                     }
                 }
+                // Letters of one Latin word: always in reading order.
+                .environment(\.layoutDirection, .leftToRight)
             }
 
             // Row 2 — WOMEN rule, centered on the SAME page axis (not under the text)
@@ -507,7 +509,7 @@ struct WelcomeFirstPageView: View {
                 onContinue(stage)
             } label: {
                 HStack(spacing: 10) {
-                    Text("Get Started").font(.rafeSans(16, .bold))
+                    Text("Get Started").font(.rafeSans(16, .bold)).lineLimit(1).minimumScaleFactor(0.8)
                     ArrowGlyph(color: Color.rafeOnBrand).frame(width: 18, height: 18)
                         .accessibilityHidden(true)
                 }
@@ -522,7 +524,7 @@ struct WelcomeFirstPageView: View {
             Button(action: onApple) {
                 HStack(spacing: 8) {
                     Image(systemName: "apple.logo")
-                    Text("Sign in with Apple")
+                    Text("Sign in with Apple").lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .font(.rafeSans(15, .semibold))
                 .foregroundStyle(Color.white)

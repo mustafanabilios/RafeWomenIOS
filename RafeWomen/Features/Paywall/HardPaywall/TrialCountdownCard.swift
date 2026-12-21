@@ -74,7 +74,7 @@ struct TrialCountdownCard: View {
                         dismissedFor = trial.endsAt.timeIntervalSince1970
                     }
                 } label: {
-                    Text("Keep my garden")
+                    Text("Keep my garden").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.rafeOnBrand)
                         .frame(maxWidth: .infinity)

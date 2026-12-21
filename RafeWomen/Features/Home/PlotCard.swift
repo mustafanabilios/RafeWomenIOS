@@ -74,17 +74,20 @@ struct PlotCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.themeSerif(size: 17, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
+                    .lineLimit(1).minimumScaleFactor(0.8)
                 Text(preview).font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Color.rafeSub).lineLimit(1)
             }
-            Spacer()
+            Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 1) {
                 Text("\(total)").font(.themeSerif(size: 17, weight: .bold))
                     .foregroundStyle(Color.rafeStroke)
+                    .lineLimit(1)
                     .contentTransition(.numericText(value: Double(total)))
                     .animation(reduce ? nil : .rafeFade, value: total)
                 Text(itemsLabel)
                     .font(.system(size: 9.5, weight: .medium)).foregroundStyle(Color.rafeSub)
+                    .lineLimit(1)
             }
         }
         .padding(14)
@@ -135,7 +138,7 @@ struct PlotCard: View {
                 .foregroundStyle(Color.rafeSub)
             Spacer()
             Button(action: onPlant) {
-                Text("+ plant").font(.system(size: 11, weight: .bold))
+                Text("+ plant").font(.system(size: 11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(Color.rafeStroke)
                     .padding(.horizontal, 12).padding(.vertical, 7)
                     .background(Capsule().fill(Color.rafeAccentSoft))
@@ -164,7 +167,7 @@ struct StemRow: View {
         VStack(spacing: 0) {
             if asking {
                 HStack {
-                    Text("remove this stem?")
+                    Text("remove this stem?").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.themeSerif(size: 12, weight: .medium).italic())
                         .foregroundStyle(Color.rafeSub)
                     Spacer()

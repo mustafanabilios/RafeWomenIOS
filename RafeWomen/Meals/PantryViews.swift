@@ -53,7 +53,7 @@ struct SaveToPantryButton: View {
                                             style: .init(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
                     }
                     .frame(width: 15, height: 17)
-                    Text(isSaved ? "In your pantry" : "Save to pantry")
+                    Text(isSaved ? "In your pantry" : "Save to pantry").lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(isSaved ? Color.rafeStroke : Color.rafeBrand)
                 }
@@ -246,7 +246,7 @@ struct PacketCard: View {
                     Text("\(item.kcal) kcal")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.rafeSub)
-                    Text(item.kind)
+                    Text(item.kind).lineLimit(1).minimumScaleFactor(0.8)
                         .font(.system(size: 9.5, weight: .bold))
                         .foregroundStyle(Color.rafeStroke)
                         .padding(.horizontal, 8)

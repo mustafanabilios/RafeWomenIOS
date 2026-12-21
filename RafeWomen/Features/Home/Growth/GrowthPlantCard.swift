@@ -87,7 +87,7 @@ struct GrowthPlantCard: View {
     }
 
     private var shareLabel: some View {
-        Text("Share")
+        Text("Share").lineLimit(1).minimumScaleFactor(0.8)
             .font(.themeSans(size: 14, weight: .semibold))
             .foregroundStyle(Color.rafeOnBrand)
             .frame(maxWidth: .infinity, minHeight: 44)

@@ -41,7 +41,7 @@ struct WidgetCard: View {
                         confirm("three taps, and Rafe lives where your thumb rests.")
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { onDismiss() }
                     } label: {
-                        Text("Got it — my window awaits")
+                        Text("Got it — my window awaits").lineLimit(1).minimumScaleFactor(0.8)
                             .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(Color.rafeOnBrand).frame(maxWidth: .infinity)
                             .padding(.vertical, 14).background(Capsule().fill(Color.rafeBrand))
@@ -55,7 +55,7 @@ struct WidgetCard: View {
                         RafeFeedback.haptic(.rigid(0.3))
                         onGate()
                     } label: {
-                        Text("Open the gate").font(.system(size: 14.5, weight: .semibold))
+                        Text("Open the gate").font(.system(size: 14.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                             .foregroundStyle(Color.rafeOnBrand).frame(maxWidth: .infinity)
                             .padding(.vertical, 14).background(Capsule().fill(Color.rafeBrand))
                     }

@@ -158,7 +158,7 @@ struct FirstBloomStory: View {
                 BloomStory.markSeen()
                 onSeeMeadow()
             } label: {
-                Text("See my meadow")
+                Text("See my meadow").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.onPrimary)
                     .frame(maxWidth: .infinity)
