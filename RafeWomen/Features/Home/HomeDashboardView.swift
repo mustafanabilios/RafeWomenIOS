@@ -180,6 +180,13 @@ struct HomeDashboardView: View {
     @State private var showPlans = false
     @State private var showKind = false
     @State private var memo = HomeMemo()
+    /// Her usual meals, learned times and logged days.
+    @State private var habits = HabitMemory.shared
+    /// The meal slot of the hour, read when Home comes forward.
+    @State private var currentSlot = HomePresenter.currentMealType(at: .now)
+    @State private var usualReceipt: UsualReceipt?
+    @State private var afterLog: AfterLogMoment?
+    @AppStorage(RafeNotes.invitedKey) private var notesInvited = false
 
     private var profile: WomanProfile? {
         profiles.max { $0.updatedAt < $1.updatedAt }
@@ -488,11 +495,21 @@ struct HomeDashboardView: View {
                                 onInfo: { isExplanationPresented = true },
                                 isInfoEnabled: target != nil,
                                 hasMeals: !mealsForDay.isEmpty,
-                                growthMeals: allMeals
+                                growthMeals: allMeals,
+                                visitor: GardenVisitors.visitor(on: selectedDate, loggedDays: loggedDayDates)
                             )
                         }
                         .padding(.top, 18)
                         .transition(.opacity)
+
+                        if isToday, let afterLog {
+                            AfterLogCard(moment: afterLog) {
+                                withAnimation(reduceMotion ? nil : .rafeSpring) { self.afterLog = nil }
+                            }
+                            .id(afterLog.id)
+                            .padding(.top, 14)
+                            .transition(.opacity)
+                        }
 
                         graceCard
                             .padding(.top, 16)
@@ -501,6 +518,12 @@ struct HomeDashboardView: View {
                         mealsList(for: mealsForDay, showsControl: true)
                         .padding(.top, 12)
                         .transition(.opacity)
+
+                        if showsNotesInvite {
+                            RafeNotesInvite(onYes: acceptNotes, onNo: declineNotes)
+                                .padding(.top, 14)
+                                .transition(.opacity)
+                        }
                     }
                 }
                 .overlay(alignment: .top) {
@@ -695,7 +718,15 @@ struct HomeDashboardView: View {
             DispatchQueue.main.async {
                 refreshRootIndex()
                 refreshWidgetSnapshot()
+                // Asked of the store, not of the list on screen, which can
+                // still be a moment behind a meal that was just saved.
+                if let afterLog, fetchMeal(afterLog.mealID) == nil { self.afterLog = nil }
+                if let usualReceipt, fetchMeal(usualReceipt.mealID) == nil { self.usualReceipt = nil }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { notification in
+            guard let id = notification.object as? UUID else { return }
+            showAfterLog(id)
         }
         .onChange(of: lifeStage) { _, newStage in
             if WaterGate.enabled, waterEnabled {
@@ -721,15 +752,21 @@ struct HomeDashboardView: View {
             evaluateSeedMilestone()
             presentPendingHarvestKindWord()
             refreshWidgetSnapshot()
+            currentSlot = HomePresenter.currentMealType(at: .now)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                currentSlot = HomePresenter.currentMealType(at: .now)
+                refreshRootIndex()
                 evaluateHarvestState()
                 evaluateSeedMilestone()
                 refreshWidgetSnapshot()
             } else if phase == .background {
                 snapWaterHero()
                 WaterDiagnostics.clearHomeRendered()
+                // The moment after logging ends when she puts Rafe away.
+                usualReceipt = nil
+                afterLog = nil
             }
         }
         .onChange(of: seedFlowerCount) { _, _ in
@@ -829,7 +866,8 @@ struct HomeDashboardView: View {
     // MARK: - Meals list
 
     private func mealsList(for meals: [Meal], showsControl: Bool) -> some View {
-        HomeMealsList(
+        let usual = usualPhase
+        return HomeMealsList(
             entries: Dictionary(grouping: meals, by: \.mealType).mapValues(entries(from:)),
             showsControl: showsControl,
             plots: plots,
@@ -850,8 +888,117 @@ struct HomeDashboardView: View {
             onPlant: { type in
                 data.addPresetType = type
                 onAddMeal()
-            }
+            },
+            usualSlot: usual?.slot,
+            usual: usual?.phase,
+            onLogUsual: logUsual,
+            onUndoUsual: undoUsual
         )
+    }
+
+    // MARK: - Her usual, in one tap
+
+    /// Offered in the slot of the hour while nothing is logged there; after
+    /// the tap it stays as the receipt with Undo. Today only.
+    private var usualPhase: (slot: MealType, phase: UsualMealRow.Phase)? {
+        guard isToday || isLifeStageTab else { return nil }
+        if let receipt = usualReceipt { return (receipt.slot, .logged(receipt)) }
+        guard !todaysMeals.contains(where: { $0.mealType == currentSlot }),
+              let usual = habits.snapshot.usual(for: currentSlot) else { return nil }
+        return (currentSlot, .offer(usual))
+    }
+
+    /// The same plate as last time, saved at once: no analysis, no sheet.
+    /// Counted on its own, never as part of the Add meal layout test.
+    private func logUsual(_ usual: UsualMeal) {
+        guard let last = allMeals.first(where: { $0.id == usual.latestMealID })
+                ?? allMeals.first(where: { !$0.isPantryTemplate && RootNorm.key($0.title) == usual.key }) else {
+            refreshRootIndex()
+            return
+        }
+        var draft = MealDraft(from: last)
+        draft.mealType = usual.slot
+        // Keeps where the numbers came from. "Saved" belongs to the pantry.
+        draft.source = last.source == .saved ? .manual : last.source
+        draft.analysisStatus = last.analysisStatus
+        draft.userEditedAfterAnalysis = last.userEditedAfterAnalysis
+        let meal = draft.makeMeal()
+        let petals = todaysMeals.count + 1
+        do {
+            try MealRepository(modelContext: modelContext).add(meal)
+        } catch {
+            echo("that one didn’t save — try again")
+            return
+        }
+        RafeFeedback.moment(.light(0.8), .save)
+        withAnimation(reduceMotion ? nil : .rafeSpring) {
+            afterLog = nil
+            usualReceipt = UsualReceipt(mealID: meal.id, slot: usual.slot, petals: petals)
+        }
+        NotificationCenter.default.post(name: .rafeMealLogged, object: nil)
+        RafeAnalytics.capture("usual_logged", ["meal_slot": usual.slot.rawValue])
+    }
+
+    private func fetchMeal(_ id: UUID) -> Meal? {
+        var descriptor = FetchDescriptor<Meal>(predicate: #Predicate<Meal> { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try? modelContext.fetch(descriptor).first
+    }
+
+    private func undoUsual(_ receipt: UsualReceipt) {
+        guard let meal = fetchMeal(receipt.mealID) else { return }
+        RafeFeedback.haptic(.soft())
+        withAnimation(reduceMotion ? nil : .rafeSpring) {
+            usualReceipt = nil
+            delete(meal)
+        }
+        RafeAnalytics.capture("usual_undone", ["meal_slot": receipt.slot.rawValue])
+    }
+
+    /// After a meal from Add meal or Talk: the petal and one true line.
+    private func showAfterLog(_ id: UUID) {
+        guard let meal = fetchMeal(id),
+              Calendar.current.isDateInToday(meal.createdAt) else { return }
+        let start = HomePresenter.date(forDayOffset: 0)
+        let today = FetchDescriptor<Meal>(predicate: #Predicate<Meal> {
+            $0.isPantryTemplate == false && $0.createdAt >= start
+        })
+        let facts = AfterLogNotes.facts(
+            for: meal,
+            today: (try? modelContext.fetch(today)) ?? [meal],
+            habits: habits.snapshot,
+            stage: data.stage,
+            context: modelContext
+        )
+        withAnimation(reduceMotion ? nil : .rafeSpring) {
+            usualReceipt = nil
+            afterLog = AfterLogMoment(mealID: id, petals: facts.petals, note: AfterLogNotes.next(for: facts))
+        }
+    }
+
+    // MARK: - Notes on the lock screen
+
+    /// Asked once, after two days in the garden, and never beside the
+    /// after-log line.
+    private var showsNotesInvite: Bool {
+        isToday && !notesInvited && !data.remindersEnabled && afterLog == nil && loggedDayDates.count >= 2
+    }
+
+    private func acceptNotes() {
+        Task {
+            let allowed = await RafeNotes.allow()
+            withAnimation(reduceMotion ? nil : .rafeSpring) { notesInvited = true }
+            data.remindersEnabled = allowed
+            data.persist()
+            RafeAnalytics.capture("notes_switched", ["on": allowed, "from": "home"])
+            RafeNotes.replan(data: data, modelContext: modelContext)
+            echo(allowed ? "one small note a day, at most" : "you can turn them on in You")
+        }
+    }
+
+    private func declineNotes() {
+        withAnimation(reduceMotion ? nil : .rafeSpring) { notesInvited = true }
+        RafeAnalytics.capture("notes_switched", ["on": false, "from": "home"])
     }
 
     private static let hhmm: DateFormatter = {
@@ -1252,6 +1399,11 @@ struct HomeDashboardView: View {
 
     private func refreshRootIndex() {
         RootIndex.shared.refresh(container: modelContext.container)
+        // The coming notes follow what she logged: today's goes quiet, and
+        // tomorrow's can speak about today's flower.
+        habits.refresh(container: modelContext.container) {
+            RafeNotes.replan(data: data, modelContext: modelContext)
+        }
     }
 
     private func refreshWidgetSnapshot() {
@@ -1484,6 +1636,8 @@ struct DailySummaryCard: View {
     /// The journal, handed in by Home so the first-meal plant can remember
     /// itself without this card ever touching the model context.
     var growthMeals: [Meal] = []
+    /// Who is by the plant on the day shown, if anyone.
+    var visitor: GardenVisitor?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(GrowthPlantStore.Key.enabled) private var gardenEnabled = true
@@ -1509,6 +1663,12 @@ struct DailySummaryCard: View {
         ZStack(alignment: .growthPlant) {
             summaryContent
                 .onGeometryChange(for: Bool.self) { $0.size.width < 300 } action: { isCompact = $0 }
+
+            if gardenEnabled, let visitor {
+                HomeGardenVisitor(visitor: visitor, reduceMotion: reduceMotion)
+                    .id(visitor)
+                    .transition(.opacity)
+            }
 
             growthPlant
         }

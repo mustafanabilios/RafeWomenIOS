@@ -3,7 +3,7 @@ import SwiftData
 import WidgetKit
 
 enum YouRoute: String, Identifiable {
-    case card, numbers, logWeight, clinician, activity, goal, reminders, premium, stage, account, window
+    case card, numbers, logWeight, clinician, activity, goal, reminders, premium, stage, account, window, learned
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -13,11 +13,12 @@ enum YouRoute: String, Identifiable {
         case .clinician: "Clinician target"
         case .activity: "Activity"
         case .goal: "Goal"
-        case .reminders: "Meal reminders"
+        case .reminders: "Reminders"
         case .premium: "Rafe Premium"
         case .stage: "Switch life stage"
         case .account: "Account"
         case .window: "Home screen window"
+        case .learned: "What Rafe learned"
         }
     }
 }
@@ -36,7 +37,7 @@ private struct RouteDetents: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         switch route {
-        case .premium:
+        case .premium, .learned, .reminders:
             content.presentationDetents([.large])
         case .card:
             content
@@ -202,6 +203,7 @@ struct YouView: View {
                 case .stage: StageSheet()
                 case .premium: PremiumGate(onClose: { route = nil })
                 case .account: AccountSheet()
+                case .learned: LearnedSheet()
                 case .window: WidgetCard(onGate: { route = .premium }, onDismiss: { route = nil })
                 }
             }
@@ -222,6 +224,7 @@ struct YouView: View {
         }
         .sheet(isPresented: $showWaterDiagnostics) {
             WaterDiagnosticsSheet()
+                .environmentObject(data)
                 .rafeCenteredContent()
                 .presentationDetents([.medium, .large])
                 .presentationBackground(Color.rafeLinen)
@@ -630,7 +633,8 @@ struct YouView: View {
                 )
             prow(.activity, "Activity", value: actName) { route = .activity }
             prow(.goal, "Goal", value: goalName) { route = .goal }
-            prow(.reminders, "Meal reminders", value: data.remindersEnabled ? "On" : nil) { route = .reminders }
+            prow(.reminders, "Reminders", value: data.remindersEnabled ? "On" : nil) { route = .reminders }
+            learnedRow
             Toggle(isOn: $feedbackEnabled) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Haptics & sounds")
@@ -926,6 +930,10 @@ struct YouView: View {
                 AuthService.shared.signOut()
                 YouLogic.resetAll(data)
                 RootIndex.shared.clear()
+                HabitMemory.shared.clear()
+                GardenVisitors.reset()
+                GardenVisitors.beginIfNeeded()
+                RafeNotes.reset()
                 BarcodeMemory.clear()
                 Task { await BarcodeLookupService.shared.clearCache() }
                 DonationService.clearPendingCandidate()
@@ -1015,6 +1023,11 @@ struct YouView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private var learnedRow: some View {
+        let count = HabitMemory.shared.snapshot.learned.count
+        return prow(.learned, "What Rafe learned", value: count > 0 ? "\(count)" : nil) { route = .learned }
     }
 
     private func prow(_ icon: RafeIcon.Kind, _ name: String, value: String?, _ action: @escaping () -> Void) -> some View {

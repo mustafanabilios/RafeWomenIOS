@@ -40,6 +40,9 @@ struct GardenCardSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             heading
             statistics
+            GardenVisitorsRow(visits: visits) { day in
+                if let index = model.days.firstIndex(where: { $0.date == day }) { selectDay(index) }
+            }
             calendarGrid
             selectedDayCard
             streakNote
@@ -59,6 +62,13 @@ struct GardenCardSheet: View {
         .sheet(item: $portionMeal) { meal in
             PortionAdjustSheet(meal: meal)
         }
+    }
+
+    /// Who came by on the days she can see here.
+    private var visits: [GardenVisit] {
+        let logged = HabitMemory.shared.snapshot.days.map(\.day)
+        let visible = Set(model.days.filter(\.tended).map(\.date))
+        return GardenVisitors.visits(loggedDays: logged).filter { visible.contains($0.day) }
     }
 
     private var heading: some View {

@@ -87,6 +87,7 @@ struct WaterDiagnosticsSheet: View {
                     Text("Off uses the ordinary sheet, to compare the two.")
                 }
 
+                HabitsTestSection()
                 AddMealLayoutTestSection()
                 PaywallModelTestSection(preview: $paywallPreview)
 

@@ -36,6 +36,10 @@ struct PlotCard: View {
     var onPlant: () -> Void
     /// Shows the one-time "Tap to adjust" hint under the first row.
     var showsPortionHint = false
+    /// Her usual for this slot, or the one she just logged with it.
+    var usual: UsualMealRow.Phase?
+    var onLogUsual: (UsualMeal) -> Void = { _ in }
+    var onUndoUsual: (UsualReceipt) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     private var total: Int { Int(meals.reduce(0) { $0 + $1.kcal }) }
@@ -51,6 +55,10 @@ struct PlotCard: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let usual {
+                UsualMealRow(phase: usual, onLog: onLogUsual, onUndo: onUndoUsual)
+                    .transition(rowsTransition)
+            }
             expandedContent
         }
         .background(

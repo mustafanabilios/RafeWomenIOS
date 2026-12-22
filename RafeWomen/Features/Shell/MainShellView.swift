@@ -103,7 +103,13 @@ struct MainShellView: View {
         .environment(\.rafeWinter, WinterTouch.isOn(enabled: winterEnabled))
         .onAppear {
             HitchMeter.shared.resumeIfEnabled()
+            GardenVisitors.beginIfNeeded()
             settingsData.restore()
+            if RafeNotes.opensInsights {
+                RafeNotes.opensInsights = false
+                insightsOpenedFromNotification = true
+                selection = .insights
+            }
             handleWidgetRequests()
             reconcileWidgetLogs()
         }
@@ -226,8 +232,13 @@ struct MainShellView: View {
             selection = .home
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeOpenInsights)) { _ in
+            RafeNotes.opensInsights = false
             insightsOpenedFromNotification = true
             selection = .insights
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeOpenHomeToday)) { _ in
+            homeDayOffset = 0
+            selection = .home
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeControlWaterQueued)) { _ in
             reconcileWidgetLogs()

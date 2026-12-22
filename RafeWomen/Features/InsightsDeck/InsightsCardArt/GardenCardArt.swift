@@ -14,6 +14,8 @@ struct GardenCardArt: View {
     let frontOffset: CGFloat
     var tendedDays: Int = 7
     var colours: [Color] = []
+    /// Who is in the garden today, resting on a flower or on the hill.
+    var visitor: GardenVisitor?
 
     @Environment(\.rafeWinter) private var isWinter
 
@@ -82,9 +84,33 @@ struct GardenCardArt: View {
                     }
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if let visitor {
+                    visitorArt(visitor, space: space)
+                        .frame(width: space.layerSize.width, height: space.layerSize.height, alignment: .topLeading)
+                        .offset(x: space.layerOffset(frontOffset))
+                }
+            }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
         }
+    }
+
+    private func visitorArt(_ visitor: GardenVisitor, space: PosterSpace) -> some View {
+        let box: CGFloat = visitor == .bee ? 28 : 34
+        // Its feet, in the poster's own units: the crest of the front hill
+        // for the snail, the top of a flower for the others.
+        let feet: (x: CGFloat, y: CGFloat)
+        if visitor == .snail {
+            feet = (150, 464)
+        } else {
+            let flower = PosterArtData.gardenFlowers[1]
+            feet = (flower.x + 2, flower.y - 9 * PosterArtData.gardenScale(flower.scale) - (visitor == .bee ? 9 : 0))
+        }
+        let centre = space.point(x: feet.x, y: feet.y - box * 0.36)
+        return GardenVisitorArt(visitor: visitor, onNight: true)
+            .frame(width: space.length(box), height: space.length(box))
+            .position(centre)
     }
 
     private func rearArtwork(space: PosterSpace) -> some View {

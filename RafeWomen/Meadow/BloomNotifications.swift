@@ -9,6 +9,7 @@ private struct BloomScheduleFingerprint: Equatable {
 
 extension Notification.Name {
     static let rafeOpenInsights = Notification.Name("rafeOpenInsights")
+    static let rafeOpenHomeToday = Notification.Name("rafeOpenHomeToday")
 }
 
 struct BloomNotifyContext {
@@ -189,6 +190,19 @@ final class BloomNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
     ) {
         if response.notification.request.identifier == BloomNotifications.id {
             NotificationCenter.default.post(name: .rafeOpenInsights, object: nil)
+            completionHandler()
+        } else if response.notification.request.identifier.hasPrefix(RafeNotes.prefix) {
+            let isMorning = response.notification.request.content.userInfo["kind"] as? String == "morning"
+            Task { @MainActor in
+                RafeAnalytics.capture("note_opened", ["kind": isMorning ? "morning" : "meal"])
+                if isMorning {
+                    // Kept too, for a tap that launches Rafe from nothing.
+                    RafeNotes.opensInsights = true
+                    NotificationCenter.default.post(name: .rafeOpenInsights, object: nil)
+                } else {
+                    NotificationCenter.default.post(name: .rafeOpenHomeToday, object: nil)
+                }
+            }
             completionHandler()
         } else {
             NotificationRouter.shared.userNotificationCenter(

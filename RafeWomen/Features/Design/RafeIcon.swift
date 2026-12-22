@@ -3,7 +3,7 @@ import SwiftUI
 struct RafeIcon: View {
     enum Kind: Equatable {
         case clinician, activity, goal, reminders, premium, account, widget
-        case docLine, bracesLine, warningLeaf, appearance
+        case docLine, bracesLine, warningLeaf, appearance, learned
     }
 
     let kind: Kind
@@ -66,6 +66,18 @@ struct RafeIcon: View {
                                  startDegrees: 0, endDegrees: 180))
                 path.move(to: CGPoint(x: 12, y: 5))
                 path.addLine(to: CGPoint(x: 12, y: 6.2))
+
+            case .learned:
+                // A small flower on its stem.
+                for index in 0..<5 {
+                    let angle: CGFloat = CGFloat(index) * 1.2566 - 1.5708
+                    let left: CGFloat = 9.9 + 3.5 * cos(angle)
+                    let top: CGFloat = 6.9 + 3.5 * sin(angle)
+                    path.addEllipse(in: CGRect(x: left, y: top, width: 4.2, height: 4.2))
+                }
+                filled.addEllipse(in: CGRect(x: 10.9, y: 7.9, width: 2.2, height: 2.2))
+                path.move(to: CGPoint(x: 12, y: 14.6))
+                path.addLine(to: CGPoint(x: 12, y: 20))
 
             case .premium:
                 path.move(to: CGPoint(x: 12, y: 4))

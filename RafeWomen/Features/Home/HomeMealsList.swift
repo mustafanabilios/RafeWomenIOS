@@ -28,6 +28,11 @@ struct HomeMealsList: View {
     let onDelete: (MealEntry) -> Void
     let onAdjustPortion: (MealEntry) -> Void
     let onPlant: (MealType) -> Void
+    /// Her usual meal for the slot of the hour, or the one just logged.
+    var usualSlot: MealType?
+    var usual: UsualMealRow.Phase?
+    var onLogUsual: (UsualMeal) -> Void = { _ in }
+    var onUndoUsual: (UsualReceipt) -> Void = { _ in }
 
     @AppStorage("rafe.portion.hintShown") private var portionHintShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -142,7 +147,10 @@ struct HomeMealsList: View {
                 onAdjustPortion(entry)
             },
             onPlant: { onPlant(type) },
-            showsPortionHint: portionHintType == type
+            showsPortionHint: portionHintType == type,
+            usual: usualSlot == type ? usual : nil,
+            onLogUsual: onLogUsual,
+            onUndoUsual: onUndoUsual
         )
     }
 

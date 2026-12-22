@@ -19,6 +19,8 @@ struct InsightsCardArtView: View {
     /// Garden only: one flower per tended day, in her own bloom colours.
     var gardenTendedDays: Int = 7
     var gardenColours: [Color] = []
+    /// Garden only: today's visitor, if one came.
+    var gardenVisitor: GardenVisitor?
     /// Macros only: the three orbs, protein / carbs / fat.
     var macroOrbScales: [Double] = [1, 1, 1]
     /// Weight only: real, bounded points from WeightStore.
@@ -36,7 +38,8 @@ struct InsightsCardArtView: View {
                 backOffset: backOffset,
                 frontOffset: frontOffset,
                 tendedDays: gardenTendedDays,
-                colours: gardenColours
+                colours: gardenColours,
+                visitor: gardenVisitor
             )
         case .macros:
             MacrosCardArt(

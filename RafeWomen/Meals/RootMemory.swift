@@ -211,10 +211,12 @@ final class RootIndex: ObservableObject {
         return prefix + 1 + min(Double(m.count), 10) * 0.2 + max(0, 1 - days / 30)
     }
 
-    func forget(_ m: MealMemory) {
-        forgotten.insert(m.key)
+    func forget(_ m: MealMemory) { forget(key: m.key) }
+
+    func forget(key: String) {
+        forgotten.insert(key)
         UserDefaults.standard.set(Array(forgotten), forKey: "rafe.roots.forgotten")
-        roots.removeAll { $0.key == m.key }
+        roots.removeAll { $0.key == key }
         Task { @MainActor in RafeFeedback.haptic(.soft()) }
         UserDefaults.standard.set(try? JSONEncoder().encode(roots), forKey: "rafe.roots.cache")
     }

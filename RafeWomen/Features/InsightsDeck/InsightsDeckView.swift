@@ -476,6 +476,10 @@ struct InsightsDeckView: View {
         }
     }
 
+    private var todaysVisitor: GardenVisitor? {
+        GardenVisitors.visitor(on: .now, loggedDays: HabitMemory.shared.snapshot.days.map(\.day))
+    }
+
     private func makeArtworkInputs(for card: InsightsCardID) -> InsightsCardArtInputs {
         let garden = gardenModel(for: card)
         let macros = macrosModel(for: card)
@@ -771,6 +775,7 @@ struct InsightsDeckView: View {
                     frontOffset: parallax.front,
                     gardenTendedDays: art.gardenTendedDays,
                     gardenColours: art.gardenColours,
+                    gardenVisitor: card == .garden && !state.isLocked ? todaysVisitor : nil,
                     macroOrbScales: art.macroOrbScales,
                     weightTrendPoints: art.weightTrendPoints,
                     rhythmArtStyle: art.rhythmArtStyle

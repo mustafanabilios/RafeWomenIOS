@@ -14,6 +14,8 @@ struct SummaryCardSheet: View {
     @Environment(\.locale) private var locale
     @AppStorage(WeightNumberVisibility.key) private var hideWeightNumbers = false
 
+    @State private var showsLearned = false
+
     private let columns = [
         GridItem(.flexible(), spacing: 10),
         GridItem(.flexible(), spacing: 10)
@@ -31,6 +33,8 @@ struct SummaryCardSheet: View {
 
             gentleNote
 
+            learnedRow
+
             Text("Information, never a grade.")
                 .font(.rafeSans(12, .medium))
                 .foregroundStyle(InsightsDeckPalette.inkSoft)
@@ -39,6 +43,12 @@ struct SummaryCardSheet: View {
                 .accessibilityLabel(Text("Information, never a grade."))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .sheet(isPresented: $showsLearned) {
+            LearnedSheet()
+                .rafeCenteredContent()
+                .presentationDetents([.large])
+                .presentationBackground(Theme.background)
+        }
     }
 
     private var heading: some View {
@@ -172,6 +182,36 @@ struct SummaryCardSheet: View {
             }
             .frame(width: 34, height: 34)
             .accessibilityHidden(true)
+        }
+    }
+
+    /// What Rafe has learned from her diary, with the way in.
+    @ViewBuilder
+    private var learnedRow: some View {
+        let count = HabitMemory.shared.snapshot.learned.count
+        if count > 0 {
+            Button { showsLearned = true } label: {
+                HStack(spacing: 14) {
+                    AfterLogFlower(petals: 5, size: 38)
+                    Text(count == 1 ? "Rafe learned one of your meals" : "Rafe learned \(count) of your meals")
+                        .font(.rafeSerif(18, .semibold))
+                        .foregroundStyle(InsightsDeckPalette.ink)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(InsightsDeckPalette.inkSoft)
+                        .accessibilityHidden(true)
+                }
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(InsightsDeckPalette.gardenPetal.opacity(0.16))
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            }
+            .buttonStyle(.rafePress)
         }
     }
 
