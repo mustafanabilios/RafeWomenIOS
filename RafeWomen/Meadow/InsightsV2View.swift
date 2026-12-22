@@ -299,17 +299,9 @@ struct InsightsV2View: View {
     private var meadowContent: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                GeometryReader { proxy in
-                    Color.clear
-                        .preference(
-                            key: ScrollOffsetKey.self,
-                            value: proxy.frame(in: .named("pullspace")).minY - 12
-                        )
-                        .background(PullScrollBounceDisabler().frame(width: 0, height: 0))
-                }
-                .frame(height: 1)
-                .opacity(0)
-                .accessibilityHidden(true)
+                Color.clear
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
 
                 HStack(alignment: .center) {
                     Text("Your meadow")
@@ -324,7 +316,7 @@ struct InsightsV2View: View {
                             .background(Theme.surface, in: Circle())
                             .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityLabel("Open the meadow picture book")
                 }
                 Text("Every logged day grows a flower on your cycle ring.")
@@ -586,7 +578,7 @@ struct InsightsV2View: View {
                                     radius: isSelected && !reduceMotion ? 10 : 0
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.rafePress)
                             .frame(width: 36, height: 36)
                             .contentShape(Circle())
                             .accessibilityLabel(flowerAccessibility(day))
@@ -651,7 +643,7 @@ struct InsightsV2View: View {
             Button { openSummary(for: day) } label: {
                 bloomPillLabel(title)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityHint("Opens this day's summary")
         } else {
             bloomPillLabel(title)
@@ -697,7 +689,7 @@ struct InsightsV2View: View {
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel("Dismiss lesson")
             }
             .padding(13)
@@ -742,7 +734,7 @@ struct InsightsV2View: View {
                     }
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.accent)
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
 
                     Button("Not now") {
                         DonationService.decline(candidate)
@@ -750,7 +742,7 @@ struct InsightsV2View: View {
                     }
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Theme.textSecondary)
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                 }
                 .padding(.top, 2)
             }
@@ -797,7 +789,7 @@ struct InsightsV2View: View {
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(Theme.textSecondary.opacity(0.75))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                 }
             }
         } else {
@@ -820,7 +812,7 @@ struct InsightsV2View: View {
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(Theme.hairline, lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
         }
     }
 
@@ -844,7 +836,7 @@ struct InsightsV2View: View {
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Theme.hairline, lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     private func ringDay(for date: Date) -> Int {

@@ -112,7 +112,7 @@ struct MeadowDrawerView: View {
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(Theme.hairline, lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
         }
     }
 
@@ -186,7 +186,7 @@ struct MeadowDrawerView: View {
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Theme.hairline, lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
         }
     }
 

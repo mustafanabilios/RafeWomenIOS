@@ -183,7 +183,7 @@ private struct GardenDayCell: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onAppear(perform: prepareEntrance)

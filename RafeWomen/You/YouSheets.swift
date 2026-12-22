@@ -118,7 +118,7 @@ struct CardEditor: View {
                         .frame(width: 32, height: 32)
                         .background(Circle().fill(Color.rafeOat))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel("Close")
                 Spacer()
             }
@@ -225,11 +225,11 @@ struct CardEditor: View {
                     Button { showPicker = true } label: {
                         pill("Change photo", fill: Color.rafeBrand, ink: Color.rafeOnBrand)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     Button { removePhoto() } label: {
                         pill("Remove", fill: Color.rafeOat, ink: Color.rafeSub)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                 }
             }
         }
@@ -478,7 +478,7 @@ struct LogWeightSheet: View {
         }
         .frame(width: 200, height: 116)
         .scaleEffect(breathing ? 1.015 : 1)
-        .animation(.easeInOut(duration: 0.35), value: kilograms)
+        .animation(.smooth(duration: 0.35), value: kilograms)
     }
 
     private func stepper(_ title: String, amount: Double) -> some View {

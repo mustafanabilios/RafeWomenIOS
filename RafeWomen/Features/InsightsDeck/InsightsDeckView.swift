@@ -1367,7 +1367,7 @@ struct InsightsDeckView: View {
                         .background(InsightsDeckPalette.mintGlow, in: Capsule())
                         .shadow(color: InsightsDeckPalette.lockButtonShadow, radius: 18 * scale, y: 8 * scale)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .padding(.top, 28 * scale)
                 .accessibilityLabel("Subscribe to Pro")
                 .accessibilityHint("Opens Rafe Pro plans")

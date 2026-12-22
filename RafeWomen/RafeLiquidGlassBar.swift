@@ -35,6 +35,15 @@ struct LiquidGlassBar: View {
     var onAdd: () -> Void
     var onTalk: () -> Void = {}
     var mealsToday: Int = 0
+    /// Lets the Add meal sheet grow out of the + button.
+    var growthNamespace: Namespace.ID? = nil
+
+    /// The tab the bar draws as selected. It moves with a spring while the
+    /// page itself changes at once underneath.
+    @State private var shown: RafeTab?
+    @GestureState private var isPressingAdd = false
+
+    private func isShown(_ tab: RafeTab) -> Bool { (shown ?? selection) == tab }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -42,6 +51,7 @@ struct LiquidGlassBar: View {
                 ForEach(RafeTab.allCases, id: \.self) { tab in
                     Button {
                         if selection != tab { RafeFeedback.haptic(.selection) }
+                        withAnimation(.rafeSnap) { shown = tab }
                         var transaction = Transaction()
                         transaction.disablesAnimations = true
                         withTransaction(transaction) {
@@ -49,7 +59,7 @@ struct LiquidGlassBar: View {
                         }
                     } label: {
                         VStack(spacing: 3) {
-                            RafeTabIcon(tab: tab, active: selection == tab)
+                            RafeTabIcon(tab: tab, active: isShown(tab))
                                 .overlay(alignment: .topTrailing) {
                                     if tab == .insights {
                                         PetalBadge(count: mealsToday)
@@ -57,20 +67,25 @@ struct LiquidGlassBar: View {
                                     }
                                 }
                             Text(tab.rawValue)
-                                .font(.system(size: 11, weight: selection == tab ? .bold : .medium))
+                                .font(.system(size: 11, weight: isShown(tab) ? .bold : .medium))
                         }
-                        .foregroundStyle(selection == tab ? Theme.accent : Theme.textSecondary)
+                        .foregroundStyle(isShown(tab) ? Theme.accent : Theme.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 5)
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                 }
             }
             .frame(height: 64)
             .rafeGlassCapsule()
+            .onChange(of: selection) { _, new in
+                // Changed from elsewhere (a notification, Home's header).
+                guard shown != new else { return }
+                withAnimation(.rafeSnap) { shown = new }
+            }
 
             Image(systemName: "plus")
                 .font(.system(size: 24, weight: .bold))
@@ -87,6 +102,8 @@ struct LiquidGlassBar: View {
                 }
                 .rafeGlassCircle(tint: Color.rafeBrand)
                 .overlay(Circle().strokeBorder(Color.rafeOnBrand.opacity(0.24), lineWidth: 1))
+                .rafeGrowthSource(in: growthNamespace)
+                .rafePressed(isPressingAdd, dims: false)
                 .shadow(color: Color.rafeBrand.opacity(0.28), radius: 10, y: 4)
                 .contentShape(Circle())
                 .gesture(
@@ -98,6 +115,13 @@ struct LiquidGlassBar: View {
                             case .second(()): onAdd()
                             default: break
                             }
+                        }
+                )
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($isPressingAdd) { value, pressing, _ in
+                            let distance = hypot(value.translation.width, value.translation.height)
+                            pressing = distance < 40
                         }
                 )
                 .accessibilityElement()

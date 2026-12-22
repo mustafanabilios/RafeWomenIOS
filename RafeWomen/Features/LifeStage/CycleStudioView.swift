@@ -488,7 +488,7 @@ struct CycleStudioView: View {
             }
         }
         .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85), value: forecast.snapshot)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.undo != nil)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.undo != nil)
         // The Home card underneath plays the save haptic, once.
         .sheet(isPresented: $showingSettings) {
             CycleStudioSettings(model: model)
@@ -952,7 +952,7 @@ struct CycleMonthCalendar: View {
 
     private func move(_ months: Int) {
         guard let next = calendar.date(byAdding: .month, value: months, to: month) else { return }
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { month = next }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { month = next }
         RafeFeedback.haptic(.selection)
     }
 
@@ -988,7 +988,7 @@ struct CycleMonthCalendar: View {
             .scaleEffect(isSelected ? 1.08 : 1)
             .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: isSelected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel("\(date.formatted(.dateTime.month(.wide).day())), \(CycleText.describe(kind, showsFertility: showsFertility))")
     }
 
@@ -1094,7 +1094,7 @@ struct CycleDayPanel: View {
                                 .fill(isOn ? CycleColors.period : Theme.surfaceInset)
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityLabel("\(kind.cycleTitle) bleeding")
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
@@ -1122,7 +1122,7 @@ struct CycleDayPanel: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Capsule().fill(isOn ? Theme.primaryFill : Theme.surfaceInset))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }

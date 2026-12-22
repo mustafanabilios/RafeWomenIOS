@@ -168,7 +168,7 @@ struct SheetOption: View {
                 .strokeBorder(selected ? Color.rafeAccent : .clear, lineWidth: 1.4))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 }
 
@@ -347,7 +347,7 @@ struct StageSheet: View {
                                 .padding(.horizontal, 12).padding(.vertical, 8)
                                 .background(Capsule().fill(feeding == option ? Color.rafeBrand : Color.rafeOat))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.rafePress)
                     }
                 }
             case .normal:

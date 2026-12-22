@@ -68,6 +68,7 @@ struct WaterDiagnosticsSheet: View {
     @AppStorage(WaterDiagnostics.timelineChipsKey) private var timelineChipsEnabled = true
     @AppStorage(WaterDiagnostics.waveBubblesKey) private var waveBubblesEnabled = true
     @AppStorage(WaterDiagnostics.lastMarkerKey) private var lastMarker = ""
+    @AppStorage(RafeSheetGrowth.key) private var addMealGrows = true
     /// Paywall test previews. Presented from here, not from inside the
     /// Form: a cover attached to a Form section is copied onto every row,
     /// and the copies fight and close everything.
@@ -77,6 +78,14 @@ struct WaterDiagnosticsSheet: View {
         NavigationStack {
             Form {
                 HitchMeterSection()
+
+                Section {
+                    Toggle("Add meal grows from the + button", isOn: $addMealGrows)
+                } header: {
+                    Text("Motion")
+                } footer: {
+                    Text("Off uses the ordinary sheet, to compare the two.")
+                }
 
                 AddMealLayoutTestSection()
                 PaywallModelTestSection(preview: $paywallPreview)

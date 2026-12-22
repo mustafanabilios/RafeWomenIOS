@@ -179,7 +179,7 @@ struct GardenCameraOverlay: View {
                     .foregroundStyle(Color.rafeStroke)
                     .frame(width: 44, height: 44).background(Circle().fill(Color.rafeLinen.opacity(0.92)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             Spacer()
             if hasTorch {
                 Button(action: { onTorch(); RafeFeedback.haptic(.selection) }) {
@@ -189,7 +189,7 @@ struct GardenCameraOverlay: View {
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(torchOn ? Color.rafeButter : Color.rafeStroke.opacity(0.55)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
             }
         }.padding(.horizontal, 20)
     }

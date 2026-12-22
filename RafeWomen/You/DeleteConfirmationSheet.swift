@@ -165,7 +165,7 @@ private struct DestructiveHoldButton: View {
         if reduceMotion {
             progress = 0
         } else {
-            withAnimation(.easeOut(duration: 0.12)) { progress = 0 }
+            withAnimation(.smooth(duration: 0.12)) { progress = 0 }
         }
     }
 }

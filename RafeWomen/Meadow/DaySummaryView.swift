@@ -30,7 +30,7 @@ struct DaySummaryView: View {
                             .frame(width: 40, height: 40)
                             .background(Theme.meadowOat, in: Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityLabel("Back to your meadow")
 
                     Text(day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))

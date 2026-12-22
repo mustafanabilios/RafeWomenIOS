@@ -70,7 +70,7 @@ struct RhythmV2View: View {
                                     .frame(width: 20, height: 20)
                                     .scaleEffect(data.activity == i ? 1.25 : 1)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.rafePress)
                             if i < 3 { Spacer() }
                         }
                     }
@@ -132,6 +132,6 @@ struct RhythmV2View: View {
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(sel ? Color.rafeBrand : .clear, lineWidth: 1.6))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 }

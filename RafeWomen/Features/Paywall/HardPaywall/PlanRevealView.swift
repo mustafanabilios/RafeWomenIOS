@@ -61,7 +61,7 @@ struct PlanRevealView: View {
                     .frame(height: 56)
                     .background(Capsule().fill(Color.rafeBrand))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
 
             Text("you can change any of this later")
                 .font(.themeSerif(size: 14, weight: .medium).italic())

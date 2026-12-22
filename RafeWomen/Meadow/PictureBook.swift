@@ -66,7 +66,7 @@ struct PictureBook: View {
                             .fill(index == mode ? Theme.accent : Theme.track)
                             .frame(width: index == mode ? 22 : 7, height: 7)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityLabel("Page \(index + 1) of 5")
                     .accessibilityAddTraits(index == mode ? .isSelected : [])
                 }

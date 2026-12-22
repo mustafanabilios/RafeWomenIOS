@@ -40,7 +40,7 @@ struct RafeSegmentedControl: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityAddTraits(selection == mode ? .isSelected : [])
     }
 }

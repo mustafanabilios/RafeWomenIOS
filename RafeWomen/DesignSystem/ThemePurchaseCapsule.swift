@@ -37,6 +37,6 @@ private struct ThemePurchaseCapsuleStyle: ButtonStyle {
         configuration.label
             .background(Capsule().fill(configuration.isPressed ? Theme.brandPressed : Theme.primaryFill))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: configuration.isPressed)
     }
 }

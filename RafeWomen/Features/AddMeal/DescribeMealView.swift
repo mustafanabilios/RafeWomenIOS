@@ -98,7 +98,7 @@ struct DescribeMealView: View {
                 let result = try await service.analyzeMealText(description)
                 onAnalyzed(MealDraft(analysis: result, source: .text))
             } catch {
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.smooth(duration: 0.25)) {
                     errorText = error.localizedDescription
                 }
                 isAnalyzing = false

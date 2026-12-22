@@ -102,7 +102,7 @@ struct GardenDeckGrid: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(Text(accessibilityLabel(for: day)))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

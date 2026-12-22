@@ -449,7 +449,7 @@ struct ScannerScreen: View {
     private var topBar: some View {
         HStack {
             Button { close() } label: { chromeCircle("xmark") }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel("Close the scanner")
             Spacer()
             if ScannerVC.hasTorch {
@@ -459,7 +459,7 @@ struct ScannerScreen: View {
                 } label: {
                     chromeCircle(torchOn ? "flashlight.on.fill" : "flashlight.off.fill", active: torchOn)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel(torchOn ? "Turn the torch off" : "Turn the torch on")
             }
         }
@@ -522,7 +522,7 @@ struct ScannerScreen: View {
                         .background(Capsule().fill(.black.opacity(0.55)))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
             }
             if FeatureFlags.nutritionLabelOCR {
                 modeSwitch
@@ -552,7 +552,7 @@ struct ScannerScreen: View {
                 .background(Capsule().fill(selected ? Color.white : Color.clear))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -803,7 +803,7 @@ struct ScannerScreen: View {
                 .background(Capsule().fill(selected ? Color.rafeBrand : Color.rafeSurf))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -921,7 +921,7 @@ struct ScannerScreen: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     private func primaryButton(_ title: String, symbol: String? = nil,
@@ -938,7 +938,7 @@ struct ScannerScreen: View {
             .background(Capsule().fill(Color.rafeBrand))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     private func outlinedButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -951,7 +951,7 @@ struct ScannerScreen: View {
                 .background(Capsule().strokeBorder(Color.rafeBrand, lineWidth: 1.4))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     private var labelIncompleteCard: some View {

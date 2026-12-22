@@ -66,6 +66,13 @@ struct PlotCard: View {
     /// The whole row is one tap target — title, subtitle, kcal figure and the
     /// space between them — so the card expands from anywhere on it.
     private var header: some View {
+        Button(action: onToggle) { headerLabel }
+            .buttonStyle(.rafePress)
+            .accessibilityValue(Text(expanded ? "Expanded" : "Collapsed"))
+            .accessibilityHint(Text(expanded ? "Collapse the meal" : "Expand the meal"))
+    }
+
+    private var headerLabel: some View {
         HStack(spacing: 11) {
             MealSlotGlyph(slot: mealType, color: expanded ? Color.rafeStroke : Color.rafeSub)
                 .frame(width: 16, height: 16)
@@ -92,12 +99,15 @@ struct PlotCard: View {
         }
         .padding(14)
         .contentShape(Rectangle())
-        .onTapGesture(perform: onToggle)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityValue(Text(expanded ? "Expanded" : "Collapsed"))
-        .accessibilityHint(Text(expanded ? "Collapse the meal" : "Expand the meal"))
-        .accessibilityAction { onToggle() }
+    }
+
+    private var rowsTransition: AnyTransition {
+        guard !reduce else { return AnyTransition.opacity }
+        return AnyTransition.asymmetric(
+            insertion: AnyTransition.opacity.combined(with: AnyTransition.offset(x: 0, y: -12)),
+            removal: AnyTransition.opacity.animation(Animation.smooth(duration: 0.14))
+        )
     }
 
     @ViewBuilder
@@ -111,6 +121,9 @@ struct PlotCard: View {
                     emptyPlotPrompt
                 }
             }
+            // The rows drop out from under the header as the card grows, and
+            // fold back up faster than they came.
+            .transition(rowsTransition)
             // Taps that miss the rows' own controls land here, so the whole
             // card below the header toggles too.
             .background {
@@ -127,8 +140,6 @@ struct PlotCard: View {
                 onAdjustPortion: { onAdjustPortion(meal) },
                 showsPortionHint: showsPortionHint && index == 0)
             .transition(reduce ? .identity : .opacity.combined(with: .move(edge: .top)))
-            .animation(reduce ? nil : .spring(response: 0.5, dampingFraction: 0.85)
-                .delay(Double(index) * 0.06), value: expanded)
     }
 
     private var emptyPlotPrompt: some View {

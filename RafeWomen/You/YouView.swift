@@ -304,7 +304,7 @@ struct YouView: View {
                             .overlay(Circle().strokeBorder(Color.rafeAccent,
                                                            style: .init(lineWidth: 2, dash: [6, 8])))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityLabel("Edit your picture and name")
                 }
                 .frame(width: 112, height: 112)
@@ -316,7 +316,7 @@ struct YouView: View {
                         .background(Circle().fill(Color.rafeBrand))
                         .overlay(Circle().strokeBorder(Color.rafeLinen, lineWidth: 3))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
             }
             HStack(spacing: 8) {
                 Text(YouLogic.displayName(data))
@@ -335,13 +335,13 @@ struct YouView: View {
                     .padding(.vertical, 7)
                     .background(Capsule().fill(Theme.brandTint))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 Button { route = .card } label: {
                     Image(systemName: "pencil")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color.rafeSub)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
             }
             Button { route = .stage } label: {
                 if shouldUsePearlLocket, let day = currentCycleDay {
@@ -371,7 +371,7 @@ struct YouView: View {
                         .background(Capsule().fill(Color.rafeAccent))
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel(Text(data.stage == .cycle ? cycleAwareStageLabel : stageLabel))
             Text(voiceLine)
                 .font(.themeSerif(size: 14, weight: .medium).italic())
@@ -379,7 +379,7 @@ struct YouView: View {
             Button { showLevels = true } label: {
                 IdentityStatsView(stats: identityStats)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel("Open Levels and meal rewards")
             .padding(.top, 6)
         }
@@ -467,7 +467,7 @@ struct YouView: View {
                 Button("Edit") { route = .numbers }
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.rafeBrand)
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
             }
             HStack(spacing: 7) {
                 numberPill("\(Int(data.age))", detail: "years")
@@ -574,7 +574,7 @@ struct YouView: View {
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(Color.rafeBrand)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("\(dailyTargetCalories)")
@@ -819,7 +819,7 @@ struct YouView: View {
             .padding(.vertical, 10)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     private func destructiveRow(_ title: String, detail: String,
@@ -843,7 +843,7 @@ struct YouView: View {
             .padding(.vertical, 9)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     private func compactIcon(_ kind: RafeIcon.Kind, tint: Color) -> some View {
@@ -1044,7 +1044,7 @@ struct YouView: View {
             .padding(.vertical, 9)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     /// One tap from You to the App Store's review page, any day.
@@ -1072,7 +1072,7 @@ struct YouView: View {
                 .frame(minHeight: 54)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .highPriorityGesture(
                 LongPressGesture(minimumDuration: 0.8)
                     .onEnded { _ in showKindWordPreview = true }

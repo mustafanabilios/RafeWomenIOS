@@ -116,7 +116,7 @@ struct StageSelectorRow: View {
             .overlay(Capsule().strokeBorder(on ? s.palette.accent : Color.rafeHairline, lineWidth: 1))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(s.title)
         .accessibilityHint("Shows a \(s.dailyKcal) kilocalorie estimate")
         .accessibilityAddTraits(on ? .isSelected : [])

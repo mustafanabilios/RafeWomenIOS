@@ -280,7 +280,7 @@ struct PaywallView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

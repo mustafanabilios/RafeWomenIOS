@@ -66,7 +66,7 @@ struct WhatsNewView: View {
                     .padding(.vertical, 15)
                     .background(Theme.accent, in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .padding(.top, 12)
         }
         .padding(.horizontal, 24)

@@ -179,7 +179,7 @@ struct AddMealThinkingBubble: View {
                     .font(.themeSerif(size: 16, weight: .medium, italic: true))
                     .foregroundStyle(Theme.accent)
                     .contentTransition(.opacity)
-                    .animation(.easeInOut(duration: 0.3), value: line)
+                    .animation(.smooth(duration: 0.3), value: line)
             }
             if !foods.isEmpty {
                 FlowChips(words: foods)
@@ -343,7 +343,7 @@ struct AddMealAnswerCard: View {
                         .background(Capsule().stroke(Theme.hairline, lineWidth: 1))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 Button(action: onLog) {
                     Text("Log \(draft.mealType.title.lowercased())")
                         .font(.subheadline.weight(.semibold))
@@ -352,7 +352,7 @@ struct AddMealAnswerCard: View {
                         .background(Capsule().fill(Theme.primaryFill))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
             }
         }
         .padding(16)
@@ -528,7 +528,7 @@ struct AddMealChatComposer: View {
                         .background(Circle().fill(Theme.textPrimary))
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel(Text("Stop"))
             } else {
                 Button(action: onSend) {
@@ -541,7 +541,7 @@ struct AddMealChatComposer: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSend)
-                .animation(.easeInOut(duration: 0.2), value: canSend)
+                .animation(.smooth(duration: 0.2), value: canSend)
                 .accessibilityLabel(Text("Analyze meal"))
             }
         }
@@ -556,6 +556,6 @@ struct AddMealChatComposer: View {
                 .stroke(focus.wrappedValue ? Theme.accent : Theme.hairline,
                         lineWidth: focus.wrappedValue ? 1.5 : 1)
         )
-        .animation(.easeInOut(duration: 0.2), value: focus.wrappedValue)
+        .animation(.smooth(duration: 0.2), value: focus.wrappedValue)
     }
 }

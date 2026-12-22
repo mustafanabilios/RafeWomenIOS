@@ -205,7 +205,7 @@ struct RemindersView: View {
                     .accessibilityLabel(Text("\(reminder.title) reminder"))
 
                 Button {
-                    withAnimation(.easeInOut(duration: 0.25)) {
+                    withAnimation(.smooth(duration: 0.25)) {
                         expandedReminderID = expandedReminderID == reminder.id ? nil : reminder.id
                     }
                 } label: {
@@ -237,7 +237,7 @@ struct RemindersView: View {
 
                     if !reminder.isBuiltIn {
                         Button(role: .destructive) {
-                            withAnimation(.easeInOut(duration: 0.25)) {
+                            withAnimation(.smooth(duration: 0.25)) {
                                 delete(reminder)
                             }
                         } label: {
@@ -251,7 +251,7 @@ struct RemindersView: View {
             }
         }
         .rafeCard()
-        .animation(.easeInOut(duration: 0.25), value: expandedReminderID == reminder.id)
+        .animation(.smooth(duration: 0.25), value: expandedReminderID == reminder.id)
     }
 
     private func toggleBinding(for reminder: MealReminder) -> Binding<Bool> {

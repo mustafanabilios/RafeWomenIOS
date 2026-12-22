@@ -716,7 +716,7 @@ private struct LevelRewardTile: View {
                 statusPill("In use", glyph: .check)
             } else {
                 Button(action: onUse) { actionPill("Use") }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
             }
         } else if case .proGift = reward.kind {
             statusPill("Earned", glyph: .check)
@@ -805,7 +805,7 @@ struct LevelsView: View {
                     .frame(height: 56)
                     .background(Capsule().fill(Theme.primaryFill))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
                 .padding(.bottom, 8)
@@ -828,7 +828,7 @@ struct LevelsView: View {
             }
         }
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82), value: infoOpen)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: toast)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: toast)
         .task { await restorePurchasedThemes() }
         .onChange(of: store.count) { _, _ in showToast("A little more rain for the garden.") }
     }
@@ -840,7 +840,7 @@ struct LevelsView: View {
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(Theme.surface))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             Spacer()
             Text("Levels")
                 .font(levelsSerif(20, weight: .bold))
@@ -851,7 +851,7 @@ struct LevelsView: View {
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(infoOpen ? Theme.petal : Theme.surface))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel(infoOpen ? "Hide level guide" : "Show level guide")
         }
         .padding(.horizontal, 20)
@@ -866,7 +866,7 @@ struct LevelsView: View {
             } label: {
                 LevelWheel(count: store.count)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .rotationEffect(.degrees(wheelWiggle))
             .accessibilityLabel("Level progress wheel, \(LevelEngine.litTicks(store.count)) of 50 marks lit")
             Text("LEVEL \(level)")
@@ -942,7 +942,7 @@ struct LevelsView: View {
                             .frame(height: 44)
                             .background(Capsule().fill(filter == index ? Theme.petal : Theme.surface))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                 }
             }
         }
@@ -1139,9 +1139,9 @@ struct LevelsView: View {
     }
 
     private func showToast(_ message: String) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { toast = message }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { toast = message }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-            if toast == message { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { toast = nil } }
+            if toast == message { withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { toast = nil } }
         }
     }
 

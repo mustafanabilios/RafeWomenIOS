@@ -11,22 +11,15 @@ private enum PullMotion {
     static let depthScale: CGFloat = 0.05
     static let depthBlur: CGFloat = 3
     static let veil = 0.35
-    static let span: CGFloat = 140
-    static let open: CGFloat = 78
-    static let dampK: CGFloat = 260
+    /// Points of the page's own rubber band: the sprout is fully grown at
+    /// `span`, and letting go past `open` opens the history.
+    static let span: CGFloat = 120
+    static let open: CGFloat = 66
     static let grow = AnyTransition.scale(scale: 0.55, anchor: .bottom).combined(with: .opacity)
 
     @MainActor static func anim(_ a: Animation) -> Animation { reduce ? .easeInOut(duration: 0.18) : a }
 
     @MainActor static var reduce = false
-    static func damped(_ raw: CGFloat) -> CGFloat { raw / (1 + raw / dampK) }
-}
-
-struct ScrollOffsetKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = min(value, nextValue())
-    }
 }
 
 private struct PullSproutStem: Shape {
@@ -83,68 +76,56 @@ struct SproutMark: View {
     }
 }
 
-struct PullScrollBounceDisabler: UIViewRepresentable {
-    final class Coordinator {
-        var applied = false
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> UIView { UIView(frame: .zero) }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        let coordinator = context.coordinator
-        guard !coordinator.applied else { return }
-        DispatchQueue.main.async {
-            guard !coordinator.applied else { return }
-            var ancestor = uiView.superview
-            while let view = ancestor {
-                if let scrollView = view as? UIScrollView {
-                    scrollView.bounces = false
-                    scrollView.alwaysBounceVertical = false
-                    scrollView.alwaysBounceHorizontal = false
-                    coordinator.applied = true
-                    return
-                }
-                ancestor = view.superview
-            }
-        }
-    }
-}
-
+/// Pull the page down past its top to open the history. The page moves with
+/// the system's own rubber band: this only watches how far it is stretched,
+/// so the scroll keeps its native feel, bounce and frame rate, and nothing
+/// here runs while she scrolls normally.
 struct PullToSearch: ViewModifier {
     @Binding var showHistory: Bool
-    @State private var raw: CGFloat = 0
-    @State private var stemVelocity: CGFloat = 0
-    @State private var atTop = true
+    /// How far the page is stretched past its top, in points.
+    @State private var pull: CGFloat = 0
+    /// True while the stretch belongs to her finger, not to a fling that
+    /// ran into the top.
+    @State private var isPulling = false
     @State private var crossed = false
     @Environment(\.accessibilityReduceMotion) private var reduce
 
-    private var damped: CGFloat { PullMotion.damped(max(raw, 0)) }
-    private var progress: CGFloat { min(damped / PullMotion.span, 1) }
+    private var progress: CGFloat { isPulling ? min(pull / PullMotion.span, 1) : 0 }
     private var sproutProgress: CGFloat {
         reduce && progress > 0.55 ? 1 : progress
     }
 
     func body(content: Content) -> some View {
         content
-            .coordinateSpace(name: "pullspace")
-            .background(GeometryReader { geometry in
-                Color.clear.preference(
-                    key: ScrollOffsetKey.self,
-                    value: geometry.frame(in: .named("pullspace")).minY
-                )
-            })
-            .onPreferenceChange(ScrollOffsetKey.self) { value in
-                let isAtTop = value >= -2
-                guard isAtTop != atTop else { return }
-                atTop = isAtTop
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                max(0, -(geometry.contentOffset.y + geometry.contentInsets.top)).rounded()
+            } action: { _, stretch in
+                guard !showHistory else { return }
+                pull = stretch
+                let past = isPulling && stretch >= PullMotion.open
+                guard past != crossed else { return }
+                crossed = past
+                if past, !reduce { RafeFeedback.haptic(.selection) }
             }
-            .offset(y: showHistory ? 0 : damped)
+            .onScrollPhaseChange { old, new in
+                if new == .interacting {
+                    isPulling = !showHistory
+                } else if old == .interacting {
+                    let opens = isPulling && !showHistory && pull >= PullMotion.open
+                    // Let the sprout fold with the bounce; a plain scroll
+                    // that flings into the top shows nothing.
+                    if pull <= 0 { isPulling = false }
+                    crossed = false
+                    guard opens else { return }
+                    withAnimation(PullMotion.anim(PullMotion.settle)) { showHistory = true }
+                } else if new == .idle {
+                    isPulling = false
+                }
+            }
             .overlay(alignment: .top) {
-                if !showHistory {
+                if !showHistory, progress > 0 {
                     VStack(spacing: 2) {
-                        SproutMark(progress: sproutProgress, velocity: stemVelocity)
+                        SproutMark(progress: sproutProgress)
                         Text("release to open your history")
                             .font(.themeSerif(size: 11, weight: .medium).italic())
                             .foregroundStyle(Color.rafeSub)
@@ -156,39 +137,6 @@ struct PullToSearch: ViewModifier {
                     .allowsHitTesting(false)
                 }
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 12)
-                    .onChanged { value in
-                        guard !showHistory, atTop, value.translation.height > 0 else { return }
-                        raw = value.translation.height
-                        stemVelocity = value.predictedEndTranslation.height - value.translation.height
-                        if !crossed, progress > 0.55 {
-                            crossed = true
-                            if !reduce {
-                                RafeFeedback.haptic(.selection)
-                            }
-                        }
-                    }
-                    .onEnded { _ in
-                        let shouldOpen = !showHistory && atTop && damped > PullMotion.open
-                        crossed = false
-                        stemVelocity = 0
-                        if shouldOpen {
-                            if reduce {
-                                raw = 0
-                                showHistory = true
-                            } else {
-                                raw = 0
-                                withAnimation(PullMotion.anim(PullMotion.settle)) { showHistory = true }
-                            }
-                        } else if reduce {
-                            raw = 0
-                        } else {
-                            withAnimation(PullMotion.anim(PullMotion.fold)) { raw = 0 }
-                        }
-                    },
-                including: atTop && !showHistory ? .all : .none
-            )
     }
 }
 
@@ -422,7 +370,7 @@ struct HistoryPanel: View {
                     .frame(width: 32, height: 32)
                     .background(Circle().fill(Color.rafeOat))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
         }
         .padding(.horizontal, 18)
         .padding(.top, 56)
@@ -445,7 +393,7 @@ struct HistoryPanel: View {
                         .padding(.vertical, 7)
                         .background(Capsule().fill(period == mealType ? Color.rafeBrand : Color.rafeOat))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
             }
         }
         .padding(.horizontal, 18)
@@ -517,7 +465,7 @@ struct HistoryPanel: View {
             .frame(width: 32, height: 32)
             .background(Circle().fill(isPlanted ? Color.rafeBrand : Color.rafeAccentSoft))
             .scaleEffect(held ? 0.88 : 1)
-            .animation(.easeOut(duration: 0.18), value: held)
+            .animation(.smooth(duration: 0.18), value: held)
             .contentShape(Circle())
             .onLongPressGesture(
                 minimumDuration: 0.4,
@@ -576,7 +524,7 @@ struct HistoryPanel: View {
         holdHintShown = true
         withAnimation(PullMotion.anim(PullMotion.bloom)) { hintKey = key }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            withAnimation(.easeOut(duration: 0.35)) { hintKey = nil }
+            withAnimation(.smooth(duration: 0.35)) { hintKey = nil }
         }
     }
 

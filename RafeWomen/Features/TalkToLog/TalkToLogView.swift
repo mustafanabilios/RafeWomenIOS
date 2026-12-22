@@ -1408,7 +1408,7 @@ private struct TalkItemRow: View {
                 .frame(height: 30)
                 .background(Theme.accent.opacity(0.12), in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel(Text("Retry \(item.name)"))
         } else if isAnalyzing {
             VStack(alignment: .trailing, spacing: 8) {
@@ -1432,7 +1432,7 @@ private struct TalkItemRow: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
                         .background(Theme.accent, in: Capsule())
-                        .buttonStyle(.plain)
+                        .buttonStyle(.rafePress)
                 }
             } else {
                 Button { isEnteringCalories = true } label: {
@@ -1452,7 +1452,7 @@ private struct TalkItemRow: View {
                                 }
                         }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel(Text("Edit calories, \(Int(calories.rounded()))"))
             }
         } else {
@@ -1479,7 +1479,7 @@ private struct TalkItemRow: View {
             .frame(width: max(96, -swipeOffset), height: 68)
             .background(Theme.berryAlert)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(Text("Delete \(item.name)"))
     }
 
@@ -1618,7 +1618,7 @@ private struct TalkItemEditor: View {
                                     }
                                 }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.rafePress)
                     }
                 }
                 .padding(3)
@@ -1661,7 +1661,7 @@ private struct TalkItemEditor: View {
                 Button("Cancel", action: onCancel)
                     .font(.themeSans(size: 14.5, weight: .regular))
                     .foregroundStyle(Theme.textSecondary)
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
 
                 Button(action: analyze) {
                     HStack(spacing: 8) {
@@ -1839,7 +1839,7 @@ private struct TalkUndoToast: View {
                     .frame(height: 32)
                     .background(Theme.onPrimary.opacity(0.12), in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel(Text("Undo removing \(name)"))
         }
         .font(.themeSans(size: 14, weight: .medium))

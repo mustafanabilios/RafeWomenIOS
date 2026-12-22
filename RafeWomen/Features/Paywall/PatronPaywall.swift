@@ -380,7 +380,7 @@ struct PatronPaywallView: View {
                 .onChange(of: markProgress) { _, progress in
                     guard progress >= 1, !reduce else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        withAnimation(.easeOut(duration: 0.45)) { sketchVisible = false }
+                        withAnimation(.smooth(duration: 0.45)) { sketchVisible = false }
                         markRevealed = true
                     }
                 }
@@ -469,7 +469,7 @@ struct PatronPaywallView: View {
                 .foregroundStyle(mode == index ? Color.rafeLinen : Color.rafeStroke.opacity(0.6))
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     private var listSection: some View {
@@ -496,7 +496,7 @@ struct PatronPaywallView: View {
         }
         .id(listSeed)
         .frame(minHeight: 158, alignment: .top)
-        .animation(.easeOut(duration: 0.35), value: listSeed)
+        .animation(.smooth(duration: 0.35), value: listSeed)
     }
 
     // MARK: plans (prices and purchases use the existing subscription service)
@@ -570,7 +570,7 @@ struct PatronPaywallView: View {
             .scaleEffect(selected ? 1.02 : 1)
             .animation(.spring(response: 0.35, dampingFraction: 0.75), value: selectedID)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     private func selectDefaultPlanIfNeeded() {
@@ -645,7 +645,7 @@ struct PatronPaywallView: View {
                 .foregroundStyle(Color.rafeStroke.opacity(0.6))
                 .padding(.top, 12)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .rise(2.4)
     }
 

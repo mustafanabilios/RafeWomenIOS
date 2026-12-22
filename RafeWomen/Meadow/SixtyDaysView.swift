@@ -123,7 +123,7 @@ struct SixtyDaysView: View {
                 .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel("Back to garden")
     }
 

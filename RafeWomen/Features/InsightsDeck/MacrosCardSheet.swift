@@ -69,7 +69,7 @@ struct MacrosCardSheet: View {
                         }
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
@@ -303,7 +303,7 @@ struct MacrosCardSheet: View {
                 )
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(Text(step == 0 ? "No extra protein" : "Add \(step) grams of protein"))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

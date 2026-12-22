@@ -83,7 +83,7 @@ struct CycleCardBody: View {
                         CycleRingCenter(forecast: forecast)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel("Open my cycle")
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -132,7 +132,7 @@ struct CycleCardBody: View {
             }
         }
         .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85), value: forecast.snapshot)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.undo != nil)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.undo != nil)
         .cycleStartConflictAlert(model: model, conflict: $conflict)
     }
 
@@ -268,7 +268,7 @@ struct PregnancyCardBody: View {
                         if reduceMotion {
                             model.previewWeek = newValue
                         } else {
-                            withAnimation(.easeInOut(duration: 0.15)) {
+                            withAnimation(.smooth(duration: 0.15)) {
                                 model.previewWeek = newValue
                             }
                         }
@@ -306,8 +306,8 @@ struct PregnancyCardBody: View {
                 emptyState
             }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.vitaminTakenToday)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.previewWeek)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.vitaminTakenToday)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.previewWeek)
     }
 
     // MARK: Header
@@ -438,7 +438,7 @@ struct PregnancyCardBody: View {
                 .foregroundStyle(Theme.accent)
                 .frame(minHeight: 44)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 }
 
@@ -772,8 +772,8 @@ extension NursingCardBody {
                 emptyState(model)
             }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.displayedGlasses)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.hasBirthDate)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.displayedGlasses)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.hasBirthDate)
     }
 
     @ViewBuilder

@@ -131,7 +131,7 @@ struct RafeSelectionCard: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: RafeSpacing.cardCornerRadius))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -353,7 +353,7 @@ struct RafeStepProgress: View {
                 Capsule()
                     .fill(Theme.accent)
                     .frame(width: geometry.size.width * fraction)
-                    .animation(.easeInOut(duration: 0.25), value: completedSteps)
+                    .animation(.smooth(duration: 0.25), value: completedSteps)
             }
         }
         .frame(height: 6)
@@ -477,7 +477,7 @@ struct RafeProgressIndicator<Center: View>: View {
                 .stroke(gradient,
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.easeInOut(duration: 0.35), value: clamped)
+                .animation(.smooth(duration: 0.35), value: clamped)
 
             center()
         }
@@ -568,7 +568,7 @@ struct FillingAnalysisButton: View {
                                     .frame(width: max(geo.size.width * fillFraction(at: context.date), 28))
                                 Spacer(minLength: 0)
                             }
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: fillFraction(at: context.date))
+                            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: fillFraction(at: context.date))
                         }
                     }
                     .clipShape(Capsule())

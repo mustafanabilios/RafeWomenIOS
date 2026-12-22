@@ -203,7 +203,7 @@ struct SeasonV2View: View {
             .opacity(dim ? 0.55 : 1)
             .scaleEffect(dim ? 0.97 : 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     @ViewBuilder private var panel: some View {

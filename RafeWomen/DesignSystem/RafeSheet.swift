@@ -162,7 +162,7 @@ struct RafeSheetCloseButton: View {
                 .background(Circle().fill(Color.rafeOat))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .frame(minWidth: 44, minHeight: 44)
         .accessibilityLabel(Text("Close"))
     }

@@ -190,8 +190,8 @@ struct AddMealSheet: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: analysisMessageIndex)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: sproutPulse)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: analysisMessageIndex)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: sproutPulse)
         .accessibilityElement(children: .combine)
     }
 
@@ -301,7 +301,7 @@ struct AddMealSheet: View {
             }
             .onReceive(analysisProgressTimer) { _ in
                 guard isAnalyzing, wordsToFoodText == nil else { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
                     analysisMessageIndex = (analysisMessageIndex + 1) % analysisProgressMessages.count
                     sproutPulse.toggle()
                 }
@@ -309,7 +309,7 @@ struct AddMealSheet: View {
             .onReceive(NotificationCenter.default.publisher(for: .rafeWeeklyAnalysisLimitReached)) { _ in
                 analysisTask?.cancel()
                 analysisTask = nil
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.smooth(duration: 0.25)) {
                     showWeeklyWhisper = true
                     errorText = nil
                     path.removeAll()
@@ -566,7 +566,7 @@ struct AddMealSheet: View {
                     RecentsList(entries: recents) { entry in
                         AddMealSession.tapped("recent")
                         query = entry.title
-                        withAnimation(.easeInOut(duration: 0.2)) {
+                        withAnimation(.smooth(duration: 0.2)) {
                             isRecentsOpen = false
                         }
                     }
@@ -759,7 +759,7 @@ struct AddMealSheet: View {
                 guard !Task.isCancelled, isComposerVisible else { return }
                 if !(error is WeeklyModelAnalysisLimitReached) {
                     RafeFeedback.haptic(.warning)
-                    withAnimation(.easeInOut(duration: 0.25)) {
+                    withAnimation(.smooth(duration: 0.25)) {
                         errorText = error.localizedDescription
                     }
                 }
@@ -770,7 +770,7 @@ struct AddMealSheet: View {
                 analysisTask = nil
                 if chat {
                     // Put things back as they were, with her words in the box.
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    withAnimation(.smooth(duration: 0.2)) {
                         if previousResult != nil {
                             chatMessage = previousMessage
                             chatMessageIcon = previousIcon
@@ -1004,7 +1004,7 @@ struct AddMealSheet: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                 }
             }
             if !suggestions.isEmpty {
@@ -1112,7 +1112,7 @@ struct AddMealSheet: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
-        .animation(.easeInOut(duration: 0.2), value: errorText)
+        .animation(.smooth(duration: 0.2), value: errorText)
     }
 
     private func stopChatAnalysis() {
@@ -1121,7 +1121,7 @@ struct AddMealSheet: View {
         analysisTask = nil
         isAnalyzing = false
         analysisStartedAt = nil
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(.smooth(duration: 0.2)) {
             query = chatMessage ?? query
             chatMessage = nil
             chatMessageIcon = nil
@@ -1138,12 +1138,12 @@ struct AddMealSheet: View {
         do {
             try MealReviewView.quickLog(draft, in: modelContext)
         } catch {
-            withAnimation(.easeInOut(duration: 0.25)) { errorText = error.localizedDescription }
+            withAnimation(.smooth(duration: 0.25)) { errorText = error.localizedDescription }
             return
         }
         RafeFeedback.moment(.light(0.8), .save)
         isInputFocused = false
-        withAnimation(.easeInOut(duration: 0.25)) { chatBloom = petalsToday + 1 }
+        withAnimation(.smooth(duration: 0.25)) { chatBloom = petalsToday + 1 }
         DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 1.2 : 1.9)) {
             dismiss()
         }
@@ -1391,7 +1391,7 @@ struct MealInputCard: View {
                     .allowsHitTesting(false)
             }
             .frame(minHeight: 124, alignment: .top)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: loadingText != nil)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: loadingText != nil)
 
             if let rootPanel {
                 rootPanel
@@ -1445,12 +1445,12 @@ struct MealInputCard: View {
                 .stroke(focus.wrappedValue ? Theme.accent : Theme.hairline,
                         lineWidth: focus.wrappedValue ? 1.5 : 1)
         )
-        .animation(.easeInOut(duration: 0.2), value: focus.wrappedValue)
+        .animation(.smooth(duration: 0.2), value: focus.wrappedValue)
         .disabled(loadingText != nil)
         .task {
             guard !headerHintShown else { return }
             headerHintShown = true
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) {
                 showHeaderHint = true
             }
             do {
@@ -1458,7 +1458,7 @@ struct MealInputCard: View {
             } catch {
                 return
             }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) {
                 showHeaderHint = false
             }
         }
@@ -1482,7 +1482,7 @@ struct MealInputCard: View {
 
     private var recentsButton: some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
+            withAnimation(.smooth(duration: 0.2)) {
                 isRecentsOpen.toggle()
             }
         } label: {
@@ -1521,7 +1521,7 @@ struct MealInputCard: View {
             .overlay(RafeAdaptiveTileShape().stroke(Theme.hairline, lineWidth: 0.8))
             .contentShape(RafeAdaptiveTileShape())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .overlay(alignment: .topTrailing) {
             TasteLockBadge(id: id)
                 .allowsHitTesting(false)
@@ -1551,7 +1551,7 @@ private struct HeaderIconPressStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
             .opacity(configuration.isPressed ? 0.76 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.14), value: configuration.isPressed)
     }
 }
 
@@ -1620,7 +1620,7 @@ struct SuggestionChip: View {
             )
             .shadow(color: Theme.shadow, radius: 8, y: 3)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(Text(name))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -1742,7 +1742,7 @@ private struct RecentRow: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityElement(children: .combine)
     }
 }

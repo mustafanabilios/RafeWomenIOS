@@ -134,7 +134,7 @@ struct KindWordCard: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .padding(.top, 2)
         }
         .transition(.opacity)

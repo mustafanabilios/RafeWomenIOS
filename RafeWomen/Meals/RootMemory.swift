@@ -304,7 +304,7 @@ struct RootResultsPanel: View {
                         }
                         .padding(13)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
                         withAnimation(.rafeFade) { forgetting = m.key }
                     })
@@ -326,7 +326,7 @@ struct RootResultsPanel: View {
                     }
                     .padding(13)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 if pm.id != pantry.last?.id { Divider().opacity(0.4) }
             }
             if roots.isEmpty && pantry.isEmpty {

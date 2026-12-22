@@ -330,7 +330,7 @@ struct InsightsIntroOverlay: View {
                     Color.clear
                 }
                 .frame(width: size.width, height: size.height)
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel("Skip intro")
                 .accessibilityHint("Skips to your Insights cards")
 

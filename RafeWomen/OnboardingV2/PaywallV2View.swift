@@ -285,7 +285,7 @@ struct PaywallV2View: View {
             .offset(y: plan == option ? -2 : 0)
             .animation(reduce ? nil : .rafeSpring, value: plan == option)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 }
 

@@ -109,7 +109,7 @@ struct NutritionLabelCaptureView: View {
                     .frame(width: 38, height: 38)
                     .background(Circle().fill(.black.opacity(0.45)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel("Close")
 
             Spacer()
@@ -122,7 +122,7 @@ struct NutritionLabelCaptureView: View {
                         .frame(width: 38, height: 38)
                         .background(Circle().fill(.black.opacity(0.45)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel(session.isTorchOn ? "Turn the torch off" : "Turn the torch on")
             }
         }

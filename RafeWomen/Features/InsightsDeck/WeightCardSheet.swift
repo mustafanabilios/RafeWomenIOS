@@ -97,7 +97,7 @@ struct WeightCardSheet: View {
                         .background(Circle().fill(InsightsDeckPalette.ink.opacity(0.08)))
                         .overlay(Circle().strokeBorder(InsightsDeckPalette.ink.opacity(0.18), lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel(Text(hideNumbers ? "Show weight numbers" : "Hide weight numbers"))
                 .accessibilityHint(Text("Hides weight values and trend charts in Insights and Lightness Path"))
             }
@@ -206,7 +206,7 @@ struct WeightCardSheet: View {
                 Button("Choose a direction", action: onOpenLightnessPath)
                     .font(.rafeSans(12, .semibold))
                     .foregroundStyle(InsightsDeckPalette.weightPetal)
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
             }
         }
         .padding(.horizontal, 18)
@@ -326,7 +326,7 @@ struct WeightCardSheet: View {
                             .frame(width: 30, height: 40)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityLabel(Text("Perspective note \(index + 1)"))
                     .accessibilityAddTraits(index == selectedFact ? .isSelected : [])
                 }
@@ -381,7 +381,7 @@ struct WeightCardSheet: View {
             .frame(maxWidth: .infinity, minHeight: 54)
             .background(Capsule().fill(InsightsDeckPalette.weightPetal))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
 
     private var logWeightSheet: some View {
@@ -402,7 +402,7 @@ struct WeightCardSheet: View {
                             .frame(width: 44, height: 44)
                             .background(Circle().fill(Color.rafeOat))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityLabel(Text("Decrease weight by 0.1 \(unit.symbol)"))
                     Text(hideNumbers ? "Hidden" : unit.formatted(kilograms: logKilograms))
                         .font(.themeSerif(size: 25, weight: .bold))
@@ -415,7 +415,7 @@ struct WeightCardSheet: View {
                             .frame(width: 44, height: 44)
                             .background(Circle().fill(Color.rafeOat))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityLabel(Text("Increase weight by 0.1 \(unit.symbol)"))
                 }
                 .foregroundStyle(Color.rafeStroke)

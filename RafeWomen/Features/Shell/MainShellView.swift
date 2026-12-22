@@ -49,6 +49,9 @@ struct MainShellView: View {
     @State private var mealStats = ShellMealStats()
     /// Her winter switch (You › Appearance); the season decides the rest.
     @AppStorage(WinterTouch.enabledKey) private var winterEnabled = true
+    /// Add meal grows out of the + button (Diagnostics can turn it off).
+    @Namespace private var growth
+    @AppStorage(RafeSheetGrowth.key) private var addMealGrows = true
 
     var body: some View {
         let knocks = gk.knocksAll()
@@ -64,6 +67,8 @@ struct MainShellView: View {
                     showsStageSwitch = true
                 }
             )
+            .environment(\.rafeIsCovered, isAddMealPresented || isTalkToLogPresented)
+            .rafeTabArrival(isActive: selection == .home)
             .tabItem {
                 Label("Home", systemImage: "house")
             }
@@ -76,6 +81,7 @@ struct MainShellView: View {
                 openedFromNotification: insightsOpenedFromNotification,
                 onNotificationOpenConsumed: { insightsOpenedFromNotification = false }
             )
+                .rafeTabArrival(isActive: selection == .insights)
                 .tabItem {
                     Label("Insights", systemImage: "chart.bar")
                 }
@@ -85,6 +91,7 @@ struct MainShellView: View {
 
             YouView()
                 .environmentObject(settingsData)
+                .rafeTabArrival(isActive: selection == .profile)
                 .tabItem {
                     Label("You", systemImage: "person")
                 }
@@ -175,7 +182,8 @@ struct MainShellView: View {
                 selection: rafeTabBinding,
                 onAdd: { isAddMealPresented = true },
                 onTalk: requestTalkToLog,
-                mealsToday: mealStats.todayCount
+                mealsToday: mealStats.todayCount,
+                growthNamespace: growth
             )
             .padding(.bottom, 6)
             .opacity(waterExperiencePresented ? 0 : 1)
@@ -193,6 +201,7 @@ struct MainShellView: View {
             )
             .rafeCenteredContent()
             .hitchScreen("Add meal")
+            .rafeGrows(from: growth, enabled: addMealGrows)
         }
         .sheet(isPresented: $showsStageSwitch) {
             if let profile = profiles.max(by: { $0.updatedAt < $1.updatedAt }) {

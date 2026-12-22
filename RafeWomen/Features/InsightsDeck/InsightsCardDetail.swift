@@ -118,7 +118,7 @@ struct InsightsCardDetail: View {
                 .overlay(Circle().strokeBorder(InsightsDeckPalette.ink.opacity(0.10), lineWidth: 1))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .padding(.leading, 12)
         .padding(.top, InsightsSafeAreaGeometry.backButtonLocalY(safeAreaTopInset: safeAreaTopInset))
         .opacity(sheetVisibility)

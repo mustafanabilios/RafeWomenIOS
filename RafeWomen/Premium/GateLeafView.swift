@@ -135,7 +135,7 @@ struct GateChipView: View {
             .background(Capsule().fill(Color.rafeSurf))
             .shadow(color: Color.rafeStroke.opacity(0.12), radius: 10, y: 4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }

@@ -146,7 +146,7 @@ struct InsightsSheet: View {
                 .frame(width: 100, height: 36)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .frame(maxWidth: .infinity)
         .offset(y: safeAreaTopInset * CGFloat(progressToFull))
         .accessibilityLabel(Text(detent == .full ? "Collapse this card" : "Expand this card"))

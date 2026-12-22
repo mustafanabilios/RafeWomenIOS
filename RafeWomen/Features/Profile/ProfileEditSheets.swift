@@ -288,7 +288,7 @@ struct ClinicianTargetEditSheet: View {
                 }
                 .padding(.horizontal, RafeSpacing.l)
                 .padding(.bottom, RafeSpacing.l)
-                .animation(.easeInOut(duration: 0.2), value: usesClinicianTarget)
+                .animation(.smooth(duration: 0.2), value: usesClinicianTarget)
             }
             .scrollBounceBehavior(.basedOnSize)
 

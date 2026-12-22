@@ -22,7 +22,7 @@ struct LaunchCurtain: View {
                         }
                         .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityLabel("Skip logo intro")
                 }
                 .transition(.opacity)

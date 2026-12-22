@@ -74,7 +74,7 @@ struct GrowthPlantView: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(Text(labelText))
         .accessibilityAddTraits(.isButton)
         .task(id: isDropping) { await playDropIfNeeded() }

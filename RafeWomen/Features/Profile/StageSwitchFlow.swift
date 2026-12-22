@@ -230,7 +230,7 @@ struct StageSwitchFlow: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .padding(.bottom, RafeSpacing.l)
         }
     }

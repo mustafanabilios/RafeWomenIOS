@@ -118,7 +118,7 @@ struct RhythmCardSheet: View {
                     } label: {
                         Circle().fill(Color.clear)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .frame(width: 34, height: 34)
                     .contentShape(Circle())
                     .position(

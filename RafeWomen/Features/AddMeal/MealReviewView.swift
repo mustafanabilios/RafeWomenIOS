@@ -258,7 +258,7 @@ struct MealReviewView: View {
             }
             return item
         }
-        withAnimation(.easeInOut(duration: 0.25)) {
+        withAnimation(.smooth(duration: 0.25)) {
             draft = refreshed
             synchronizeDraftNumbers()
         }

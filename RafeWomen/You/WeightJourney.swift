@@ -345,9 +345,9 @@ struct WeightStripView: View {
                     guard pressStartedAt == started, !pressCancelled else { return }
                     didLongPress = true
                     RafeFeedback.haptic(.rigid(0.5))
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) { pulseActive = true }
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { pulseActive = true }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { pulseActive = false }
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { pulseActive = false }
                     }
                     showingPeek = true
                 }
@@ -450,7 +450,7 @@ private struct WeightJourneyPeek: View {
                 .padding(.vertical, 13)
                 .background(Capsule().fill(Color.rafeBrand))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
         }
         .padding(20)
         .background(Color.rafeLinen.ignoresSafeArea())
@@ -555,7 +555,7 @@ struct WeightJourneyPage: View {
                 .padding(.vertical, 15)
                 .background(Capsule().fill(Color.rafeBrand))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .padding(.horizontal, 20)
             .padding(.top, 10)
             .padding(.bottom, 8)
@@ -583,9 +583,9 @@ struct WeightJourneyPage: View {
         }
         .onChange(of: store.saveCount) { _, _ in
             guard !reduceMotion else { showingPetalBurst = false; return }
-            withAnimation(.easeOut(duration: 0.2)) { showingPetalBurst = true }
+            withAnimation(.smooth(duration: 0.2)) { showingPetalBurst = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
-                withAnimation(.easeOut(duration: 0.25)) { showingPetalBurst = false }
+                withAnimation(.smooth(duration: 0.25)) { showingPetalBurst = false }
             }
         }
         .toolbar {
@@ -615,7 +615,7 @@ struct WeightJourneyPage: View {
                         .frame(width: 34, height: 34)
                         .background(Circle().fill(Color.rafeOat))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel(Text(hideWeightNumbers ? "Show weight numbers" : "Hide weight numbers"))
 
                 Button { dismiss() } label: {
@@ -625,7 +625,7 @@ struct WeightJourneyPage: View {
                         .frame(width: 34, height: 34)
                         .background(Circle().fill(Color.rafeOat))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel(Text("Close"))
             }
         }
@@ -701,7 +701,7 @@ struct WeightJourneyPage: View {
                 if showsTrendPace && !hideWeightNumbers {
                     ProgressView(value: goalProgress)
                         .tint(Color.rafeBrand)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: goalProgress)
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: goalProgress)
                 }
                 Text(showsTrendPace
                      ? (abs(currentWeight - goal) < 0.05 ? "A moment to celebrate, in your own way." : "A direction to hold lightly—not a deadline.")
@@ -742,7 +742,7 @@ struct WeightJourneyPage: View {
                             .padding(.vertical, 8)
                             .background(Capsule().fill(range == option ? Color.rafeBrand : Color.rafeOat))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                 }
             }
             WeightJourneyChart(store: store, range: range, compact: false, interactive: true)
@@ -810,7 +810,7 @@ struct WeightJourneyPage: View {
                             .fill(index == selectedFact ? Color.rafeBrand : Color.rafeTrack)
                             .frame(width: index == selectedFact ? 18 : 6, height: 6)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
                     .accessibilityLabel(Text("Fact \(index + 1)"))
                 }
             }

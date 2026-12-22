@@ -186,7 +186,7 @@ struct CameraCaptureView: View {
                     try? await Task.sleep(for: .seconds(0.35 - elapsed))
                 }
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.smooth(duration: 0.25)) {
                     state = .estimate(draft)
                 }
                 UIAccessibility.post(
@@ -197,7 +197,7 @@ struct CameraCaptureView: View {
             } catch {
                 try? await Task.sleep(for: .seconds(0.35))
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.smooth(duration: 0.25)) {
                     state = .failed(error.localizedDescription)
                 }
                 RafeFeedback.haptic(.warning)
@@ -229,7 +229,7 @@ struct CameraCaptureView: View {
         showStageLine = false
         showLongWait = false
         photoProgressIndex = 0
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(.smooth(duration: 0.2)) {
             state = .framing
         }
     }
@@ -323,13 +323,13 @@ private struct ScannerScreenChrome: View {
             )
         }
         .background(Color.black.ignoresSafeArea())
-        .animation(.easeInOut(duration: 0.25), value: state)
+        .animation(.smooth(duration: 0.25), value: state)
         .task(id: showStageLine) {
             guard showStageLine, case .analyzing = state else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1.2))
                 guard !Task.isCancelled, case .analyzing = state else { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
                     photoProgressIndex = (photoProgressIndex + 1) % MealAnalyzingView.photoProgressMessages.count
                 }
             }
@@ -504,7 +504,7 @@ struct CameraEstimateCard: View {
             .padding(.vertical, 6)
             .background(Capsule().fill(Theme.petal))
             .opacity(badgeVisible ? 1 : 0)
-            .animation(.easeOut(duration: 0.25), value: badgeVisible)
+            .animation(.smooth(duration: 0.25), value: badgeVisible)
             .accessibilityHidden(!badgeVisible)
     }
 

@@ -49,7 +49,7 @@ struct AppearancePickerView: View {
                 // centered palette changes.
                 tone(.background)
                     .ignoresSafeArea()
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: focus)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: focus)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -330,7 +330,7 @@ struct AppearancePickerView: View {
     /// Same call the old list rows made: applies an unlocked palette, or
     /// shows the locked whisper for one that isn't.
     private func applyTheme(_ theme: RafeThemeID) {
-        withAnimation(.easeInOut(duration: 0.35)) {
+        withAnimation(.smooth(duration: 0.35)) {
             themeStore.select(theme)
         }
     }

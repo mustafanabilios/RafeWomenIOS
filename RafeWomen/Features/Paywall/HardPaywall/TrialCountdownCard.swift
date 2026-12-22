@@ -81,7 +81,7 @@ struct TrialCountdownCard: View {
                         .frame(height: 46)
                         .background(Capsule().fill(Color.rafeBrand))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 Button {
                     RafeAnalytics.capture("trial_card_manage_tapped")
                     showManage = true
@@ -93,7 +93,7 @@ struct TrialCountdownCard: View {
                         .frame(height: 46)
                         .overlay(Capsule().strokeBorder(Color.rafeHairline, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
             }
         }
         .padding(16)

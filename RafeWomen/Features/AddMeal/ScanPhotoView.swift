@@ -127,7 +127,7 @@ struct ScanPhotoView: View {
                 onAnalyzed(MealDraft(analysis: result, source: .barcode))
             } catch {
                 RafeFeedback.haptic(.warning)
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.smooth(duration: 0.25)) {
                     errorText = error.localizedDescription
                 }
                 isAnalyzing = false

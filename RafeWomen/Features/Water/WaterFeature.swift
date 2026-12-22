@@ -554,7 +554,7 @@ struct WaterHomeCard: View {
                 .frame(width: 78, height: 158)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .onLongPressGesture(minimumDuration: 0.45, pressing: { pressing in
                 withAnimation(reduceMotion ? nil : .spring(response: 0.18, dampingFraction: 0.72)) {
                     isSqueezed = pressing
@@ -595,7 +595,7 @@ struct WaterHomeCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel("Water today, \(consumed) milliliters")
                 .accessibilityValue("\(WaterFormat.percent(consumed, goal)) percent of a \(goal) milliliter goal")
 
@@ -645,7 +645,7 @@ private struct WaterAddPill: View {
                 .overlay { Capsule().stroke(Color.rafeAqua.opacity(0.32), lineWidth: 1) }
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel("Add \(amount) milliliters of water")
         .accessibilityValue("Adds \(amount) milliliters")
     }
@@ -724,7 +724,7 @@ struct WaterExperienceView: View {
                                 .background(.regularMaterial, in: Capsule())
                                 .overlay { Capsule().stroke(Color.rafeAqua.opacity(0.34), lineWidth: 1) }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.rafePress)
                         .accessibilityLabel("Undo last water addition")
                         .accessibilityValue("\(store.lastAddedAmount) milliliters")
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
@@ -783,7 +783,7 @@ struct WaterExperienceView: View {
                     .overlay { Circle().stroke(Color.rafeAqua.opacity(0.25), lineWidth: 1) }
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel("Back to Home")
             Spacer()
             Text("Water")
@@ -799,7 +799,7 @@ struct WaterExperienceView: View {
                     .overlay { Circle().stroke(Color.rafeAqua.opacity(0.25), lineWidth: 1) }
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel("Edit daily water goal")
             .accessibilityValue("\(store.goal) milliliters")
         }
@@ -904,7 +904,7 @@ private struct WaterActionButton: View {
             .overlay { Capsule().stroke(Color.rafeAqua.opacity(0.30), lineWidth: 1) }
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(title == "Custom" ? "Add a custom amount of water" : "Add \(title.dropFirst()) milliliters of water")
         .accessibilityValue(title == "Custom" ? "Choose an amount in milliliters" : "Adds \(title.dropFirst()) milliliters")
     }
@@ -1045,7 +1045,7 @@ private struct WaterGoalSheet: View {
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay { Circle().stroke(Color.rafeAqua.opacity(0.3), lineWidth: 1) }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(delta < 0 ? "Decrease water goal by 250 milliliters" : "Increase water goal by 250 milliliters")
         .accessibilityValue("\(amount) milliliters")
     }

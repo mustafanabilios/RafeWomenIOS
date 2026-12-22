@@ -29,11 +29,63 @@ struct HomeDashboardView: View {
         var mealsKey: Int?
         var flowerCount = 0
         var loggedDayDates: [Date] = []
+        /// Every day's meals, newest first, so picking a day is a lookup.
+        private var mealsByDay: [Date: [Meal]] = [:]
+
+        func meals(on date: Date) -> [Meal] {
+            (mealsByDay[Calendar.current.startOfDay(for: date)] ?? [])
+                .sorted { $0.createdAt > $1.createdAt }
+        }
+
+        /// What a row needs that is slow to work out (reading the weight out
+        /// of the notes, decoding the breakdown), kept until the meal changes.
+        struct RowDetails {
+            let title: String
+            let notes: String?
+            let breakdownData: Data?
+            let multiplier: Double
+            let calories: Double
+            let grams: Double?
+            let leaves: [MealBreakdownLeaf]
+        }
+        private var rows: [UUID: RowDetails] = [:]
+
+        func details(for meal: Meal) -> RowDetails {
+            if let kept = rows[meal.id],
+               kept.title == meal.title, kept.notes == meal.notes,
+               kept.multiplier == meal.portionMultiplier, kept.calories == meal.calories,
+               kept.breakdownData == meal.breakdownData {
+                return kept
+            }
+            let leaves = meal.breakdown.map {
+                MealBreakdownMath.leaves(
+                    items: $0.items,
+                    multiplier: meal.portionMultiplier,
+                    totalCalories: meal.calories
+                )
+            } ?? []
+            let made = RowDetails(
+                title: meal.title,
+                notes: meal.notes,
+                breakdownData: meal.breakdownData,
+                multiplier: meal.portionMultiplier,
+                calories: meal.calories,
+                grams: RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title),
+                leaves: leaves
+            )
+            if rows.count > 120 { rows.removeAll() }
+            rows[meal.id] = made
+            return made
+        }
 
         func refreshMeals(_ meals: [Meal]) {
             var hasher = Hasher()
             hasher.combine(meals.count)
+            hasher.combine(Calendar.current.timeZone)
             for meal in meals {
+                // The object too: a synced meal can come back as a new object
+                // with the same id, and the old one must not be kept.
+                hasher.combine(ObjectIdentifier(meal))
                 hasher.combine(meal.id)
                 hasher.combine(meal.createdAt)
                 hasher.combine(meal.isPantryTemplate)
@@ -41,9 +93,10 @@ struct HomeDashboardView: View {
             let key = hasher.finalize()
             guard mealsKey != key else { return }
 
-            let days = Set(meals.map { Calendar.current.startOfDay(for: $0.createdAt) })
-            flowerCount = days.count
-            loggedDayDates = Array(days)
+            // `meals` arrives newest first, and grouping keeps that order.
+            mealsByDay = Dictionary(grouping: meals) { Calendar.current.startOfDay(for: $0.createdAt) }
+            flowerCount = mealsByDay.count
+            loggedDayDates = Array(mealsByDay.keys)
             mealsKey = key
         }
     }
@@ -105,10 +158,10 @@ struct HomeDashboardView: View {
 
     @State private var isExplanationPresented = false
     @State private var editingMeal: Meal?
-    @State private var expandedPeriods: Set<MealType> = []
-    @State private var plotCascadeToken = UUID()
+    /// Which meal cards are open. Read only by the meals list, so opening
+    /// one never redraws the rest of Home.
+    @State private var plots = HomePlotState()
     @State private var portionMeal: Meal?
-    @AppStorage("rafe.portion.hintShown") private var portionHintShown = false
     @State private var homeEcho: String? = nil
     @State private var showHistory = false
     @AppStorage(WaterGate.key) private var waterEnabled = true
@@ -277,7 +330,7 @@ struct HomeDashboardView: View {
     /// The meals and totals the life-stage tab's section shows —
     /// always today's, regardless of which slot is selected.
     private var todaysMeals: [Meal] {
-        HomePresenter.meals(on: HomePresenter.date(forDayOffset: 0), from: allMeals)
+        memo.meals(on: HomePresenter.date(forDayOffset: 0))
     }
 
     private var todaysMealTotals: HomeDayTotals {
@@ -339,7 +392,7 @@ struct HomeDashboardView: View {
     }
 
     private var selectedMeals: [Meal] {
-        HomePresenter.meals(on: selectedDate, from: allMeals)
+        memo.meals(on: selectedDate)
     }
 
     var body: some View {
@@ -352,17 +405,9 @@ struct HomeDashboardView: View {
                 let totals = HomePresenter.totals(for: mealsForDay)
                 let flowers = seedFlowerCount
 
-                GeometryReader { proxy in
-                    Color.clear
-                        .preference(
-                            key: ScrollOffsetKey.self,
-                            value: proxy.frame(in: .named("pullspace")).minY
-                        )
-                        .background(PullScrollBounceDisabler().frame(width: 0, height: 0))
-                }
-                .frame(height: 1)
-                .opacity(0)
-                .accessibilityHidden(true)
+                Color.clear
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
 
                 HomeHeader(
                     name: YouLogic.displayName(data),
@@ -431,14 +476,21 @@ struct HomeDashboardView: View {
                             .transition(.opacity)
                         }
 
-                        DailySummaryCard(
-                            totals: totals,
-                            target: target,
-                            onInfo: { isExplanationPresented = true },
-                            isInfoEnabled: target != nil,
-                            hasMeals: !mealsForDay.isEmpty,
-                            growthMeals: allMeals
-                        )
+                        // Held while Add meal covers Home, so the ring and
+                        // the numbers move when she can see them.
+                        RafeLandingValue(
+                            value: totals,
+                            animation: reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.86)
+                        ) { landed in
+                            DailySummaryCard(
+                                totals: landed,
+                                target: target,
+                                onInfo: { isExplanationPresented = true },
+                                isInfoEnabled: target != nil,
+                                hasMeals: !mealsForDay.isEmpty,
+                                growthMeals: allMeals
+                            )
+                        }
                         .padding(.top, 18)
                         .transition(.opacity)
 
@@ -446,10 +498,7 @@ struct HomeDashboardView: View {
                             .padding(.top, 16)
                             .transition(.opacity)
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            mealListControl(for: mealsForDay)
-                            mealPlots(for: mealsForDay)
-                        }
+                        mealsList(for: mealsForDay, showsControl: true)
                         .padding(.top, 12)
                         .transition(.opacity)
                     }
@@ -467,7 +516,8 @@ struct HomeDashboardView: View {
                         .zIndex(1)
                     }
                 }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isLifeStageTab)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: isLifeStageTab)
+                .rafeDaySlide(day: selectedDayOffset)
 
                 if WaterGate.enabled, waterEnabled, let waterStore {
                     HomeHydrationCardHost(
@@ -607,11 +657,6 @@ struct HomeDashboardView: View {
             PortionAdjustSheet(meal: meal)
                 .rafeCenteredContent()
         }
-        .task(id: portionHintType) {
-            guard portionHintType != nil else { return }
-            try? await Task.sleep(for: .seconds(6))
-            portionHintShown = true
-        }
         .task(id: profile?.updatedAt) {
             if WaterGate.enabled, waterEnabled {
                 connectWaterStore()
@@ -663,7 +708,7 @@ struct HomeDashboardView: View {
             if reduceMotion {
                 selectedDayOffset = 0
             } else {
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.smooth(duration: 0.25)) {
                     selectedDayOffset = 0
                 }
             }
@@ -783,101 +828,11 @@ struct HomeDashboardView: View {
 
     // MARK: - Meals list
 
-    private func mealPlots(for meals: [Meal]) -> some View {
-        let byType = Dictionary(grouping: meals, by: \.mealType)
-        return VStack(spacing: 10) {
-            ForEach(MealType.allCases) { type in
-                plotCard(for: type, from: byType[type] ?? [])
-            }
-        }
-    }
-
-    /// Quiet section label with the pill that opens or closes every plot.
-    private func mealListControl(for meals: [Meal]) -> some View {
-        let open = plotsAllExpanded(in: meals)
-        return HStack(alignment: .center, spacing: 8) {
-            Text("Meals")
-                .rafeEyebrow()
-                .foregroundStyle(Theme.textSecondary)
-
-            Spacer(minLength: 8)
-
-            Button { setAllPlots(open: !open) } label: {
-                HStack(spacing: 6) {
-                    RafeDoubleChevron()
-                        .stroke(Theme.accent,
-                                style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
-                        .frame(width: 13, height: 13)
-                        .rotationEffect(.degrees(open ? 180 : 0))
-                        .animation(reduceMotion ? nil
-                                   : .spring(response: 0.35, dampingFraction: 0.72), value: open)
-                        .accessibilityHidden(true)
-
-                    Text(open ? "Collapse all" : "Expand all").lineLimit(1).minimumScaleFactor(0.8)
-                        .font(.rafeSans(11.5, .semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .contentTransition(.interpolate)
-                        .animation(.easeInOut(duration: 0.18), value: open)
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .background(Capsule().fill(Theme.surfaceInset))
-                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
-                .frame(height: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(RafePillButtonStyle())
-            .accessibilityLabel(Text(open ? "Collapse all meals" : "Expand all meals"))
-        }
-    }
-
-    /// True once every plot that has something logged is open.
-    private func plotsAllExpanded(in meals: [Meal]) -> Bool {
-        let logged = Set(meals.map(\.mealType))
-        return !logged.isEmpty && logged.isSubset(of: expandedPeriods)
-    }
-
-    /// Opens or closes all four plots, cascading gently top to bottom.
-    private func setAllPlots(open: Bool) {
-        RafeFeedback.haptic(.light(0.7))
-        guard !reduceMotion else {
-            withAnimation(.easeInOut(duration: 0.18)) {
-                expandedPeriods = open ? Set(MealType.allCases) : []
-            }
-            return
-        }
-        let token = UUID()
-        plotCascadeToken = token
-        for (index, type) in MealType.allCases.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(index) * 0.04) {
-                guard plotCascadeToken == token else { return }
-                withAnimation(.rafeSpring) {
-                    if open {
-                        expandedPeriods.insert(type)
-                    } else {
-                        expandedPeriods.remove(type)
-                    }
-                }
-            }
-        }
-    }
-
-    private func plotCard(for type: MealType, from meals: [Meal]) -> some View {
-        PlotCard(
-            title: type == .snack ? "Snacks" : type.title,
-            mealType: type,
-            meals: entries(from: meals),
-            expanded: expandedPeriods.contains(type),
-            onToggle: {
-                RafeFeedback.haptic(.light(0.7))
-                withAnimation(reduceMotion ? nil : .rafeSpring) {
-                    if expandedPeriods.contains(type) {
-                        expandedPeriods.remove(type)
-                    } else {
-                        expandedPeriods.insert(type)
-                    }
-                }
-            },
+    private func mealsList(for meals: [Meal], showsControl: Bool) -> some View {
+        HomeMealsList(
+            entries: Dictionary(grouping: meals, by: \.mealType).mapValues(entries(from:)),
+            showsControl: showsControl,
+            plots: plots,
             onEdit: { entry in
                 if let meal = storedMeal(for: entry) { editingMeal = meal }
             },
@@ -890,21 +845,13 @@ struct HomeDashboardView: View {
             },
             onAdjustPortion: { entry in
                 guard let meal = storedMeal(for: entry) else { return }
-                portionHintShown = true
                 portionMeal = meal
             },
-            onPlant: {
+            onPlant: { type in
                 data.addPresetType = type
                 onAddMeal()
-            },
-            showsPortionHint: portionHintType == type
+            }
         )
-    }
-
-    /// The first open plot, while the one-time portion hint is still unread.
-    private var portionHintType: MealType? {
-        guard !portionHintShown else { return nil }
-        return MealType.allCases.first { expandedPeriods.contains($0) }
     }
 
     private static let hhmm: DateFormatter = {
@@ -917,14 +864,7 @@ struct HomeDashboardView: View {
         meals
             .sorted { $0.createdAt > $1.createdAt }
             .map { meal in
-                let grams = RootNorm.grams(in: meal.notes ?? "") ?? RootNorm.grams(in: meal.title)
-                let leaves = meal.breakdown.map {
-                    MealBreakdownMath.leaves(
-                        items: $0.items,
-                        multiplier: meal.portionMultiplier,
-                        totalCalories: meal.calories
-                    )
-                } ?? []
+                let details = memo.details(for: meal)
                 return MealEntry(
                     id: meal.id,
                     name: meal.title,
@@ -933,16 +873,16 @@ struct HomeDashboardView: View {
                     p: meal.proteinGrams,
                     c: meal.carbohydrateGrams,
                     f: meal.fatGrams,
-                    grams: grams,
+                    grams: details.grams,
                     multiplier: meal.portionMultiplier,
-                    portionLabel: grams.map { "\(Int($0)) g" } ?? "",
+                    portionLabel: details.grams.map { "\(Int($0)) g" } ?? "",
                     date: meal.createdAt,
-                    leaves: leaves,
+                    leaves: details.leaves,
                     sourceNote: StemSourceNote.make(
                         source: meal.source,
                         status: meal.analysisStatus,
                         editedByUser: meal.userEditedAfterAnalysis,
-                        hasBreakdown: !leaves.isEmpty
+                        hasBreakdown: !details.leaves.isEmpty
                     )
                 )
             }
@@ -996,7 +936,7 @@ struct HomeDashboardView: View {
                 stageRemainingPill
             }
 
-            mealPlots(for: todaysMeals)
+            mealsList(for: todaysMeals, showsControl: false)
         }
     }
 
@@ -1230,7 +1170,7 @@ struct HomeDashboardView: View {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
             guard waterUndoToken == token else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
                 showWaterUndo = false
             }
         }
@@ -1457,6 +1397,7 @@ struct LifeStagePill: View {
 struct DaySwitcher: View {
     @Binding var selection: Int
     let options: [HomeDayTabOption]
+    @Namespace private var marker
 
     var body: some View {
         HStack(spacing: 0) {
@@ -1493,7 +1434,7 @@ struct DaySwitcher: View {
     private func dayButton(_ option: HomeDayTabOption, padding: CGFloat, compact: Bool) -> some View {
         let isSelected = selection == option.dayOffset
         return Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) {
                 selection = option.dayOffset
             }
         } label: {
@@ -1514,13 +1455,16 @@ struct DaySwitcher: View {
             .frame(minHeight: 34)
             .background {
                 if isSelected {
+                    // One marker that travels between the days. Each of the
+                    // three candidate rows has its own, so they never mix.
                     RafeAdaptiveDayMarkerShape().fill(Theme.petal)
+                        .matchedGeometryEffect(id: "day-marker-\(Int(padding))", in: marker)
                 }
             }
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(Text(option.accessibilityLabel))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [.isButton])
     }
@@ -1578,8 +1522,8 @@ struct DailySummaryCard: View {
         .overlay(alignment: Alignment(horizontal: .leading, vertical: .growthBandTop)) {
             growthToast
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: gardenEnabled)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: growthStore.toastVisible)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: gardenEnabled)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: growthStore.toastVisible)
         .task(id: gardenEnabled) {
             guard gardenEnabled else { return }
             growthStore.sync(meals: growthMeals)

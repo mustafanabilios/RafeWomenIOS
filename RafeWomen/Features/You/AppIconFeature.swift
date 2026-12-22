@@ -515,7 +515,7 @@ struct AppIconRow: View {
             .padding(.vertical, 9)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("App icon, currently \(store.current.title), free")
         .sheet(isPresented: $showPicker) {

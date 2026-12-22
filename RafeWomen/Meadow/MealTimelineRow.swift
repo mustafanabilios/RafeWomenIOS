@@ -64,7 +64,7 @@ struct MealTimelineRow: View {
             .frame(minHeight: 58, alignment: .top)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint("Opens this meal for editing")
         .accessibilityIdentifier("mealTimelineRow-\(meal.id.uuidString)")

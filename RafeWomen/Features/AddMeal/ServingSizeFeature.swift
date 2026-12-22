@@ -108,7 +108,7 @@ struct ServingSizeCard: View {
                 .font(.rafeSerif(11.5, .semibold).italic())
                 .foregroundStyle(Color.rafeStroke)
                 .padding(.top, 8)
-                .animation(motionReduced ? nil : .easeOut(duration: 0.25), value: mood)
+                .animation(motionReduced ? nil : .smooth(duration: 0.25), value: mood)
         }
         .padding(18)
     }
@@ -268,7 +268,7 @@ struct ServingSizeCard: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.88)
-        .animation(motionReduced ? nil : .easeOut(duration: 0.2), value: multiplier)
+        .animation(motionReduced ? nil : .smooth(duration: 0.2), value: multiplier)
     }
 
     private var mood: String {

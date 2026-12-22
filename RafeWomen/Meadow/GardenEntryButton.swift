@@ -42,7 +42,7 @@ struct GardenEntryButton: View {
             )
             .scaleEffect(pressed ? 0.985 : 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .onLongPressGesture(minimumDuration: 0, maximumDistance: 40, perform: {},
                             onPressingChanged: { down in
             withAnimation(.spring(response: 0.28, dampingFraction: 0.7)) { pressed = down }

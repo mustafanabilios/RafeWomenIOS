@@ -92,7 +92,7 @@ struct BirthV2View: View {
                 .background(Capsule().fill(Color.rafeSurf))
                 .overlay(Capsule().strokeBorder(Color.rafeTrack, lineWidth: 1.2))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
     }
     private var stageLabel: String {
         switch data.stage {
@@ -218,7 +218,7 @@ struct BirthV2View: View {
                 }
                 .padding(16)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             if calcOpen {
                 VStack(alignment: .leading, spacing: 6) {
                     calcRow("· Resting energy (Mifflin-St Jeor): \(Int(data.bmr)) kcal.", 0)

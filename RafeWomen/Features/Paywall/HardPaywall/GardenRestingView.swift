@@ -84,7 +84,7 @@ struct GardenRestingView: View {
                         .frame(height: 56)
                         .background(Capsule().fill(Color.rafeBrand))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 HStack(spacing: 18) {
                     Button("Download my meals (PDF)") { exportMeals() }
                     Button("Restore") { restore() }
@@ -111,7 +111,7 @@ struct GardenRestingView: View {
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(Color.rafeSurf))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
                 .accessibilityLabel("Close")
                 .padding(.trailing, 16)
                 .padding(.top, 8)

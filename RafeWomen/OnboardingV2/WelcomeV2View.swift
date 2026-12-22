@@ -220,7 +220,7 @@ private struct WelcomeLogoOrbit: View {
                     .id(replayID)
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel("Replay Rafe logo animation")
             .onAppear {
                 if firstPlay { UserDefaults.standard.set(true, forKey: "rafe.logo.welcomePlayed") }

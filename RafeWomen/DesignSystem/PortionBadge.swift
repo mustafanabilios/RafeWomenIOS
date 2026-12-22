@@ -30,7 +30,7 @@ struct PortionBadge: View {
         Group {
             if let onTap {
                 Button(action: onTap) { capsule }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rafePress)
             } else {
                 capsule
             }

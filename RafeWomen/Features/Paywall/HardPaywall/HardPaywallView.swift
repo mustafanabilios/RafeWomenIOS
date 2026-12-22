@@ -134,7 +134,7 @@ struct HardPaywallView: View {
                     .background(Circle().fill(Color.rafeSurf))
                     .overlay(Circle().strokeBorder(Color.rafeHairline, lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel(asksBeforeLeaving ? "Back" : "Close")
             Spacer()
             PaywallFlowers()
@@ -275,7 +275,7 @@ struct HardPaywallView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
         .accessibilityHint(badge ?? "")
     }

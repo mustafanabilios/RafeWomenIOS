@@ -533,7 +533,7 @@ struct WelcomeFirstPageView: View {
                 .overlay(Capsule().strokeBorder(Color.rafeHairline, lineWidth: 1))
                 .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rafePress)
             .accessibilityLabel("Sign in with Apple")
 
             if let signInEcho {
@@ -560,7 +560,7 @@ struct WelcomeFirstPageView: View {
                 .frame(maxWidth: 300, minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Your garden stays on this device unless you turn on iCloud sync. Meal estimates use an AI service. Privacy Policy")
         .accessibilityAddTraits(.isLink)

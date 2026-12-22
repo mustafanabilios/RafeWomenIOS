@@ -265,7 +265,7 @@ struct ProfileLegacyView: View {
                     .foregroundStyle(RafeColor.textSecondary)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.rafePress)
         .rafeCard()
         .accessibilityHint(Text("Opens the reminders screen"))
     }
@@ -325,7 +325,7 @@ struct ProfileLegacyView: View {
                         .frame(height: 52)
                         .background(RoundedRectangle(cornerRadius: 14).fill(Color.black))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rafePress)
             }
         }
         .rafeCard()
