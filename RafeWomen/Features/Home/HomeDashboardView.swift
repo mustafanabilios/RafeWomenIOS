@@ -412,9 +412,7 @@ struct HomeDashboardView: View {
                 let totals = HomePresenter.totals(for: mealsForDay)
                 let flowers = seedFlowerCount
 
-                Color.clear
-                    .frame(height: 1)
-                    .accessibilityHidden(true)
+                mealLoggedListener
 
                 HomeHeader(
                     name: YouLogic.displayName(data),
@@ -496,20 +494,13 @@ struct HomeDashboardView: View {
                                 isInfoEnabled: target != nil,
                                 hasMeals: !mealsForDay.isEmpty,
                                 growthMeals: allMeals,
-                                visitor: GardenVisitors.visitor(on: selectedDate, loggedDays: loggedDayDates)
+                                visitor: visitorOfTheDay
                             )
                         }
                         .padding(.top, 18)
                         .transition(.opacity)
 
-                        if isToday, let afterLog {
-                            AfterLogCard(moment: afterLog) {
-                                withAnimation(reduceMotion ? nil : .rafeSpring) { self.afterLog = nil }
-                            }
-                            .id(afterLog.id)
-                            .padding(.top, 14)
-                            .transition(.opacity)
-                        }
+                        afterLogCard
 
                         graceCard
                             .padding(.top, 16)
@@ -519,11 +510,7 @@ struct HomeDashboardView: View {
                         .padding(.top, 12)
                         .transition(.opacity)
 
-                        if showsNotesInvite {
-                            RafeNotesInvite(onYes: acceptNotes, onNo: declineNotes)
-                                .padding(.top, 14)
-                                .transition(.opacity)
-                        }
+                        notesInvite
                     }
                 }
                 .overlay(alignment: .top) {
@@ -724,10 +711,6 @@ struct HomeDashboardView: View {
                 if let usualReceipt, fetchMeal(usualReceipt.mealID) == nil { self.usualReceipt = nil }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { notification in
-            guard let id = notification.object as? UUID else { return }
-            showAfterLog(id)
-        }
         .onChange(of: lifeStage) { _, newStage in
             if WaterGate.enabled, waterEnabled {
                 connectWaterStore(defaultGoal: Int(HydrationGoal.milliliters(for: newStage).rounded()))
@@ -894,6 +877,45 @@ struct HomeDashboardView: View {
             onLogUsual: logUsual,
             onUndoUsual: undoUsual
         )
+    }
+
+    /// The hairline at the top of the page, listening for meals logged in
+    /// Add meal and Talk. Kept out of `body`, which is long already.
+    private var mealLoggedListener: some View {
+        Color.clear
+            .frame(height: 1)
+            .accessibilityHidden(true)
+            .onReceive(NotificationCenter.default.publisher(for: .rafeMealLogged)) { notification in
+                guard let id = notification.object as? UUID else { return }
+                showAfterLog(id)
+            }
+    }
+
+    @ViewBuilder
+    private var afterLogCard: some View {
+        if isToday, let moment = afterLog {
+            AfterLogCard(moment: moment, onClose: closeAfterLog)
+                .id(moment.id)
+                .padding(.top, 14)
+                .transition(.opacity)
+        }
+    }
+
+    private func closeAfterLog() {
+        withAnimation(reduceMotion ? nil : .rafeSpring) { afterLog = nil }
+    }
+
+    @ViewBuilder
+    private var notesInvite: some View {
+        if showsNotesInvite {
+            RafeNotesInvite(onYes: acceptNotes, onNo: declineNotes)
+                .padding(.top, 14)
+                .transition(.opacity)
+        }
+    }
+
+    private var visitorOfTheDay: GardenVisitor? {
+        GardenVisitors.visitor(on: selectedDate, loggedDays: loggedDayDates)
     }
 
     // MARK: - Her usual, in one tap

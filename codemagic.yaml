@@ -51,9 +51,17 @@ workflows:
           grep -E 'CURRENT_PROJECT_VERSION|MARKETING_VERSION' "$PBX" | sort | uniq -c
       - name: Build IPA
         script: |
-          xcode-project build-ipa \
+          if ! xcode-project build-ipa \
             --project "$XCODE_PROJECT" \
-            --scheme "$XCODE_SCHEME"
+            --scheme "$XCODE_SCHEME"; then
+            # The summary above leaves the compiler's messages out. Print
+            # them from the full log, last, so they are easy to copy.
+            echo ""
+            echo "================ THE REAL ERRORS ================"
+            grep -hE "error: |Stack dump|Please submit a bug report" /tmp/xcodebuild_logs/*.log | sort -u | head -80 || true
+            echo "================================================="
+            exit 65
+          fi
       - name: Publish to App Store Connect
         script: |
           #!/usr/bin/env bash

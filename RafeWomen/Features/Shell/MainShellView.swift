@@ -99,7 +99,7 @@ struct MainShellView: View {
                 .toolbar(.hidden, for: .tabBar)
                 .hitchScreen("You")
         }
-        .background(ShellMealStatsObserver(stats: $mealStats))
+        .background(shellObservers)
         .environment(\.rafeWinter, WinterTouch.isOn(enabled: winterEnabled))
         .onAppear {
             HitchMeter.shared.resumeIfEnabled()
@@ -236,10 +236,6 @@ struct MainShellView: View {
             insightsOpenedFromNotification = true
             selection = .insights
         }
-        .onReceive(NotificationCenter.default.publisher(for: .rafeOpenHomeToday)) { _ in
-            homeDayOffset = 0
-            selection = .home
-        }
         .onReceive(NotificationCenter.default.publisher(for: .rafeControlWaterQueued)) { _ in
             reconcileWidgetLogs()
         }
@@ -257,6 +253,15 @@ struct MainShellView: View {
             return nil
         }
         return HomePresenter.date(forDayOffset: homeDayOffset)
+    }
+
+    /// Listeners with nothing to draw, kept out of `body`.
+    private var shellObservers: some View {
+        ShellMealStatsObserver(stats: $mealStats)
+            .onReceive(NotificationCenter.default.publisher(for: .rafeOpenHomeToday)) { _ in
+                homeDayOffset = 0
+                selection = .home
+            }
     }
 
     private func handleWidgetRequests() {

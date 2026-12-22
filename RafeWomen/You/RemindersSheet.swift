@@ -142,7 +142,7 @@ struct RemindersSheet: View {
 
     private var times: some View {
         VStack(alignment: .leading, spacing: 10) {
-            NoteArc(moments: moments, onAdd: add, onRemove: data.reminderTimes.isEmpty ? nil : remove)
+            NoteArc(moments: moments, onAdd: { add($0) }, onRemove: removeAction)
                 .frame(height: 156)
             Text(timesLine)
                 .font(.subheadline)
@@ -176,6 +176,12 @@ struct RemindersSheet: View {
             : "Ordinary meal times until Rafe learns yours. Each day picks a different moment. Tap the arc to choose your own."
     }
 
+    /// Only times she placed herself can be removed.
+    private var removeAction: ((Int) -> Void)? {
+        guard !data.reminderTimes.isEmpty else { return nil }
+        return { minute in remove(at: minute) }
+    }
+
     private func add(_ minute: Int) {
         guard !ownMinutes.contains(minute),
               let date = Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: .now) else { return }
@@ -184,7 +190,7 @@ struct RemindersSheet: View {
         save()
     }
 
-    private func remove(_ minute: Int) {
+    private func remove(at minute: Int) {
         guard let index = ownMinutes.firstIndex(of: minute) else { return }
         data.reminderTimes.remove(at: index)
         save()

@@ -112,7 +112,7 @@ enum RafeNoteBook {
     static let morning: [RafeNoteLine] = {
         var lines: [RafeNoteLine] = []
         lines.append(RafeNoteLine("am.visitor", about: 3, when: { $0.visitorYesterday != nil }) {
-            ("Yesterday’s flower had company", "\(($0.visitorYesterday?.phrase ?? "someone small").capitalizedFirst) came by. Come see.")
+            ("Yesterday’s flower had company", "\(($0.visitorYesterday?.phrase ?? "someone small").startingLarge) came by. Come see.")
         })
         lines.append(RafeNoteLine("am.full", about: 3, when: { $0.petalsYesterday >= 4 }) {
             ("That was a full flower", "\(min($0.petalsYesterday, 6)) petals from yesterday, all in one bloom.")
@@ -153,7 +153,7 @@ enum RafeNoteBook {
         var lines: [RafeNoteLine] = []
         // With her usual ready on Home
         lines.append(RafeNoteLine("meal.usual", about: 1, when: { $0.hasUsual }) {
-            ("\($0.meal.capitalizedFirst) around now?", "Your usual is one tap away.")
+            ("\($0.meal.startingLarge) around now?", "Your usual is one tap away.")
         })
         lines.append(RafeNoteLine("meal.usualOrNew", about: 1, when: { $0.hasUsual }) {
             ("The usual \($0.meal), or something new?", "Either way, it only takes a moment.")
@@ -191,7 +191,7 @@ enum RafeNoteBook {
             ("Did you get to eat?", "Even a quick \($0.meal) counts. One line is enough.")
         })
         lines.append(RafeNoteLine("season.turn", about: 2, when: { $0.season == .nursing }) {
-            ("Your turn to eat", "\($0.meal.capitalizedFirst) first. Rafe can wait.")
+            ("Your turn to eat", "\($0.meal.startingLarge) first. Rafe can wait.")
         })
 
         // By the time of day
@@ -251,8 +251,13 @@ enum RafeNoteBook {
     static var all: [RafeNoteLine] { morning + meals + welcome }
 }
 
-extension String {
-    var capitalizedFirst: String { self.prefix(1).uppercased() + self.dropFirst() }
+private extension String {
+    /// "lunch" → "Lunch". Its own name: the cycle screens already have a
+    /// `capitalizedFirst`, and Swift allows only one in the app.
+    var startingLarge: String {
+        guard let head = self.first else { return self }
+        return String(head).uppercased() + String(self.dropFirst())
+    }
 }
 
 // MARK: - The plan
