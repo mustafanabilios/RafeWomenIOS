@@ -16,6 +16,7 @@ Only state facts listed in `strategy/02-brand-kit.md` → "Facts we can say".
 | `calendar/calendar.csv` / `calendar.md` | The same plan for spreadsheets and humans |
 | `calendar/build_calendar.py` | Recomputes every date if the launch date changes: `python3 build_calendar.py --launch YYYY-MM-DD` |
 | `assets/` | Every image and video (paths in the calendar are relative to this folder) |
+| `assets/pov/` | 3 POV videos with an AI voice (v11 to v13). Captions, links and alt text in `assets/pov/pov.json`. See section 4c |
 | `copy/community-replies.md` | How to answer comments and DMs, with ready answers |
 | `copy/hooks-bank.md`, `copy/hooks-bank-v2.md` | Extra approved hooks for replies, quote posts and fill-in posts |
 | `copy/real-reviews.json`, `copy/real-comments.json` | Real reviews and comments, word for word, with permission (start empty). See `copy/real-words-README.md` |
@@ -60,6 +61,14 @@ Assets are served raw from GitHub at:
 - **Re-runs (Days 25 and 27):** pick the wave-2 slideshow with the most saves (then shares) from Days 3–17. Re-post it with slides 1 and 2 swapped and the same caption. Tell the human which one you chose and why.
 - **Reply cards (Days 10, 19) and review cards (Days 21, 28)** need approval. Collect 3 real candidates (link, exact words) for the human; render only after they confirm permission.
 - **Before Day 1 (Rafe is already live):** follow the warm-up in `strategy/08-wave-2-playbook.md` §6 only if a human says to start it.
+
+## 4c. POV videos (added 23 Dec 2026)
+
+- Three ready videos in `assets/pov/`: v11 breakfast like a text, v12 season of life, v13 over your calories. They are **not in the calendar**; use them as fill-in posts on TikTok, Reels, Shorts and X.
+- Take the caption, hashtags, link and alt text for your platform from `assets/pov/pov.json`. Section 3, rule 4 applies: never reword claims.
+- **Always turn on the platform's AI-generated label** (the voice is synthetic). If you can't set the label, don't post: ask a human.
+- The voice presents the app. It is not a user, so never present these as a review or someone's experience (hard rule 3).
+- At most one POV video per platform per day, and each video once per platform. Report the live URL to the human.
 
 ## 5. Replies and community
 

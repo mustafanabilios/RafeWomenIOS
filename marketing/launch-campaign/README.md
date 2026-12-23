@@ -4,6 +4,8 @@
 >
 > **الموجة الثانية (٩ ديسمبر ٢٠٢٦):** دراسة المنافسين (Cal AI، Noom، MyFitnessPal، Yazio، Finch، Flo، وتطبيقات السعرات حسب الدورة) في `strategy/07-competitor-study.md`، وخطة التنفيذ في `strategy/08-wave-2-playbook.md`، والمواد الجديدة في `assets/wave-2/`: ٨ سلايدشو تيك توك (٤٨ شريحة)، ٣ فيديوهات، و١٠ إعلانات. أُضيف ٢٥ منشور للتقويم (الحقل `wave: 2`).
 
+> **فيديوهات POV (٢٣ ديسمبر ٢٠٢٦):** ٣ فيديوهات بصوت AI وشاشات التطبيق الحقيقية في `assets/pov/`، والكابشنات في `assets/pov/pov.json`.
+
 **Campaign line:** Lose weight. Not yourself.
 **Promise:** Your calm nutrition companion through every season of you.
 **Goal:** 10,000+ downloads in 30 days · **Language:** English · **Hashtags:** #EverySeasonOfYou · #30DayGarden
@@ -61,6 +63,7 @@ source/                     the design system and build scripts that drew every 
 | `wave-2/slideshows/` | 8 slideshows, 48 slides | 1080×1920 | TikTok photo mode: quiz, listicle, tutorial, day-in-the-life, 2-slide before/after (never bodies) |
 | `wave-2/video/` | 3 films + covers | 1080×1920, 30 fps, with sound | Make a meal (20 s) · A real week (20.6 s) · Now on the App Store (10 s) |
 | `wave-2/ads/` | 10 ads, 36 files | feed, story, square (+ 1200×628 for 6) | Quiz · Real life moments · Relief · Now live |
+| `pov/` | 3 videos + covers | 1080×1920, 30 fps, with sound | POV set, AI voice over real app screens: Breakfast like a text (25 s) · Season of life (26.5 s) · Over your calories (24 s). Captions in `pov/pov.json`. AI label required |
 | `wave-2/templates/` | 3 | | Review and reply card layouts. Watermarked: never post |
 
 All app screens in the designs are redrawn from Rafe's real SwiftUI screens and theme values (Meadow Linen), with sample data for a user named "Maya".

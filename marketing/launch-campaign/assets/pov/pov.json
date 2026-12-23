@@ -1,0 +1,83 @@
+{
+  "meta": {
+    "set": "POV",
+    "added": "2026-12-23",
+    "version": 1,
+    "in_calendar": false,
+    "note": "Voice is AI-generated. Screens are real Rafe captures. A version with hands holding the phone may replace these files under the same names."
+  },
+  "items": [
+    {
+      "id": "v11",
+      "video": "assets/pov/v11-pov-breakfast-like-a-text.mp4",
+      "cover": "assets/pov/v11-pov-breakfast-like-a-text_cover.jpg",
+      "duration_s": 25.1,
+      "size": "1080x1920",
+      "language": "en",
+      "hook": "POV: you log breakfast like a text",
+      "link": "https://apps.apple.com/app/id6821346711",
+      "ai_label_required": true,
+      "requires_approval": false,
+      "status": "ready",
+      "captions": {
+        "tiktok": "Type it like you'd text it. Rafe breaks the plate down, and you can change any portion. Search \"Rafe\" on the App Store.",
+        "instagram": "Write your breakfast the way you'd text a friend.\nRafe estimates each item, you fix any portion that looks off, and the meal grows a flower. 🌸\n\nLink in bio.",
+        "x": "Log breakfast like a text: \"avocado and feta cheese with 1 pita bread.\" Rafe breaks it down, you fix the portions. https://apps.apple.com/app/id6821346711"
+      },
+      "hashtags": [
+        "#caloriecounting",
+        "#calorietracker",
+        "#EverySeasonOfYou"
+      ],
+      "alt_text": "Screen recording of Rafe with an AI voice. A meal is typed in plain words, analyzed into pita, feta and avocado, 484 kcal in total, then saved as a flower on the Home screen."
+    },
+    {
+      "id": "v12",
+      "video": "assets/pov/v12-pov-season-of-life.mp4",
+      "cover": "assets/pov/v12-pov-season-of-life_cover.jpg",
+      "duration_s": 26.5,
+      "size": "1080x1920",
+      "language": "en",
+      "hook": "POV: a calorie app asks what season of life you're in",
+      "link": "https://apps.apple.com/us/app/rafe-womens-calorie-tracker/id6821346711?ppid=a979c890-d174-4b92-9f74-4f78d25ce326",
+      "ai_label_required": true,
+      "requires_approval": false,
+      "status": "ready",
+      "captions": {
+        "tiktok": "Not \"how much do you want to lose?\" Rafe asks what season of life you're in. And while you're pregnant, it never sets a weight-loss goal. Search \"Rafe\" on the App Store.",
+        "instagram": "Rafe asks what season of life you're in: normal, cycle, pregnant or breastfeeding.\nWhile you're pregnant, it never sets a weight-loss goal. Your doctor always comes first. 🤍\n\nLink in bio.",
+        "x": "Rafe asks what season of life you're in. While you're pregnant, it never sets a weight-loss goal. Your doctor always comes first. https://apps.apple.com/us/app/rafe-womens-calorie-tracker/id6821346711?ppid=a979c890-d174-4b92-9f74-4f78d25ce326"
+      },
+      "hashtags": [
+        "#pregnancynutrition",
+        "#pregnancy",
+        "#EverySeasonOfYou"
+      ],
+      "alt_text": "Screen recording of Rafe with an AI voice. The question \"What season of life are you in?\" is answered with Pregnant, week 12, then the breastfeeding option is shown."
+    },
+    {
+      "id": "v13",
+      "video": "assets/pov/v13-pov-over-your-calories.mp4",
+      "cover": "assets/pov/v13-pov-over-your-calories_cover.jpg",
+      "duration_s": 23.8,
+      "size": "1080x1920",
+      "language": "en",
+      "hook": "POV: you went over your calories",
+      "link": "https://apps.apple.com/app/id6821346711",
+      "ai_label_required": true,
+      "requires_approval": false,
+      "status": "ready",
+      "captions": {
+        "tiktok": "Went over? That day's flower gets a coral heart. No red alarm. Search \"Rafe\" on the App Store.",
+        "instagram": "One big dinner. No red alarm.\nIn Rafe, the day you go over gets a coral heart in the middle of its flower. Days you skip rest as seeds. Your garden is still there. 🧡\n\nLink in bio.",
+        "x": "Went over your calories? In Rafe that day's flower gets a coral heart, not a red alarm. https://apps.apple.com/app/id6821346711"
+      },
+      "hashtags": [
+        "#mindfuleating",
+        "#caloriecounting",
+        "#EverySeasonOfYou"
+      ],
+      "alt_text": "Screen recording of Rafe with an AI voice. The garden calendar opens, one day over the target shows a flower with a coral centre, and skipped days show as seeds."
+    }
+  ]
+}
