@@ -23,6 +23,7 @@ struct NutritionLabelFormView: View {
     var onAdd: ((String, Double, Double, Double, Double, Double) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.rafeStage) private var stage
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var gk = Gatekeeper.shared
@@ -290,10 +291,7 @@ struct NutritionLabelFormView: View {
 
     private var sheetDetents: Set<PresentationDetent> {
         let needed = max(contentHeight + bottomInset, 380)
-        let screen = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first?.screen.bounds.height ?? .greatestFiniteMagnitude
-        return needed > screen * 0.9 ? [.large] : [.height(needed)]
+        return needed > (stage.sheetHeightLimit ?? .greatestFiniteMagnitude) ? [.large] : [.height(needed)]
     }
 
     // MARK: - Initial values

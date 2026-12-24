@@ -11,6 +11,10 @@
 //  last card never gets buried. The Add Meal sheet logs into the day
 //  Home is currently showing (Today, Yesterday or 2 days ago).
 //
+//  On an iPhone Duo and on iPad the same bar stands on the side instead
+//  (DesignSystem/Stage). The screens decide for themselves what a second
+//  page shows; the shell only gives them the room.
+//
 
 import SwiftUI
 import SwiftData
@@ -43,6 +47,7 @@ struct MainShellView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.rafeStage) private var stage
     @Query private var profiles: [WomanProfile]
     /// Badge and gate numbers. A small observer keeps them current, so the
     /// shell (and every tab under it) doesn't redraw for each meal change.
@@ -67,7 +72,9 @@ struct MainShellView: View {
                     showsStageSwitch = true
                 }
             )
-            .environment(\.rafeIsCovered, isAddMealPresented || isTalkToLogPresented)
+            // With two pages Home stays in view beside Add meal, and answers.
+            .environment(\.rafeIsCovered, (isAddMealPresented && !stage.isBook) || isTalkToLogPresented)
+            .allowsHitTesting(!isAddMealPresented)
             .rafeTabArrival(isActive: selection == .home)
             .tabItem {
                 Label("Home", systemImage: "house")
@@ -113,7 +120,10 @@ struct MainShellView: View {
             handleWidgetRequests()
             reconcileWidgetLogs()
         }
-        .task { RafeCloudSyncEngine.shared.start(container: modelContext.container, settingsData: settingsData) }
+        .task {
+            guard !RafeRun.isRehearsal else { return }
+            RafeCloudSyncEngine.shared.start(container: modelContext.container, settingsData: settingsData)
+        }
         .onChange(of: selection) { _, _ in
             RafePerf.event("Navigation.tabSwitch")
         }
@@ -121,6 +131,7 @@ struct MainShellView: View {
             if phase == .active {
                 reconcileWidgetLogs()
                 RafePerf.event("CloudSync.foreground")
+                guard !RafeRun.isRehearsal else { return }
                 Task { await RafeCloudSyncEngine.shared.syncNow() }
             }
         }
@@ -177,26 +188,14 @@ struct MainShellView: View {
                 }
             }
         }
-        .sheet(isPresented: $showPaywall) {
+        .rafePageSheet(isPresented: $showPaywall) {
             PatronPaywallView(coordinator: paywallCoordinator)
                 .rafeCenteredContent()
                 .presentationDetents([.large])
                 .presentationBackground(Color.rafeLinen)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            LiquidGlassBar(
-                selection: rafeTabBinding,
-                onAdd: { isAddMealPresented = true },
-                onTalk: requestTalkToLog,
-                mealsToday: mealStats.todayCount,
-                growthNamespace: growth
-            )
-            .padding(.bottom, 6)
-            .opacity(waterExperiencePresented ? 0 : 1)
-            .allowsHitTesting(!waterExperiencePresented)
-            .accessibilityHidden(waterExperiencePresented)
-        }
-        .sheet(isPresented: $isAddMealPresented) {
+        .modifier(RafeShellBars { axis in glassBar(axis) })
+        .rafePageSheet(isPresented: $isAddMealPresented) {
             // The sheet opens preselected to the current-time meal using
             // the app's existing default-by-time logic, and logs into the
             // day the user is looking at (nil = now for Today).
@@ -206,10 +205,11 @@ struct MainShellView: View {
                 onTalk: openTalkFromAddMeal
             )
             .rafeCenteredContent()
+            .rafeKeepsPageInView()
             .hitchScreen("Add meal")
             .rafeGrows(from: growth, enabled: addMealGrows)
         }
-        .sheet(isPresented: $showsStageSwitch) {
+        .rafePageSheet(isPresented: $showsStageSwitch) {
             if let profile = profiles.max(by: { $0.updatedAt < $1.updatedAt }) {
                 StageSwitchFlow(
                     profile: profile,
@@ -221,7 +221,7 @@ struct MainShellView: View {
         }
         .fullScreenCover(isPresented: $isTalkToLogPresented) {
             TalkToLogView(entryDate: addMealEntryDate)
-                .rafeCenteredContent()
+                .rafeBookContent()
         }
         // A tapped life-stage notification lands on Home with the
         // life-stage tab selected (only when a stage is actually active).
@@ -239,7 +239,24 @@ struct MainShellView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeControlWaterQueued)) { _ in
             reconcileWidgetLogs()
         }
-        .rafeCenteredContent()
+    }
+
+    /// The tabs and the + button: across the bottom, or down the side.
+    /// The water screen covers the bottom bar on a phone; the side bar has
+    /// its own column and stays.
+    private func glassBar(_ axis: Axis) -> some View {
+        let isCovered = waterExperiencePresented && axis == .horizontal
+        return LiquidGlassBar(
+            selection: rafeTabBinding,
+            onAdd: { isAddMealPresented = true },
+            onTalk: requestTalkToLog,
+            mealsToday: mealStats.todayCount,
+            growthNamespace: growth,
+            axis: axis
+        )
+        .opacity(isCovered ? 0 : 1)
+        .allowsHitTesting(!isCovered)
+        .accessibilityHidden(isCovered)
     }
 
     /// Meals opened while Home shows a past day are logged for that day;
@@ -262,7 +279,31 @@ struct MainShellView: View {
                 homeDayOffset = 0
                 selection = .home
             }
+            #if DEBUG
+            .task { await rehearse() }
+            #endif
     }
+
+    #if DEBUG
+    /// Opens the screen the cloud check asked for.
+    private func rehearse() async {
+        guard let screen = RafeRehearsal.screen else { return }
+        RafeRehearsal.turnIfAsked()
+        try? await Task.sleep(for: .seconds(2.2))
+        switch screen {
+        case .onboarding, .home, .history, .target, .resting: break
+        case .stage: homeDayOffset = 2
+        case .water: NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
+        case .add, .review: isAddMealPresented = true
+        case .insights, .garden, .macros, .weight, .rhythm: selection = .insights
+        case .you, .levels: selection = .profile
+        case .logWeight:
+            settingsData.showLogWeightRequested = true
+            selection = .profile
+        case .plans: showPaywall = true
+        }
+    }
+    #endif
 
     private func handleWidgetRequests() {
         if settingsData.focusHomeRequested {

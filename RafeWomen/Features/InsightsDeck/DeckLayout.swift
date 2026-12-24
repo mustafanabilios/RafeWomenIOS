@@ -45,26 +45,60 @@ struct DeckMetrics: Equatable {
     /// The full-detent drag zone at the top of the sheet, in points.
     static let handleZoneHeight: CGFloat = 104
 
-    let canvas: CGSize
+    /// The header's bottom edge. A closed card never rises above it.
+    static let headerBottom: CGFloat = 64
+    /// The page dots under the card, when no bar floats over the page.
+    static let dotsRoom: CGFloat = 44
 
-    init(canvas: CGSize) {
+    let canvas: CGSize
+    /// True where the tabs stand on the side (an iPhone Duo, an open book),
+    /// so the card can use the whole height of the page.
+    let bottomIsFree: Bool
+
+    init(canvas: CGSize, bottomIsFree: Bool = false) {
         self.canvas = CGSize(width: max(canvas.width, 1), height: max(canvas.height, 1))
+        self.bottomIsFree = bottomIsFree
     }
 
-    var cardWidth: CGFloat { canvas.width * Self.windowWidth }
-    var cardHeight: CGFloat { canvas.height * Self.windowHeight }
+    /// Where the closed card's middle sits.
+    private var centerY: CGFloat {
+        bottomIsFree
+            ? max((Self.headerBottom + canvas.height - Self.dotsRoom) / 2, 1)
+            : canvas.height * (Self.windowY + Self.windowHeight / 2)
+    }
+    /// The card as it is really drawn: the 390 x 728 poster at card width.
+    private var naturalCardHeight: CGFloat {
+        canvas.width * Self.windowWidth * 728 / 390
+    }
+    /// 1 on every tall phone. On a page that is short for its width the
+    /// closed card shrinks to stay under the header.
+    var fit: CGFloat {
+        let room = max((centerY - Self.headerBottom) * 2, 1)
+        return min(1, room / max(naturalCardHeight, 1))
+    }
+
+    var cardWidth: CGFloat { canvas.width * Self.windowWidth * fit }
+    var cardHeight: CGFloat {
+        bottomIsFree ? naturalCardHeight * fit : canvas.height * Self.windowHeight
+    }
     var cardCornerRadius: CGFloat { Self.cornerRadius }
     /// The 390 × 728 artwork canvas is scaled into the closed card window by width.
     var closedCardScale: CGFloat { cardWidth / max(canvas.width, 1) }
     var posterSize: CGSize {
         CGSize(width: canvas.width, height: canvas.width * 728 / 390)
     }
-    var step: CGFloat { max(canvas.width * Self.stepFraction, 1) }
+    var step: CGFloat { max(canvas.width * Self.stepFraction * fit, 1) }
     var windowOrigin: CGPoint {
-        CGPoint(x: canvas.width * Self.windowX, y: canvas.height * Self.windowY)
+        CGPoint(x: cardCenter.x - cardWidth / 2, y: cardCenter.y - cardHeight / 2)
     }
     var cardCenter: CGPoint {
-        CGPoint(x: windowOrigin.x + cardWidth / 2, y: windowOrigin.y + cardHeight / 2)
+        CGPoint(x: canvas.width * (Self.windowX + Self.windowWidth / 2), y: centerY)
+    }
+    /// The page dots, just under the card.
+    var dotsTop: CGFloat {
+        bottomIsFree
+            ? centerY + naturalCardHeight * fit / 2 + 14
+            : windowOrigin.y + cardHeight + 18
     }
     var halfTop: CGFloat { canvas.height * Self.halfTopFraction }
     var titleFontSize: CGFloat { canvas.width * Self.titleFontFraction }

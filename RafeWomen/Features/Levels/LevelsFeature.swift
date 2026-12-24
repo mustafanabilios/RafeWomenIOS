@@ -751,6 +751,8 @@ private struct LevelRewardTile: View {
 struct LevelsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// `stage` is already her level's stage in this file.
+    @Environment(\.rafeStage) private var room
     @ObservedObject private var store: LevelStore
     @State private var themeStore = ThemeStore.shared
     @State private var infoOpen = false
@@ -779,18 +781,24 @@ struct LevelsView: View {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
                 navigationBar
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
-                        hero
-                        if infoOpen { infoCard.transition(reduceMotion ? .identity : .opacity) }
-                        rewardsHeader
-                        filterChips
-                        stageRail
-                        footnote
+                RafeBookSpread {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 16) {
+                            hero
+                            if infoOpen { infoCard.transition(reduceMotion ? .identity : .opacity) }
+                            if !room.isBook { rewards }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .padding(.bottom, 24)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
+                } second: {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 16) { rewards }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 8)
+                            .padding(.bottom, 24)
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -855,8 +863,18 @@ struct LevelsView: View {
             .accessibilityLabel(infoOpen ? "Hide level guide" : "Show level guide")
         }
         .padding(.horizontal, 20)
-        .padding(.top, 6)
+        .padding(.top, 6 + room.topClearance)
         .padding(.bottom, 8)
+    }
+
+    /// What each level opens: under the wheel on a phone, beside it with two
+    /// pages.
+    @ViewBuilder
+    private var rewards: some View {
+        rewardsHeader
+        filterChips
+        stageRail
+        footnote
     }
 
     private var hero: some View {

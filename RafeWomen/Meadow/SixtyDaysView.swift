@@ -58,7 +58,7 @@ struct SixtyDaysView: View {
             guard !isPreview else { return }
             Task { await reload() }
         }
-        .sheet(item: $editingMeal) { meal in
+        .rafePageSheet(item: $editingMeal) { meal in
             MealQuickEditSheet(meal: meal) {
                 try? MealRepository(modelContext: modelContext).update(meal)
             }

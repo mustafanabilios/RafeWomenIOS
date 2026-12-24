@@ -749,7 +749,7 @@ struct WaterExperienceView: View {
             WaterDiagnostics.log("WATER:experience-overlay")
         }
         .onDisappear { experienceVisible = false }
-        .sheet(item: $presentedSheet) { sheet in
+        .rafePageSheet(item: $presentedSheet) { sheet in
             switch sheet {
             case .customAmount:
                 WaterCustomAmountSheet { amount in

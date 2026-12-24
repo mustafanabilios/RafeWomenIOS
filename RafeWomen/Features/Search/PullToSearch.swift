@@ -338,7 +338,7 @@ struct HistoryPanel: View {
                 withAnimation(PullMotion.anim(PullMotion.bloom)) { rowsAppeared = true }
             }
         }
-        .sheet(item: $choosing) { entry in
+        .rafePageSheet(item: $choosing) { entry in
             PortionPickerSheet(
                 title: "How much did you eat?",
                 subtitle: "One serving is \(entry.baseKcal) kcal — slide to match your plate.",

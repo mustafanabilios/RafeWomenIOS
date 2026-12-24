@@ -432,6 +432,7 @@ struct CycleStudioView: View {
     @Bindable var model: CycleStudioModel
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.rafeStage) private var stage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CycleFertileReminder.showFertilityKey) private var showFertility = true
 
@@ -450,34 +451,54 @@ struct CycleStudioView: View {
 
     private var forecast: CycleForecast { model.forecast }
 
+    /// Under today's ring on a phone, beside it with two pages.
+    @ViewBuilder
+    private var monthAndHistory: some View {
+        if forecast.hasData {
+            calories
+        }
+        calendarCard
+        if forecast.hasData {
+            historyCard
+        }
+        Text(CycleText.notBirthControl)
+            .font(.themeSans(size: 12, weight: .regular))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .multilineTextAlignment(.center)
+            .padding(.top, 4)
+            .padding(.bottom, 90)
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             Theme.background.ignoresSafeArea()
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    header
-                    hero
-                    if forecast.hasData {
-                        numbers
-                        calories
+            RafeBookSpread {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        header
+                        hero
+                        if forecast.hasData {
+                            numbers
+                        }
+                        if !stage.isBook { monthAndHistory }
                     }
-                    calendarCard
-                    if forecast.hasData {
-                        historyCard
-                    }
-                    Text(CycleText.notBirthControl)
-                        .font(.themeSans(size: 12, weight: .regular))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 4)
-                        .padding(.bottom, 90)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8 + stage.topClearance)
+                    .padding(.bottom, stage.isBook ? 28 : 0)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
+                .scrollIndicators(.hidden)
+            } second: {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        monthAndHistory
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8 + stage.topClearance)
+                }
+                .scrollIndicators(.hidden)
             }
-            .scrollIndicators(.hidden)
 
             if let undo = model.undo {
                 CycleUndoBar(message: undo.message, onUndo: undo.revert) {
@@ -485,15 +506,16 @@ struct CycleStudioView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
+                .rafeOverSecondPage(besideRail: false)
             }
         }
         .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85), value: forecast.snapshot)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.undo != nil)
         // The Home card underneath plays the save haptic, once.
-        .sheet(isPresented: $showingSettings) {
+        .rafePageSheet(isPresented: $showingSettings) {
             CycleStudioSettings(model: model)
         }
-        .sheet(item: $pickingDate) { purpose in
+        .rafePageSheet(item: $pickingDate) { purpose in
             CycleDatePickSheet(model: model, purpose: purpose) { day in
                 pickingDate = nil
                 perform(purpose, on: day)
@@ -501,7 +523,7 @@ struct CycleStudioView: View {
             .presentationDetents([.large])
         }
         .cycleStartConflictAlert(model: model, conflict: $conflict)
-        .sheet(item: $editingPeriod) { edit in
+        .rafePageSheet(item: $editingPeriod) { edit in
             CyclePeriodEditSheet(model: model, edit: edit)
         }
         .hitchScreen("My cycle")
@@ -1300,7 +1322,7 @@ struct CycleStudioSettings: View {
             .onChange(of: showFertility) { _, _ in
                 CycleFertileReminder.reschedule(forecast: model.forecast)
             }
-            .sheet(item: $editingPeriod) { edit in
+            .rafePageSheet(item: $editingPeriod) { edit in
                 CyclePeriodEditSheet(model: model, edit: edit)
             }
             .navigationTitle("Cycle settings")

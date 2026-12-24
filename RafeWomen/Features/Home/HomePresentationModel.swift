@@ -17,6 +17,15 @@ struct HomeDayTotals: Equatable {
     var proteinGrams: Double = 0
     var carbohydrateGrams: Double = 0
     var fatGrams: Double = 0
+
+    func adding(_ other: HomeDayTotals) -> HomeDayTotals {
+        HomeDayTotals(
+            calories: calories + other.calories,
+            proteinGrams: proteinGrams + other.proteinGrams,
+            carbohydrateGrams: carbohydrateGrams + other.carbohydrateGrams,
+            fatGrams: fatGrams + other.fatGrams
+        )
+    }
 }
 
 /// One macro column of the summary card.

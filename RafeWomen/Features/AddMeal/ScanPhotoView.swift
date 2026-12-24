@@ -88,7 +88,7 @@ struct ScanPhotoView: View {
         .onReceive(busyPollTimer) { _ in
             if isAnalyzing { busyPoll += 1 }
         }
-        .sheet(isPresented: $showAIConsent, onDismiss: {
+        .rafePageSheet(isPresented: $showAIConsent, onDismiss: {
             if !AIConsent.granted { pickerItem = nil }
         }) {
             AIConsentSheet(onAllow: {

@@ -1,0 +1,186 @@
+//
+//  RafeStageTests.swift
+//  RafeWomenTests
+//
+//  The rooms Rafe has to fit, with the sizes measured on each device. If a
+//  change to RafeStage moves one of these, a real screen moves with it.
+//
+
+import SwiftUI
+import Testing
+@testable import RafeWomen
+
+struct RafeStageTests {
+
+    private func stage(
+        _ width: CGFloat, _ height: CGFloat,
+        top: CGFloat = 0, leading: CGFloat = 0, bottom: CGFloat = 0, trailing: CGFloat = 0
+    ) -> RafeStage {
+        RafeStage(
+            window: CGSize(width: width, height: height),
+            insets: EdgeInsets(top: top, leading: leading, bottom: bottom, trailing: trailing)
+        )
+    }
+
+    private var iPhone: RafeStage { stage(402, 874, top: 62, bottom: 34) }
+    private var duoClosed: RafeStage { stage(466, 678, bottom: 34, trailing: 84) }
+    private var duoOpen: RafeStage { stage(951, 669, bottom: 34, trailing: 84) }
+    private var duoUpright: RafeStage { stage(669, 951, top: 82, bottom: 34) }
+    private var iPad13Portrait: RafeStage { stage(1032, 1376, top: 24, bottom: 20) }
+    private var iPad11Portrait: RafeStage { stage(834, 1210, top: 24, bottom: 20) }
+    private var iPad11Landscape: RafeStage { stage(1210, 834, top: 24, bottom: 20) }
+    private var iPadMiniPortrait: RafeStage { stage(744, 1133, top: 24, bottom: 20) }
+    private var iPadMiniLandscape: RafeStage { stage(1133, 744, top: 24, bottom: 20) }
+
+    @Test func everyIPhoneKeepsOnePageAndTheBottomBar() {
+        for size in [(375, 667), (375, 812), (402, 874), (420, 912), (440, 956)] {
+            let phone = stage(CGFloat(size.0), CGFloat(size.1), top: 59, bottom: 34)
+            #expect(!phone.isBook)
+            #expect(!phone.usesRail)
+            #expect(phone.railReserve == 0)
+            #expect(phone.bottomClearance(160) == 160)
+            #expect(phone.topClearance == 0)
+        }
+    }
+
+    @Test func theClosedDuoIsOnePageWithTheBarInItsColumn() {
+        #expect(!duoClosed.isBook)
+        #expect(duoClosed.usesRail == RafeStage.railOnClosedDuo)
+        #expect(duoClosed.railSide == .trailing)
+        #expect(duoClosed.railColumnWidth == 84)
+        #expect(duoClosed.railReserve == 0)
+    }
+
+    @Test func theOpenDuoIsABookThatSplitsOnTheFold() {
+        #expect(duoOpen.isBook)
+        #expect(duoOpen.usesRail)
+        #expect(duoOpen.firstPageWidth(besideRail: true) == 475.5)
+        #expect(duoOpen.firstPageWidth(besideRail: false) == 475.5)
+        #expect(duoOpen.railReserve == 0)
+        #expect(duoOpen.topClearance > 0)
+    }
+
+    @Test func theOpenDuoHeldUprightIsOnePage() {
+        #expect(!duoUpright.isBook)
+        #expect(!duoUpright.usesRail)
+    }
+
+    @Test func twoAppsSideBySideOnADuoAreOnePageEach() {
+        let left = stage(475, 669, leading: 84)
+        let right = stage(475, 669, trailing: 84)
+        #expect(!left.isBook && !right.isBook)
+        #expect(left.railSide == .leading)
+        #expect(right.railSide == .trailing)
+    }
+
+    @Test func iPadIsABookWhereTwoPagesFit() {
+        for pad in [iPad13Portrait, iPad11Portrait, iPad11Landscape, iPadMiniLandscape] {
+            #expect(pad.isBook)
+            #expect(pad.usesRail)
+            #expect(pad.railReserve == RafeStage.ownRailWidth)
+            let page = pad.firstPageWidth(besideRail: true) ?? 0
+            #expect(page >= RafeStage.minimumPageWidth)
+            #expect(page * 2 + RafeStage.ownRailWidth == pad.window.width)
+        }
+        #expect(!iPadMiniPortrait.isBook)
+        #expect(!iPadMiniPortrait.usesRail)
+    }
+
+    @Test func aShortWindowNeverSplits() {
+        #expect(!stage(1200, 420).isBook)
+    }
+
+    @Test func aSheetIsAlwaysOnePage() {
+        let sheet = duoOpen.insideSheet
+        #expect(!sheet.isBook)
+        #expect(!sheet.usesRail)
+        #expect(sheet.hasRoomForTwo)
+        #expect(sheet.firstPageWidth(besideRail: false) == nil)
+    }
+
+    @Test func theOffSwitchPutsEveryoneOnOnePage() {
+        var off = duoOpen
+        off.allowsBook = false
+        #expect(!off.isBook)
+        #expect(!off.usesRail)
+        #expect(!off.hasRoomForTwo)
+    }
+
+    @Test func theOffSwitchWearsOffByItself() throws {
+        let defaults = try #require(UserDefaults(suiteName: "RafeStageTests.\(UUID().uuidString)"))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(RafeStageSwitch.allowsBook(defaults: defaults, now: now))
+        defaults.set(now.timeIntervalSince1970, forKey: RafeStageSwitch.key)
+        #expect(!RafeStageSwitch.allowsBook(defaults: defaults, now: now.addingTimeInterval(3600)))
+        #expect(RafeStageSwitch.allowsBook(defaults: defaults, now: now.addingTimeInterval(4 * 86_400)))
+    }
+
+    @Test func measuringAddsTheInsetsBackAndRounds() {
+        let measured = RafeStage.measured(
+            size: CGSize(width: 866.98, height: 634.6),
+            insets: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84.02),
+            allowsBook: true
+        )
+        #expect(measured.window == CGSize(width: 951, height: 669))
+        #expect(measured.insets.trailing == 84)
+        #expect(measured.isBook)
+    }
+
+    @Test func theLeavesGrowOnlyWhenADuoOpens() {
+        #expect(RafeUnfoldLeaves.plays(from: duoClosed, to: duoOpen))
+        #expect(!RafeUnfoldLeaves.plays(from: RafeStage(), to: duoOpen))
+        #expect(!RafeUnfoldLeaves.plays(from: duoOpen, to: duoClosed))
+        #expect(!RafeUnfoldLeaves.plays(from: iPadMiniPortrait, to: iPadMiniLandscape))
+    }
+
+    /// The closed Insights card sits between the header and the dots on every
+    /// page, with nothing behind the title and nothing cut off.
+    @Test func theInsightsCardFitsEveryPage() {
+        let pages: [(CGFloat, CGFloat, Bool)] = [
+            (382, 644, true), (475.5, 635, true), (600, 835, false),
+            (557, 790, true), (369, 1166, true), (468, 1332, true), (375, 647, false),
+        ]
+        for (width, height, bottomIsFree) in pages {
+            let deck = DeckMetrics(canvas: CGSize(width: width, height: height), bottomIsFree: bottomIsFree)
+            let drawn = deck.posterSize.height * deck.closedCardScale
+            #expect(deck.cardCenter.y - drawn / 2 >= DeckMetrics.headerBottom - 1)
+            #expect(deck.cardCenter.y + drawn / 2 <= height)
+            #expect(deck.cardWidth <= width)
+            #expect(deck.dotsTop < height)
+        }
+    }
+
+    @Test func nothingIsAssumedBeforeTheFirstMeasurement() {
+        let empty = RafeStage()
+        #expect(!empty.isBook)
+        #expect(!empty.usesRail)
+        #expect(empty.sheetHeightLimit == nil)
+        #expect(empty.topClearance == 0)
+    }
+
+    /// The day with a plate in it: the review wins over the answer card, and
+    /// a saved plate is never counted twice.
+    @MainActor
+    @Test func theDayAnswersWhileAMealIsReviewed() {
+        let glimpse = MealGlimpse()
+        #expect(glimpse.totals == nil)
+
+        var plate = MealDraft()
+        plate.calories = 400
+        plate.proteinGrams = 20
+        glimpse.show(plate, from: .answer)
+        #expect(glimpse.totals?.calories == 400)
+
+        plate.calories = 600
+        glimpse.show(plate, from: .review)
+        #expect(glimpse.totals?.calories == 600)
+        glimpse.show(nil, from: .review)
+        #expect(glimpse.totals?.calories == 400)
+
+        glimpse.clear()
+        #expect(glimpse.totals == nil)
+
+        let day = HomeDayTotals(calories: 900, proteinGrams: 40)
+        #expect(day.adding(HomeDayTotals(calories: 400, proteinGrams: 20)) == HomeDayTotals(calories: 1300, proteinGrams: 60))
+    }
+}

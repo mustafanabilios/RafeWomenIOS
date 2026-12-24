@@ -75,7 +75,7 @@ struct StageSwitchFlow: View {
         } message: {
             Text("Your logs stay safe.")
         }
-        .sheet(isPresented: $showsDateAsk) {
+        .rafePageSheet(isPresented: $showsDateAsk) {
             missingDateSheet
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.hidden)

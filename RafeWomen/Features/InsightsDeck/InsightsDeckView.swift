@@ -30,6 +30,7 @@ struct InsightsDeckView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.rafeStage) private var stage
 
     let isVisible: Bool
     let openedFromNotification: Bool
@@ -122,12 +123,37 @@ struct InsightsDeckView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let metrics = DeckMetrics(canvas: proxy.size)
+            let deckWidth = stage.firstPageWidth(besideRail: true) ?? proxy.size.width
+            let metrics = DeckMetrics(
+                canvas: CGSize(width: deckWidth, height: proxy.size.height),
+                bottomIsFree: stage.usesRail
+            )
             let safeAreaTopInset = proxy.safeAreaInsets.top
             ZStack(alignment: .topLeading) {
                 InsightsDeckPalette.page.ignoresSafeArea()
 
-                browseLayer(metrics: metrics, safeAreaTopInset: safeAreaTopInset)
+                HStack(spacing: 0) {
+                    browseLayer(metrics: metrics, safeAreaTopInset: safeAreaTopInset)
+                        .frame(width: deckWidth)
+                        .overlay(alignment: .trailing) {
+                            // The next card fades out before the fold.
+                            if stage.isBook {
+                                LinearGradient(
+                                    colors: [InsightsDeckPalette.page.opacity(0), InsightsDeckPalette.page],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                                .frame(width: 32)
+                                .allowsHitTesting(false)
+                            }
+                        }
+                    if stage.isBook {
+                        readingPage(size: CGSize(
+                            width: max(proxy.size.width - deckWidth - stage.railReserve, 1),
+                            height: proxy.size.height
+                        ))
+                    }
+                }
 
                 if let openedCard, let detailPresentation {
                     InsightsCardDetail(
@@ -167,7 +193,7 @@ struct InsightsDeckView: View {
                     .zIndex(10)
                 }
 
-                if isAllProLockout {
+                if isAllProLockout, !stage.isBook {
                     allProGateOverlay(size: proxy.size)
                         .zIndex(20)
                 }
@@ -186,6 +212,9 @@ struct InsightsDeckView: View {
             }
         }
         .background(InsightsDeckPalette.page)
+        .onChange(of: stage.isBook) { _, isBook in
+            if isBook { settleIntoBook() }
+        }
         .fullScreenCover(isPresented: $showingWeightPath) {
             WeightJourneyPage()
                 .environmentObject(settingsData)
@@ -200,6 +229,11 @@ struct InsightsDeckView: View {
             if isRetry { completedRetryRevision = key.retryRevision }
         }
         .task(id: entranceKey) {
+            #if DEBUG
+            if let card = RafeRehearsal.insightsCard, let index = cards.firstIndex(of: card) {
+                currentIndex = index
+            }
+            #endif
             guard isVisible else {
                 openTask?.cancel()
                 settleOpenIfNeeded()
@@ -562,6 +596,76 @@ struct InsightsDeckView: View {
         }
     }
 
+    // MARK: - The second page
+
+    /// With two pages, the card in the middle of the deck is always open on
+    /// the page beside it: the same content its sheet holds on a phone.
+    @ViewBuilder
+    private func readingPage(size: CGSize) -> some View {
+        if isAllProLockout {
+            allProGateOverlay(size: size)
+                .frame(width: size.width, height: size.height)
+        } else {
+            let card = currentCard
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(card.title)
+                        .font(.rafeSerif(32, .semibold))
+                        .foregroundStyle(InsightsDeckPalette.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    InsightsSheetBody(
+                        content: sheetContent(for: card),
+                        macroExtraGrams: $macroExtraGrams,
+                        macroRange: $macroRange,
+                        reduceMotion: reduceMotion,
+                        onRetry: retry,
+                        onOpenLightnessPath: { showingWeightPath = true },
+                        onSelectSummaryTile: selectSummaryTile
+                    )
+                    .equatable()
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 8 + stage.topClearance)
+                .padding(.bottom, stage.bottomClearance(160))
+                .frame(maxWidth: RafeStage.pageContentWidth)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .background(alignment: .top) {
+                LinearGradient(
+                    colors: [InsightsDeckPalette.sheetTint(for: card), .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 240)
+                .accessibilityHidden(true)
+            }
+            // The deck's neighbours must not show through the words.
+            .background(InsightsDeckPalette.page.ignoresSafeArea(edges: .vertical))
+            .id(card)
+            .transition(.opacity)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.28), value: card)
+            .frame(width: size.width)
+            .opacity(deckIsDealingIn || introDirector.isSettled ? 1 : 0)
+        }
+    }
+
+    /// She unfolded the phone while a card's sheet was up. Its content is now
+    /// on the second page, so the sheet and the big poster simply go.
+    private func settleIntoBook() {
+        guard openedCard != nil else { return }
+        openTask?.cancel()
+        openTask = nil
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            detailPresentation = nil
+            openedCard = nil
+            sheetTopFraction = DeckMetrics.closedTopFraction
+            openState.finishClosing()
+        }
+    }
+
     // MARK: - Browse layer
 
     private func browseLayer(metrics: DeckMetrics, safeAreaTopInset: CGFloat) -> some View {
@@ -732,7 +836,7 @@ struct InsightsDeckView: View {
             : accessibilityLabel(card: card, state: cardState))
         .accessibilityHint(cardState.isLocked
             ? Text("Shows Rafe Pro")
-            : Text("Opens the card"))
+            : Text(stage.isBook ? "Shown on the page beside it" : "Opens the card"))
         .accessibilityAction {
             handleTap(card: card, isCentred: isCentred, offset: offset)
         }
@@ -875,7 +979,7 @@ struct InsightsDeckView: View {
             inactiveColor: InsightsDeckPalette.inkSoft.opacity(0.35),
             reduceMotion: reduceMotion
         )
-        .padding(.top, metrics.windowOrigin.y + metrics.cardHeight + 18)
+        .padding(.top, metrics.dotsTop)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
@@ -941,6 +1045,8 @@ struct InsightsDeckView: View {
             return
         }
         guard !cardState.isLoading else { return }
+        // With two pages the card is already open, on the page beside it.
+        guard !stage.isBook else { return }
         open(card)
     }
 
@@ -952,9 +1058,15 @@ struct InsightsDeckView: View {
     }
 
     private func selectSummaryTile(_ tile: SummaryTileModel) {
-        guard phase == .reading else { return }
+        guard phase == .reading || stage.isBook else { return }
         if state(for: tile.card).isLocked {
             routeLockedCard(tile.card)
+            return
+        }
+        if stage.isBook {
+            guard let target = cards.firstIndex(of: tile.card) else { return }
+            RafeFeedback.haptic(.selection)
+            withAnimation(pageAnimation) { currentIndex = target }
             return
         }
         openSummaryDestination(tile.card)
@@ -963,7 +1075,7 @@ struct InsightsDeckView: View {
     // MARK: - Open and close
 
     private func open(_ card: InsightsCardID) {
-        guard phase == .browsing, scenePhase == .active, !isAllProLockout else { return }
+        guard phase == .browsing, scenePhase == .active, !isAllProLockout, !stage.isBook else { return }
         openTask?.cancel()
         pageDragX = 0
         let presentation = makeDetailPresentation(for: card)
@@ -1315,7 +1427,7 @@ struct InsightsDeckView: View {
     }
 
     private func allProGateOverlay(size: CGSize) -> some View {
-        let scale = max(size.width, 1) / 390
+        let scale = min(max(size.width, 1) / 390, 1.2)
         let horizontalFitWidth = max(size.width - 44 * scale, 1)
         return ZStack(alignment: .top) {
             Rectangle()

@@ -143,6 +143,7 @@ struct HomeDashboardView: View {
     var onRequestStageSwitch: (LifeStage, Date?) -> Void = { _, _ in }
 
     @Environment(\.rafeWinter) private var isWinter
+    @Environment(\.rafeStage) private var stage
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -405,152 +406,34 @@ struct HomeDashboardView: View {
     var body: some View {
         let _ = refreshMealMemo()
         ZStack {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                let target = displayTarget
-                let mealsForDay = selectedMeals
-                let totals = HomePresenter.totals(for: mealsForDay)
-                let flowers = seedFlowerCount
-
-                mealLoggedListener
-
-                HomeHeader(
-                    name: YouLogic.displayName(data),
-                    action: onOpenProfile
-                )
-
-                // Paywall test, B: while her free trial runs.
-                if PaywallModel.assigned == .test || PaywallModel.forced == .test {
-                    TrialCountdownCard()
+        RafeBookSpread(besideRail: true) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    firstPage
+                    // With two pages, all of this is on the second one.
+                    if !stage.isBook { secondPage }
                 }
-
-                if seedProgramActive {
-                    SeedTickerView(seedDay: gk.seedDay, flowers: flowers)
-                        .padding(.top, 10)
-                    GardenValueStrip(
-                        flowers: flowers,
-                        meals: seedMealCount,
-                        bouquets: flowers / 7
-                    )
-                    .padding(.top, 10)
-                }
-
-                LifeStagePill(
-                    model: HomeStagePillModel(
-                        text: stageChipTitle,
-                        iconName: stageChipIcon,
-                        isCycleDayUnknown: lifeStage == .cycle && currentCycleDay == nil
-                    ),
-                    action: onOpenProfile
-                )
-                .padding(.top, 14)
-
-                DaySwitcher(selection: $selectedDayOffset, options: dayTabs)
-                    .padding(.top, 22)
-
-                Group {
-                    if isLifeStageTab {
-                        if showsBabyArrivalCard {
-                            babyArrivalCard
-                                .padding(.top, 18)
-                                .transition(.opacity)
-                        }
-
-                        LifeStageCardContainer(stage: lifeStage, profile: profile)
-                            .padding(.top, 6)
-                            .transition(.opacity)
-
-                        graceCard
-                            .padding(.top, 16)
-                            .transition(.opacity)
-
-                        stageMealsSection
-                            .padding(.top, 24)
-                            .transition(.opacity)
-                    } else {
-                        if showsFirstPlateCard {
-                            FirstPlateCard(
-                                onType: { onAddMeal() },
-                                onSnap: {
-                                    data.addOpenCameraRequested = true
-                                    onAddMeal()
-                                },
-                                onSay: { data.showTalkRequested = true }
-                            )
-                            .padding(.top, 18)
-                            .transition(.opacity)
-                        }
-
-                        // Held while Add meal covers Home, so the ring and
-                        // the numbers move when she can see them.
-                        RafeLandingValue(
-                            value: totals,
-                            animation: reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.86)
-                        ) { landed in
-                            DailySummaryCard(
-                                totals: landed,
-                                target: target,
-                                onInfo: { isExplanationPresented = true },
-                                isInfoEnabled: target != nil,
-                                hasMeals: !mealsForDay.isEmpty,
-                                growthMeals: allMeals,
-                                visitor: visitorOfTheDay
-                            )
-                        }
-                        .padding(.top, 18)
-                        .transition(.opacity)
-
-                        afterLogCard
-
-                        graceCard
-                            .padding(.top, 16)
-                            .transition(.opacity)
-
-                        mealsList(for: mealsForDay, showsControl: true)
-                        .padding(.top, 12)
-                        .transition(.opacity)
-
-                        notesInvite
-                    }
-                }
-                .overlay(alignment: .top) {
-                    if seedProgramActive, let m = milestone {
-                        MilestoneToast(m: m) {
-                            SeedMilestones.mark(m)
-                            SeedMilestones.lastToastDay = SeedMilestones.dayKey()
-                            if m == .day10 { BloomForecast.scheduleOnce() }
-                            milestone = nil
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                        .zIndex(1)
-                    }
-                }
-                .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: isLifeStageTab)
-                .rafeDaySlide(day: selectedDayOffset)
-
-                if WaterGate.enabled, waterEnabled, let waterStore {
-                    HomeHydrationCardHost(
-                        store: waterStore,
-                        celebrateToken: waterCelebrateToken,
-                        glowToken: waterGlowToken,
-                        isSource: !heroAtScreen,
-                        heroAtScreen: heroAtScreen,
-                        heroNamespace: waterHeroNamespace,
-                        onOpen: openWaterExperience,
-                        onAdd: { _ = addWater($0) },
-                        onSqueeze: squeezeWaterBottle
-                    )
-                    .padding(.top, 24)
-                }
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.top, stage.topClearance)
+                .padding(.bottom, stage.bottomClearance(160))
             }
-            .padding(.horizontal, Theme.screenPadding)
-            .padding(.bottom, 160)
+            .reportsScrollActivity()
+            .modifier(PullToSearch(showHistory: $showHistory))
+            .pullToSearchDepth(progress: showHistory && !stage.isBook ? 1 : 0, reduceMotion: reduceMotion)
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
+        } second: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    secondPage
+                }
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.top, 8 + stage.topClearance)
+                .padding(.bottom, stage.bottomClearance(160))
+            }
+            .reportsScrollActivity()
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .accessibilityHidden(waterExperiencePresented || showHistory)
         }
-        .reportsScrollActivity()
-        .modifier(PullToSearch(showHistory: $showHistory))
-        .pullToSearchDepth(progress: showHistory ? 1 : 0, reduceMotion: reduceMotion)
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
         .background {
             // In winter a cooler light and the day's first snow sit behind
             // the greeting; the content scrolls over them, still.
@@ -563,7 +446,7 @@ struct HomeDashboardView: View {
             }
             .ignoresSafeArea()
         }
-        .accessibilityHidden(waterExperiencePresented)
+        .accessibilityHidden(waterExperiencePresented && !stage.isBook)
 
         if WaterGate.enabled, waterEnabled, let waterStore, waterExperiencePresented {
             WaterExperienceView(
@@ -579,6 +462,7 @@ struct HomeDashboardView: View {
                 showUndo: $showWaterUndo
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .rafeOverSecondPage()
             .transition(.opacity)
             .zIndex(40)
         }
@@ -636,7 +520,7 @@ struct HomeDashboardView: View {
             )
             .rafeCenteredContent()
         }
-        .sheet(isPresented: $showPlans) {
+        .rafePageSheet(isPresented: $showPlans) {
             PaywallV2View(
                 onBack: { showPlans = false },
                 onFinish: { showPlans = false },
@@ -653,17 +537,17 @@ struct HomeDashboardView: View {
             .presentationDetents([.large])
             .presentationBackground(Color.rafeSurf)
         }
-        .sheet(isPresented: $isExplanationPresented) {
+        .rafePageSheet(isPresented: $isExplanationPresented) {
             TargetExplanationSheet(explanation: displayTarget?.explanation ?? "")
                 .rafeCenteredContent()
         }
-        .sheet(item: $editingMeal) { meal in
+        .rafePageSheet(item: $editingMeal) { meal in
             MealQuickEditSheet(meal: meal) {
                 try? MealRepository(modelContext: modelContext).update(meal)
             }
             .rafeCenteredContent()
         }
-        .sheet(item: $portionMeal) { meal in
+        .rafePageSheet(item: $portionMeal) { meal in
             PortionAdjustSheet(meal: meal)
                 .rafeCenteredContent()
         }
@@ -736,6 +620,9 @@ struct HomeDashboardView: View {
             presentPendingHarvestKindWord()
             refreshWidgetSnapshot()
             currentSlot = HomePresenter.currentMealType(at: .now)
+            #if DEBUG
+            rehearse()
+            #endif
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -785,9 +672,195 @@ struct HomeDashboardView: View {
             if showHistory {
                 HistoryPanel(show: $showHistory)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .rafeOverSecondPage()
                     .transition(reduceMotion ? .opacity : .move(edge: .top))
                     .zIndex(50)
             }
+        }
+    }
+
+    #if DEBUG
+    /// Opens what the cloud check asked to photograph.
+    private func rehearse() {
+        guard RafeRehearsal.isOn else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+            if RafeRehearsal.screen == .history { showHistory = true }
+            if RafeRehearsal.screen == .target { isExplanationPresented = true }
+        }
+    }
+    #endif
+
+    // MARK: - The two pages
+
+    /// The phone screen's top: who she is, which day, and the day itself.
+    @ViewBuilder
+    private var firstPage: some View {
+        let flowers = seedFlowerCount
+
+        mealLoggedListener
+
+        HomeHeader(
+            name: YouLogic.displayName(data),
+            action: onOpenProfile
+        )
+
+        // Paywall test, B: while her free trial runs.
+        if PaywallModel.assigned == .test || PaywallModel.forced == .test {
+            TrialCountdownCard()
+        }
+
+        if seedProgramActive {
+            SeedTickerView(seedDay: gk.seedDay, flowers: flowers)
+                .padding(.top, 10)
+            GardenValueStrip(
+                flowers: flowers,
+                meals: seedMealCount,
+                bouquets: flowers / 7
+            )
+            .padding(.top, 10)
+        }
+
+        LifeStagePill(
+            model: HomeStagePillModel(
+                text: stageChipTitle,
+                iconName: stageChipIcon,
+                isCycleDayUnknown: lifeStage == .cycle && currentCycleDay == nil
+            ),
+            action: onOpenProfile
+        )
+        .padding(.top, 14)
+
+        DaySwitcher(selection: $selectedDayOffset, options: dayTabs)
+            .padding(.top, 22)
+
+        Group {
+            if isLifeStageTab {
+                stageOverview
+            } else {
+                // A first plate comes before the day on a phone. With two
+                // pages it opens the second one.
+                if !stage.isBook { firstPlateCard }
+                daySummary
+            }
+        }
+        .overlay(alignment: .top) { milestoneToast }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: isLifeStageTab)
+        .rafeDaySlide(day: selectedDayOffset)
+    }
+
+    /// What she scrolls to on a phone: the meals, the notes and the water.
+    @ViewBuilder
+    private var secondPage: some View {
+        Group {
+            if isLifeStageTab {
+                graceCard
+                    .padding(.top, 16)
+                    .transition(.opacity)
+
+                stageMealsSection
+                    .padding(.top, 24)
+                    .transition(.opacity)
+            } else {
+                if stage.isBook { firstPlateCard }
+
+                afterLogCard
+
+                graceCard
+                    .padding(.top, 16)
+                    .transition(.opacity)
+
+                mealsList(for: selectedMeals, showsControl: true)
+                    .padding(.top, 12)
+                    .transition(.opacity)
+
+                notesInvite
+            }
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: isLifeStageTab)
+        .rafeDaySlide(day: selectedDayOffset)
+
+        if WaterGate.enabled, waterEnabled, let waterStore {
+            HomeHydrationCardHost(
+                store: waterStore,
+                celebrateToken: waterCelebrateToken,
+                glowToken: waterGlowToken,
+                isSource: !heroAtScreen,
+                heroAtScreen: heroAtScreen,
+                heroNamespace: waterHeroNamespace,
+                onOpen: openWaterExperience,
+                onAdd: { _ = addWater($0) },
+                onSqueeze: squeezeWaterBottle
+            )
+            .padding(.top, 24)
+        }
+    }
+
+    @ViewBuilder
+    private var stageOverview: some View {
+        if showsBabyArrivalCard {
+            babyArrivalCard
+                .padding(.top, 18)
+                .transition(.opacity)
+        }
+
+        LifeStageCardContainer(stage: lifeStage, profile: profile)
+            .padding(.top, 6)
+            .transition(.opacity)
+    }
+
+    @ViewBuilder
+    private var firstPlateCard: some View {
+        if showsFirstPlateCard {
+            FirstPlateCard(
+                onType: { onAddMeal() },
+                onSnap: {
+                    data.addOpenCameraRequested = true
+                    onAddMeal()
+                },
+                onSay: { data.showTalkRequested = true }
+            )
+            .padding(.top, 18)
+            .transition(.opacity)
+        }
+    }
+
+    private var daySummary: some View {
+        let target = displayTarget
+        let meals = selectedMeals
+        // Held while Add meal covers Home, so the ring and the numbers move
+        // when she can see them.
+        return MealGlimpseReader(isOn: stage.isBook, day: HomePresenter.totals(for: meals)) { day in
+            RafeLandingValue(
+                value: day,
+                animation: reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.86)
+            ) { landed in
+                DailySummaryCard(
+                    totals: landed,
+                    target: target,
+                    onInfo: { isExplanationPresented = true },
+                    isInfoEnabled: target != nil,
+                    hasMeals: !meals.isEmpty,
+                    growthMeals: allMeals,
+                    visitor: visitorOfTheDay
+                )
+            }
+        }
+        .padding(.top, 18)
+        .transition(.opacity)
+    }
+
+    @ViewBuilder
+    private var milestoneToast: some View {
+        if seedProgramActive, let m = milestone {
+            MilestoneToast(m: m) {
+                SeedMilestones.mark(m)
+                SeedMilestones.lastToastDay = SeedMilestones.dayKey()
+                if m == .day10 { BloomForecast.scheduleOnce() }
+                milestone = nil
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .zIndex(1)
         }
     }
 

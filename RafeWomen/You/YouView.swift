@@ -54,6 +54,7 @@ struct YouView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
+    @Environment(\.rafeStage) private var stage
     @ObservedObject private var gk = Gatekeeper.shared
     @ObservedObject private var weightStore = WeightStore.shared
     /// Meal numbers for the identity row, counted on a background context
@@ -88,37 +89,18 @@ struct YouView: View {
     @AppStorage(RafeFeedback.enabledKey) private var feedbackEnabled = true
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            mirror
-            if proGift.announcementPending && !SubscriptionCenter.shared.paidSubscriptionActive {
-                proGiftAnnouncement
+        RafeBookSpread(besideRail: true) {
+            ScrollView(showsIndicators: false) {
+                aboutHer
+                if !stage.isBook {
+                    youDivider
+                    herSettings
+                }
             }
-            SectionDivider(variant: .you)
-                .padding(.horizontal, 36)
-                .padding(.vertical, 14)
-            numbersCard
-            SectionDivider(variant: .you)
-                .padding(.horizontal, 36)
-                .padding(.vertical, 14)
-            targetCard
-            SectionDivider(variant: .you)
-                .padding(.horizontal, 36)
-                .padding(.vertical, 14)
-            kindWordCard
-            SectionDivider(variant: .you)
-                .padding(.horizontal, 36)
-                .padding(.vertical, 14)
-            prefsCard
-            SectionDivider(variant: .you)
-                .padding(.horizontal, 36)
-                .padding(.vertical, 14)
-            dataCard
-            Text("iCloud sync is optional. Meal descriptions and photos are sent to Google Gemini only with your consent.")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Color.rafeSub.opacity(0.7))
-                .frame(maxWidth: .infinity)
-                .padding(.top, 14)
-                .padding(.bottom, 8)
+        } second: {
+            ScrollView(showsIndicators: false) {
+                herSettings
+            }
         }
         .background(Color.rafeLinen.ignoresSafeArea())
         .onReceive(NotificationCenter.default.publisher(for: .rafeSheetEcho)) { notification in
@@ -143,6 +125,11 @@ struct YouView: View {
         }
         .onAppear {
             RafePerf.event("You.open")
+            #if DEBUG
+            if RafeRehearsal.screen == .levels {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showLevels = true }
+            }
+            #endif
             if levelStore.needsBackfill {
                 levelStore.backfillIfNeeded(meals: allMeals())
             }
@@ -190,7 +177,7 @@ struct YouView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
             Task { await reloadMealSummary() }
         }
-        .sheet(item: $route) { selectedRoute in
+        .rafePageSheet(item: $route) { selectedRoute in
             Group {
                 switch selectedRoute {
                 case .card: CardEditor()
@@ -212,17 +199,17 @@ struct YouView: View {
             .modifier(RouteDetents(route: selectedRoute))
             .presentationBackground(Color.rafeSurf)
         }
-        .sheet(item: $shareURL) { item in
+        .rafePageSheet(item: $shareURL) { item in
             ActivityView(url: item.url)
                 .rafeCenteredContent()
                 .presentationDetents([.medium, .large])
         }
         .kindWordHost(show: $showKindWordPreview, register: false)
-        .sheet(isPresented: $showAppearancePicker) {
+        .rafePageSheet(isPresented: $showAppearancePicker) {
             AppearancePickerView()
                 .rafeCenteredContent()
         }
-        .sheet(isPresented: $showWaterDiagnostics) {
+        .rafePageSheet(isPresented: $showWaterDiagnostics) {
             WaterDiagnosticsSheet()
                 .environmentObject(data)
                 .rafeCenteredContent()
@@ -240,7 +227,7 @@ struct YouView: View {
                     DispatchQueue.main.async { route = .premium }
                 }
             )
-            .rafeCenteredContent()
+            .rafeBookContent()
         }
         // Level-up is a Rafe bottom sheet (DesignSystem/RafeSheet.swift).
         // Swiping it down counts as Continue: the level is marked celebrated.
@@ -252,6 +239,46 @@ struct YouView: View {
                 finishLevelCelebration()
             }
         }
+    }
+
+    // MARK: - The two pages
+
+    /// Her: the picture, the name, the numbers.
+    @ViewBuilder
+    private var aboutHer: some View {
+        mirror
+            .padding(.top, stage.topClearance)
+        if proGift.announcementPending && !SubscriptionCenter.shared.paidSubscriptionActive {
+            proGiftAnnouncement
+        }
+        youDivider
+        numbersCard
+    }
+
+    /// Everything she can change, below her on a phone and beside her with
+    /// two pages.
+    @ViewBuilder
+    private var herSettings: some View {
+        targetCard
+            .padding(.top, stage.isBook ? 8 + stage.topClearance : 0)
+        youDivider
+        kindWordCard
+        youDivider
+        prefsCard
+        youDivider
+        dataCard
+        Text("iCloud sync is optional. Meal descriptions and photos are sent to Google Gemini only with your consent.")
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(Color.rafeSub.opacity(0.7))
+            .frame(maxWidth: .infinity)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
+    }
+
+    private var youDivider: some View {
+        SectionDivider(variant: .you)
+            .padding(.horizontal, 36)
+            .padding(.vertical, 14)
     }
 
     private func finishLevelCelebration() {
@@ -787,7 +814,7 @@ struct YouView: View {
             .strokeBorder(Theme.berryAlert.opacity(0.24), lineWidth: 1))
         .padding(.horizontal, 20)
         .padding(.top, 12)
-        .sheet(item: $deletionConfirmation) { request in
+        .rafePageSheet(item: $deletionConfirmation) { request in
             DeleteConfirmationSheet(request: request) {
                 completeDeletion(request)
             }

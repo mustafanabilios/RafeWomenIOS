@@ -83,7 +83,7 @@ struct NutritionLabelCaptureView: View {
                 DispatchQueue.main.async { handle(data) }
             }
         }
-        .sheet(isPresented: $showForm) {
+        .rafePageSheet(isPresented: $showForm) {
             NutritionLabelFormView(
                 code: code,
                 initialName: initialName,

@@ -77,7 +77,7 @@ struct DescribeMealView: View {
                     .foregroundStyle(RafeColor.textSecondary)
             }
         }
-        .sheet(isPresented: $showAIConsent) {
+        .rafePageSheet(isPresented: $showAIConsent) {
             AIConsentSheet(onAllow: { analyze() })
         }
     }

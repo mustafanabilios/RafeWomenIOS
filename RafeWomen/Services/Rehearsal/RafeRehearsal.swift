@@ -1,0 +1,204 @@
+//
+//  RafeRehearsal.swift
+//  RafeWomen
+//
+//  Debug builds only. Opens Rafe on a chosen screen with an invented
+//  woman's six weeks of meals, water and weight, so the cloud check can
+//  photograph every screen on an iPhone, an iPhone Duo and an iPad:
+//
+//      simctl launch booted com.mustafanabil.rafe -rafeRehearsal -rafeScreen home
+//
+//  Nothing here is in the App Store build, and nothing is saved: the diary
+//  lives in memory. No real person's data is used.
+//
+
+#if DEBUG
+import Foundation
+import SwiftData
+import SwiftUI
+import UIKit
+
+enum RafeRehearsal {
+    static let isOn = CommandLine.arguments.contains("-rafeRehearsal")
+
+    enum Screen: String, CaseIterable {
+        case onboarding, home, stage, water, history, target, add, review
+        case insights, garden, macros, weight, rhythm
+        case you, logWeight, levels, plans, resting
+    }
+
+    static let screen: Screen? = {
+        guard isOn else { return nil }
+        return value(after: "-rafeScreen").flatMap(Screen.init(rawValue:)) ?? .home
+    }()
+
+    private static func value(after name: String) -> String? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
+    /// Subscribed, except where the screen is about not being subscribed.
+    static var isPremium: Bool { screen != .plans && screen != .resting }
+
+    // MARK: Before the first frame
+
+    /// Everything the app reads from UserDefaults. Runs before any store is
+    /// created.
+    static func prepareDefaults() {
+        guard isOn else { return }
+        let defaults = UserDefaults.standard
+        let calendar = Calendar.current
+        let cycleStart = calendar.date(byAdding: .day, value: -8, to: calendar.startOfDay(for: .now)) ?? .now
+        let snapshot = RafeOnboardingData.Snapshot(
+            stage: "cycle", name: "Lina", age: 31, height: 166, weight: 66.4,
+            activity: 1, goal: 0, cycleStart: cycleStart, week: 12,
+            babyAge: "0–6 m", feed: "Breast"
+        )
+        defaults.set(try? JSONEncoder().encode(snapshot), forKey: "rafe.onboarding.v2.snapshot")
+        defaults.set(true, forKey: InsightsIntroPolicy.seenKey)
+        defaults.set(WhatsNewContent.presentationID, forKey: "rafe.whatsNew.lastSeenCatalogID")
+        defaults.set(calendar.date(byAdding: .day, value: -44, to: .now), forKey: "rafe.seed.start")
+        AIConsent.granted = true
+        HarvestLogic.markShown()
+        HarvestLogic.choice = "free"
+
+        // A gentle month and a half on the scale.
+        let entries: [WeightRecord] = (0..<14).compactMap { index in
+            guard let date = calendar.date(byAdding: .day, value: -42 + index * 3, to: .now) else { return nil }
+            let wave = sin(Double(index) * 1.3) * 0.25
+            return WeightRecord(date: date, kg: ((68.6 - Double(index) * 0.17 + wave) * 10).rounded() / 10)
+        }
+        let journey = WeightHistorySnapshot(entries: entries, goalKilograms: 63)
+        defaults.set(try? JSONEncoder().encode(journey), forKey: "rafe.weightJourney.history.v1")
+    }
+
+    /// The invented diary, in memory only.
+    @MainActor
+    static func makeContainer() -> ModelContainer? {
+        guard let container = try? ModelContainerFactory.makeInMemory() else { return nil }
+        guard screen != .onboarding else { return container }
+        let context = container.mainContext
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let cycleStart = calendar.date(byAdding: .day, value: -8, to: today) ?? today
+
+        context.insert(WomanProfile(
+            activeLifeStage: .cycle, age: 31, heightCentimeters: 166,
+            currentWeightKilograms: 66.4, cycleLengthDays: 28,
+            lastPeriodStartDate: cycleStart, isOnboardingComplete: true,
+            hasSeenTargetExplanation: true
+        ))
+        for cycle in 0..<3 {
+            guard let start = calendar.date(byAdding: .day, value: -28 * cycle, to: cycleStart),
+                  let end = calendar.date(byAdding: .day, value: 4, to: start) else { continue }
+            context.insert(PeriodLog(startDate: start, endDate: end))
+        }
+
+        for day in 0..<42 {
+            // A quiet day now and then, like any real diary.
+            guard day == 0 || day % 9 != 5,
+                  let date = calendar.date(byAdding: .day, value: -day, to: today) else { continue }
+            let slots: [MealType] = [.breakfast, .lunch, .dinner]
+            for (slot, dish) in plates(on: day).enumerated() {
+                let hour = [8, 13, 19][slot]
+                var time = calendar.date(bySettingHour: hour, minute: 10 + day % 40, second: 0, of: date) ?? date
+                if day == 0 {
+                    // Never in the future, whatever hour the check runs at.
+                    guard slot < 2 else { continue }
+                    let elapsed = Date.now.timeIntervalSince(today)
+                    time = today.addingTimeInterval(elapsed * (slot == 0 ? 0.45 : 0.8))
+                }
+                context.insert(dish.meal(at: time, type: slots[slot]))
+            }
+            let sips = day == 0 ? 4 : 5 + day % 3
+            for sip in 0..<sips {
+                let share = Double(sip + 1) / Double(sips + 1)
+                let span = day == 0 ? Date.now.timeIntervalSince(today) : 20 * 3600
+                context.insert(WaterLog(amountMilliliters: 250, loggedAt: date.addingTimeInterval(span * share)))
+            }
+        }
+        try? context.save()
+        return container
+    }
+
+    private struct Dish {
+        let title: String
+        let kcal: Double, protein: Double, carbs: Double, fat: Double, fibre: Double
+
+        func meal(at date: Date, type: MealType) -> Meal {
+            Meal(
+                createdAt: date, mealType: type, title: title, calories: kcal,
+                proteinGrams: protein, carbohydrateGrams: carbs, fatGrams: fat,
+                fiberGrams: fibre, source: .text, analysisStatus: .analyzed
+            )
+        }
+    }
+
+    private static let breakfasts = [
+        Dish(title: "Greek yogurt, berries and oats", kcal: 340, protein: 22, carbs: 44, fat: 8, fibre: 7),
+        Dish(title: "Two eggs with whole wheat toast", kcal: 360, protein: 20, carbs: 30, fat: 17, fibre: 4),
+        Dish(title: "Labneh, cucumber and olives", kcal: 310, protein: 13, carbs: 27, fat: 17, fibre: 4),
+    ]
+    private static let lunches = [
+        Dish(title: "Grilled chicken, rice and salad", kcal: 560, protein: 42, carbs: 58, fat: 16, fibre: 6),
+        Dish(title: "Lentil soup with lemon", kcal: 420, protein: 22, carbs: 60, fat: 9, fibre: 15),
+        Dish(title: "Salmon with roasted vegetables", kcal: 520, protein: 38, carbs: 28, fat: 27, fibre: 8),
+    ]
+    private static let dinners = [
+        Dish(title: "Chickpea salad with feta", kcal: 430, protein: 18, carbs: 46, fat: 19, fibre: 12),
+        Dish(title: "Vegetable omelette", kcal: 380, protein: 24, carbs: 14, fat: 25, fibre: 4),
+        Dish(title: "Tomato pasta with tuna", kcal: 510, protein: 30, carbs: 66, fat: 13, fibre: 7),
+    ]
+
+    private static func plates(on day: Int) -> [Dish] {
+        [breakfasts[day % 3], lunches[(day * 2 + 2) % 3], dinners[(day + 1) % 3]]
+    }
+
+    // MARK: On screen
+
+    /// A meal waiting on the review page.
+    static var draft: MealDraft {
+        let items = [
+            FoodItem(name: "Salmon fillet", portionDescription: "150 g", calories: 310, proteinGrams: 31,
+                     carbohydrateGrams: 0, fatGrams: 20),
+            FoodItem(name: "Roasted vegetables", portionDescription: "1 cup", calories: 120, proteinGrams: 4,
+                     carbohydrateGrams: 18, fatGrams: 4, fiberGrams: 6),
+            FoodItem(name: "Brown rice", portionDescription: "½ cup, cooked", calories: 110, proteinGrams: 2,
+                     carbohydrateGrams: 23, fatGrams: 1, fiberGrams: 2),
+        ]
+        var draft = MealDraft()
+        draft.title = "Salmon with roasted vegetables"
+        draft.mealType = .dinner
+        draft.items = items
+        draft.calories = items.reduce(0) { $0 + $1.calories }
+        draft.proteinGrams = items.reduce(0) { $0 + $1.proteinGrams }
+        draft.carbohydrateGrams = items.reduce(0) { $0 + $1.carbohydrateGrams }
+        draft.fatGrams = items.reduce(0) { $0 + $1.fatGrams }
+        draft.fiberGrams = 8
+        draft.source = .text
+        draft.analysisStatus = .analyzed
+        return draft
+    }
+
+    /// Turns an iPad on its side for the wide pictures.
+    @MainActor
+    static func turnIfAsked() {
+        guard CommandLine.arguments.contains("-rafeLandscape") else { return }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+        }
+    }
+
+    /// Which Insights card to show.
+    static var insightsCard: InsightsCardID? {
+        switch screen {
+        case .garden: return .garden
+        case .macros: return .macros
+        case .weight: return .weight
+        case .rhythm: return .rhythm
+        default: return nil
+        }
+    }
+}
+#endif

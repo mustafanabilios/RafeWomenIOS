@@ -65,6 +65,13 @@ enum RafeAnalytics {
         guard isStarted else { return nil }
         return PostHogSDK.shared.getFeatureFlag(experiment.rawValue) as? String
     }
+
+    /// A plain on/off flag. Nil until PostHog has answered, or when it has
+    /// no such flag, so the caller can leave things as they are.
+    static func switchValue(_ flag: String) -> Bool? {
+        guard isStarted else { return nil }
+        return PostHogSDK.shared.getFeatureFlag(flag) as? Bool
+    }
 }
 
 /// Experiments, by their PostHog feature-flag key.

@@ -39,10 +39,11 @@ struct TalkToLogView: View {
                 )
             } else {
                 TalkToLogWelcomeView(isStarting: isStarting, onClose: close, onStart: startFromWelcome)
+                    .rafeCenteredContent()
             }
         }
         .task { beginEntry() }
-        .sheet(isPresented: $showAIConsent) {
+        .rafePageSheet(isPresented: $showAIConsent) {
             AIConsentSheet(onAllow: startListening)
         }
         .onDisappear { session?.end(reason: .userEnded) }
@@ -208,6 +209,7 @@ private struct TalkToLogConversationView: View {
 
     @ObservedObject private var gatekeeper = Gatekeeper.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rafeStage) private var stage
     @AppStorage("rafe.talk.rowHintSeen") private var rowHintSeen = false
     @State private var selectedMealType: MealType
     @State private var companionVoice: Bool
@@ -226,7 +228,9 @@ private struct TalkToLogConversationView: View {
     @State private var isSaving = false
     @State private var awaitingResultID: UUID?
 
-    private var isCompact: Bool { store.hasItems }
+    /// On a phone the orb steps aside for the plate. With two pages the plate
+    /// has a page of its own and the orb keeps its size.
+    private var isCompact: Bool { store.hasItems && !stage.isBook }
     private var layoutAnimation: Animation { reduceMotion ? .linear(duration: 0.01) : .timingCurve(0.22, 1, 0.36, 1, duration: 0.7) }
 
     init(
@@ -255,9 +259,13 @@ private struct TalkToLogConversationView: View {
         GeometryReader { geometry in
             ZStack(alignment: .bottom) {
                 backgroundWash(size: geometry.size)
-                VStack(spacing: 0) {
-                    header
-                    scrollContent
+                RafeBookSpread {
+                    VStack(spacing: 0) {
+                        header
+                        scrollContent
+                    }
+                } second: {
+                    platePage
                 }
 
                 // Footer and toast each animate in their own small container.
@@ -280,6 +288,7 @@ private struct TalkToLogConversationView: View {
                 // The keyboard (editing a food) slides over the footer instead of
                 // pushing it up on top of the editor's Re-analyze button.
                 .ignoresSafeArea(.keyboard, edges: .bottom)
+                .rafeOverSecondPage(besideRail: false)
                 .zIndex(1)
 
                 ZStack(alignment: .bottom) {
@@ -290,6 +299,7 @@ private struct TalkToLogConversationView: View {
                     }
                 }
                 .animation(reduceMotion ? .linear(duration: 0.01) : .spring(response: 0.45, dampingFraction: 0.78), value: store.lastRemoved?.item.id)
+                .rafeOverSecondPage(besideRail: false)
                 .zIndex(2)
 
                 if showSavedBloom {
@@ -402,7 +412,7 @@ private struct TalkToLogConversationView: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 54)
-        .padding(.top, 4)
+        .padding(.top, 4 + stage.topClearance)
     }
 
     @ViewBuilder
@@ -431,17 +441,59 @@ private struct TalkToLogConversationView: View {
     }
 
     private var scrollContent: some View {
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    hero
-                    if store.hasItems {
-                        plate
-                            .padding(.top, 8)
-                    }
+        followingThePlate {
+            VStack(spacing: 0) {
+                hero
+                if store.hasItems, !stage.isBook {
+                    plate
+                        .padding(.top, 8)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, store.hasItems ? 230 : 26)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, store.hasItems && !stage.isBook ? 230 : 26)
+        }
+    }
+
+    /// With two pages: she talks on one side and watches her plate fill on
+    /// the other.
+    private var platePage: some View {
+        followingThePlate {
+            VStack(spacing: 0) {
+                if store.hasItems {
+                    plate
+                } else {
+                    VStack(spacing: 10) {
+                        Image(systemName: "leaf")
+                            .font(.system(size: 26, weight: .light))
+                            .foregroundStyle(Theme.accent)
+                            .accessibilityHidden(true)
+                        Text("Your plate")
+                            .font(.themeSerif(size: 21, weight: .medium))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("The foods you say land here.")
+                            .font(.themeSans(size: 13.5, weight: .regular))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 150)
+                    .accessibilityElement(children: .combine)
+                    .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 18 + stage.topClearance)
+            .padding(.bottom, store.hasItems ? 230 : 26)
+        }
+        .animation(layoutAnimation, value: store.hasItems)
+    }
+
+    /// Scrolls to each new food, and to the one she opens.
+    private func followingThePlate<Page: View>(@ViewBuilder _ page: () -> Page) -> some View {
+        let page = page()
+        return ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                page
             }
             .onChange(of: store.items.last?.id) { _, id in
                 guard let id else { return }

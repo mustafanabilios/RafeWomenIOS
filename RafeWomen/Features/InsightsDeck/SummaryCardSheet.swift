@@ -43,7 +43,7 @@ struct SummaryCardSheet: View {
                 .accessibilityLabel(Text("Information, never a grade."))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .sheet(isPresented: $showsLearned) {
+        .rafePageSheet(isPresented: $showsLearned) {
             LearnedSheet()
                 .rafeCenteredContent()
                 .presentationDetents([.large])

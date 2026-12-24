@@ -30,6 +30,7 @@ struct HardPaywallView: View {
     var onFinish: () -> Void
 
     @StateObject private var store = RafeStore()
+    @Environment(\.rafeStage) private var stage
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.openURL) private var openURL
     @State private var plan: Plan = .yearly
@@ -72,45 +73,62 @@ struct HardPaywallView: View {
     var body: some View {
         ZStack {
             Color.rafeLinen.ignoresSafeArea()
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    header
-                    if isPreview, let note = previewNote {
-                        Text(note)
-                            .font(.system(size: 12, weight: .medium))
+            RafeBookSpread {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        header
+                        if isPreview, let note = previewNote {
+                            Text(note)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Color.rafeSub)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(Capsule().fill(Color.rafeButter.opacity(0.25)))
+                                .padding(.top, 6)
+                        }
+                        Text("\(name), your garden\nis ready to open")
+                            .font(.themeSerif(size: 27, weight: .bold))
+                            .foregroundStyle(Color.rafeStroke)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 10)
+                        Text("Photo, voice and barcode logging, your season-aware plan and every Insights card. All of Rafe, from your first meal.")
+                            .font(.system(size: 14.5))
                             .foregroundStyle(Color.rafeSub)
                             .multilineTextAlignment(.center)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(Capsule().fill(Color.rafeButter.opacity(0.25)))
-                            .padding(.top, 6)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 8)
+                            .padding(.horizontal, 6)
+
+                        PaywallTimeline(steps: steps)
+                            .padding(.top, 18)
+
+                        if !stage.isBook {
+                            planPicker
+                                .padding(.top, 14)
+                                .padding(.bottom, 12)
+                        }
                     }
-                    Text("\(name), your garden\nis ready to open")
-                        .font(.themeSerif(size: 27, weight: .bold))
-                        .foregroundStyle(Color.rafeStroke)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 10)
-                    Text("Photo, voice and barcode logging, your season-aware plan and every Insights card. All of Rafe, from your first meal.")
-                        .font(.system(size: 14.5))
-                        .foregroundStyle(Color.rafeSub)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 8)
-                        .padding(.horizontal, 6)
-
-                    PaywallTimeline(steps: steps)
-                        .padding(.top, 18)
-
-                    planPicker
-                        .padding(.top, 14)
-                        .padding(.bottom, 12)
+                    .padding(.horizontal, 20)
+                    .padding(.top, stage.topClearance)
                 }
-                .padding(.horizontal, 20)
+                .scrollBounceBehavior(.basedOnSize)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !stage.isBook { footer }
+                }
+            } second: {
+                // The same two pieces, in the same order, beside the promise.
+                ScrollView(showsIndicators: false) {
+                    planPicker
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 24)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.center)
+                .safeAreaInset(edge: .bottom, spacing: 0) { footer }
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .rafeSheet(isPresented: $showDecline) { declineSheet }
         .task {
             viewedAt = .now

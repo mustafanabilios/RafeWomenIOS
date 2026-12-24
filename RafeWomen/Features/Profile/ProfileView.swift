@@ -73,35 +73,35 @@ struct ProfileLegacyView: View {
         .task(id: profile?.updatedAt) {
             refreshTarget(for: profile)
         }
-        .sheet(isPresented: $isStageSwitchPresented) {
+        .rafePageSheet(isPresented: $isStageSwitchPresented) {
             if let profile {
                 StageSwitchFlow(profile: profile)
             }
         }
-        .sheet(isPresented: $isBodyDataEditPresented) {
+        .rafePageSheet(isPresented: $isBodyDataEditPresented) {
             if let profile {
                 BodyDataEditSheet(profile: profile)
             }
         }
-        .sheet(isPresented: $isWeightLogPresented) {
+        .rafePageSheet(isPresented: $isWeightLogPresented) {
             if let profile {
                 WeightLogSheet(profile: profile)
             }
         }
-        .sheet(isPresented: $isActivityGoalEditPresented) {
+        .rafePageSheet(isPresented: $isActivityGoalEditPresented) {
             if let profile {
                 ActivityGoalEditSheet(profile: profile, babyAgeWeeks: babyAgeWeeks(for: profile))
             }
         }
-        .sheet(isPresented: $isClinicianTargetPresented) {
+        .rafePageSheet(isPresented: $isClinicianTargetPresented) {
             if let profile {
                 ClinicianTargetEditSheet(profile: profile)
             }
         }
-        .sheet(isPresented: $isRemindersPresented) {
+        .rafePageSheet(isPresented: $isRemindersPresented) {
             RemindersView()
         }
-        .sheet(isPresented: $isExplanationPresented) {
+        .rafePageSheet(isPresented: $isExplanationPresented) {
             TargetExplanationDetailView(explanation: target?.explanation ?? "")
         }
         .confirmationDialog(

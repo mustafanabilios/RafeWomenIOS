@@ -343,6 +343,12 @@ struct AddMealSheet: View {
                     }
                 }
                 openCameraIfRequested()
+                #if DEBUG
+                if RafeRehearsal.isOn {
+                    didAutoFocus = true
+                    if RafeRehearsal.screen == .review, path.isEmpty { pushReview(RafeRehearsal.draft) }
+                }
+                #endif
                 if !opensCamera { focusComposerOnce() }
             }
             .onDisappear {
@@ -406,7 +412,7 @@ struct AddMealSheet: View {
                 }
             }
         }
-        .sheet(item: $offline) { memory in
+        .rafePageSheet(item: $offline) { memory in
             OfflineBreakdown(memory: memory, mealType: selectedMealType.title, onAdd: { payload in
                 let meal = Meal(
                     createdAt: entryDate ?? .now,
@@ -424,7 +430,7 @@ struct AddMealSheet: View {
             .presentationDetents([.medium])
             .presentationBackground(Color.rafeSurf)
         }
-        .sheet(isPresented: $showAIConsent) {
+        .rafePageSheet(isPresented: $showAIConsent) {
             AIConsentSheet(onAllow: { analyze() })
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
@@ -885,6 +891,7 @@ struct AddMealSheet: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .glimpsedOnHome(chatResult, from: .answer)
         .overlay {
             if let chatBloom, let draft = chatResult {
                 AddMealBloomMoment(

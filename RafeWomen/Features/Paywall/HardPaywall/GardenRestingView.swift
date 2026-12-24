@@ -128,9 +128,9 @@ struct GardenRestingView: View {
                     Task { await Gatekeeper.shared.refresh() }
                 }
             )
-            .rafeCenteredContent()
+            .rafeBookContent()
         }
-        .sheet(item: $shareURL) { item in
+        .rafePageSheet(item: $shareURL) { item in
             RestingShareSheet(url: item.url)
         }
         .onAppear {

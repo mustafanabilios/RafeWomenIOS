@@ -53,13 +53,13 @@ struct GardenCardSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // Existing editor requires an item sheet for its selectable medium/large detents.
-        .sheet(item: $editingMeal) { meal in
+        .rafePageSheet(item: $editingMeal) { meal in
             MealQuickEditSheet(meal: meal) {
                 try? MealRepository(modelContext: modelContext).update(meal)
             }
         }
         // Existing portion editor owns its adaptive detent and save/cancel flow.
-        .sheet(item: $portionMeal) { meal in
+        .rafePageSheet(item: $portionMeal) { meal in
             PortionAdjustSheet(meal: meal)
         }
     }

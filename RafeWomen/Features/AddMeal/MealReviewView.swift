@@ -215,6 +215,7 @@ struct MealReviewView: View {
                 applyRefinement(update)
             }
         .onAppear { consumePendingRefinement() }
+        .glimpsedOnHome(draftForCurrentServing, from: .review)
         #if DEBUG
         .alert("Routing trace", isPresented: $showRoutingTrace) {
             Button("Copy") { UIPasteboard.general.string = routingTraceText }
@@ -445,6 +446,7 @@ struct MealReviewView: View {
 
     static func log(_ meal: Meal, in modelContext: ModelContext) throws {
         try MealRepository(modelContext: modelContext).add(meal)
+        MealGlimpse.shared.clear()
         NotificationCenter.default.post(name: .rafeMealLogged, object: meal.id)
         AddMealSession.mealLogged(source: meal.source)
     }

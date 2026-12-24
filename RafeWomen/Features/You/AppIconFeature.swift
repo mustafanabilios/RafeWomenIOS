@@ -198,6 +198,7 @@ struct AppIconThumb: View {
 
 struct AppIconPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.rafeStage) private var stage
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var store = AppIconStore.shared
@@ -272,13 +273,7 @@ struct AppIconPickerSheet: View {
             + RafeSheetMetrics.bodyTop
             + RafeSheetMetrics.bottom
             + bottomInset
-        return height > Self.windowHeight * 0.9 ? .large : .height(height)
-    }
-
-    private static var windowHeight: CGFloat {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first?.screen.bounds.height ?? .greatestFiniteMagnitude
+        return height > (stage.sheetHeightLimit ?? .greatestFiniteMagnitude) ? .large : .height(height)
     }
 
     private var header: some View {
@@ -518,7 +513,7 @@ struct AppIconRow: View {
         .buttonStyle(.rafePress)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("App icon, currently \(store.current.title), free")
-        .sheet(isPresented: $showPicker) {
+        .rafePageSheet(isPresented: $showPicker) {
             AppIconPickerSheet()
         }
         .onAppear { store.refresh() }

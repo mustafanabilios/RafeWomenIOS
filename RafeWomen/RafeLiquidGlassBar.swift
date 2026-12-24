@@ -37,6 +37,9 @@ struct LiquidGlassBar: View {
     var mealsToday: Int = 0
     /// Lets the Add meal sheet grow out of the + button.
     var growthNamespace: Namespace.ID? = nil
+    /// Across the bottom, or down the side (an iPhone Duo, an open book).
+    /// One bar for both, so they can never drift apart.
+    var axis: Axis = .horizontal
 
     /// The tab the bar draws as selected. It moves with a spring while the
     /// page itself changes at once underneath.
@@ -45,9 +48,17 @@ struct LiquidGlassBar: View {
 
     private func isShown(_ tab: RafeTab) -> Bool { (shown ?? selection) == tab }
 
+    private var isVertical: Bool { axis == .vertical }
+    private var barLayout: AnyLayout {
+        isVertical ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+    }
+    private var tabsLayout: AnyLayout {
+        isVertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 0) {
+        barLayout {
+            tabsLayout {
                 ForEach(RafeTab.allCases, id: \.self) { tab in
                     Button {
                         if selection != tab { RafeFeedback.haptic(.selection) }
@@ -72,14 +83,15 @@ struct LiquidGlassBar: View {
                         .foregroundStyle(isShown(tab) ? Theme.accent : Theme.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, isVertical ? 2 : 6)
                         .padding(.vertical, 5)
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.rafePress)
                 }
             }
-            .frame(height: 64)
+            .padding(.vertical, isVertical ? 4 : 0)
+            .frame(width: isVertical ? 64 : nil, height: isVertical ? nil : 64)
             .rafeGlassCapsule()
             .onChange(of: selection) { _, new in
                 // Changed from elsewhere (a notification, Home's header).
@@ -131,6 +143,6 @@ struct LiquidGlassBar: View {
                 .accessibilityAction { onAdd() }
                 .accessibilityAction(named: Text("Talk to log")) { onTalk() }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, isVertical ? 0 : 20)
     }
 }

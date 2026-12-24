@@ -11,6 +11,7 @@ import UIKit
 struct CardEditor: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.rafeStage) private var stage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var name = ""
     @State private var selection: ProfileAvatarChoice? = nil
@@ -84,13 +85,7 @@ struct CardEditor: View {
 
     private var sheetDetents: Set<PresentationDetent> {
         let needed = contentHeight + bottomInset
-        return needed > windowHeight * 0.9 ? [.large] : [.height(needed)]
-    }
-
-    private var windowHeight: CGFloat {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first?.screen.bounds.height ?? .greatestFiniteMagnitude
+        return needed > (stage.sheetHeightLimit ?? .greatestFiniteMagnitude) ? [.large] : [.height(needed)]
     }
 
     // MARK: Top row

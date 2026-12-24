@@ -109,16 +109,16 @@ struct LifeStageCard<Content: View>: View {
                 reloadSettings()
                 syncRemindersForStage()
             }
-            .sheet(item: $editingSheet) { sheet in
+            .rafePageSheet(item: $editingSheet) { sheet in
                 dateEditSheet(sheet)
                     .presentationDetents([.medium])
             }
-            .sheet(isPresented: $showingStageSwitch) {
+            .rafePageSheet(isPresented: $showingStageSwitch) {
                 if let profile {
                     StageSwitchFlow(profile: profile)
                 }
             }
-            .sheet(isPresented: $showingEstimatesInfo) {
+            .rafePageSheet(isPresented: $showingEstimatesInfo) {
                 estimatesInfoSheet
             }
             .onChange(of: scenePhase) { _, newPhase in

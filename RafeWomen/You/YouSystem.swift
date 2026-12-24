@@ -83,6 +83,9 @@ struct ActivityView: UIViewControllerRepresentable {
 @MainActor
 enum PremiumStatus {
     static func isSubscribed() async -> Bool {
+        #if DEBUG
+        if RafeRehearsal.isOn { return RafeRehearsal.isPremium }
+        #endif
         await SubscriptionCenter.shared.configureOnce()
         return SubscriptionCenter.shared.isPremium
     }

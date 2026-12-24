@@ -73,7 +73,7 @@ struct RemindersView: View {
         } message: {
             Text("Rafe can send a quiet daily nudge at your chosen times, so logging a meal never slips. Notifications stay on this device — nothing is sent to a server.")
         }
-        .sheet(isPresented: $isAddPresented) {
+        .rafePageSheet(isPresented: $isAddPresented) {
             AddReminderSheet { reminder in
                 reminder.sortOrder = (reminders.map(\.sortOrder).max() ?? -1) + 1
                 modelContext.insert(reminder)

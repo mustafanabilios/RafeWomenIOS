@@ -67,7 +67,7 @@ struct LearnedSheet: View {
         } message: { _ in
             Text("Forgetting only stops Rafe from offering it. Your diary stays as it is.")
         }
-        .sheet(item: $editing) { meal in
+        .rafePageSheet(item: $editing) { meal in
             MealQuickEditSheet(meal: meal) {
                 try? MealRepository(modelContext: modelContext).update(meal)
                 memory.refresh(container: modelContext.container)

@@ -26,6 +26,7 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
     private var torchIsOn = false
     private var zoomForCodes: CGFloat = 1
     private var photoCompletion: ((Data?) -> Void)?
+    private let rotation = RafeCameraRotation()
 
     /// Whether the back camera has a torch.
     static let hasTorch: Bool =
@@ -38,6 +39,10 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
         preview.videoGravity = .resizeAspectFill
         preview.frame = view.bounds
         view.layer.addSublayer(preview)
+        // The barcode window is measured through the picture, so it is
+        // measured again whenever the picture turns.
+        rotation.onChange = { [weak self] in self?.view.setNeedsLayout() }
+        rotation.follow(preview)
     }
 
     private func configure() -> Bool {
@@ -141,9 +146,10 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
                 DispatchQueue.main.async { completion(nil) }
                 return
             }
+            let angle = self.rotation.angle
             if let connection = self.photoOutput.connection(with: .video),
-               connection.isVideoRotationAngleSupported(90) {
-                connection.videoRotationAngle = 90
+               connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
             }
             self.photoCompletion = completion
             self.photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
@@ -380,7 +386,7 @@ struct ScannerScreen: View {
                 }
             }
         }
-        .sheet(item: $activeSheet) { sheet in
+        .rafePageSheet(item: $activeSheet) { sheet in
             switch sheet {
             case .manual:
                 manualEntrySheet
@@ -1656,6 +1662,9 @@ final class CameraSessionController: NSObject, ObservableObject, AVCapturePhotoC
     private var isConfigured = false
     private var isActiveRequested = false
     private var requestGeneration = 0
+    /// True once a photo has been taken with the picture turned, on an open
+    /// iPhone Duo or an iPad. Phones in portrait never touch the angle.
+    private var hasTurnedPhotos = false
 
     @Published var isDenied = false
     @Published var isUnavailable = false
@@ -1750,8 +1759,19 @@ final class CameraSessionController: NSObject, ObservableObject, AVCapturePhotoC
             self.captureLock.lock()
             self.captureCompletion = completion
             self.captureLock.unlock()
+            self.matchPhotoToPreview()
             self.photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
         }
+    }
+
+    /// The photo comes out the way the preview showed it.
+    private func matchPhotoToPreview() {
+        guard let shown = session.connections.first(where: { $0.videoPreviewLayer != nil })?.videoRotationAngle,
+              shown != 90 || hasTurnedPhotos,
+              let connection = photoOutput.connection(with: .video),
+              connection.isVideoRotationAngleSupported(shown) else { return }
+        connection.videoRotationAngle = shown
+        hasTurnedPhotos = true
     }
 
     nonisolated func photoOutput(
@@ -1811,11 +1831,18 @@ struct CameraPreviewLayerView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: PreviewUIView, context: Context) {
-        uiView.previewLayer.connection?.videoRotationAngle = 90
+        uiView.rotation.follow(uiView.previewLayer)
     }
 
     final class PreviewUIView: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        let rotation = RafeCameraRotation()
+
+        /// Every turn lays the view out again.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            rotation.follow(previewLayer)
+        }
     }
 }

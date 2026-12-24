@@ -55,7 +55,10 @@ struct RootView: View {
     /// until she opens it again. Only her saved assignment counts, and only
     /// once premium status is known, so nobody else is ever locked out.
     private var isGardenResting: Bool {
-        hasOnboarded
+        #if DEBUG
+        if RafeRehearsal.screen == .resting { return true }
+        #endif
+        return hasOnboarded
             && PaywallModel.locksApp
             && gatekeeper.hasResolvedPremium
             && !gatekeeper.premium
@@ -142,7 +145,6 @@ struct RootView: View {
                     .transition(.opacity)
             } else if hasOnboarded {
                 MainShellView()
-                    .rafeCenteredContent()
                     .transition(.opacity)
             } else {
                 OnboardingV2Container()
@@ -182,7 +184,7 @@ struct RootView: View {
         // never this cover; it is the soft sheet below.
         .fullScreenCover(item: plansCoverItem) { trigger in
             PatronPaywallView(coordinator: paywall)
-                .rafeCenteredContent()
+                .rafeBookContent()
                 .onAppear {
                     RafeAnalytics.capture("paywall_viewed", ["screen": "patron", "source": trigger.rawValue])
                 }
@@ -193,7 +195,7 @@ struct RootView: View {
         }
         // A kind word, right after a meal lands on her 3rd, 10th and 30th day.
         .kindWordHost(show: $showKindWord)
-        .sheet(isPresented: $showWhatsNew, onDismiss: {
+        .rafePageSheet(isPresented: $showWhatsNew, onDismiss: {
             if recordWhatsNewOnDismiss {
                 lastSeenWhatsNewID = WhatsNewContent.presentationID
             }

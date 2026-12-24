@@ -400,7 +400,7 @@ struct WeightStripView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(Text("Tap to open Lightness Path. Press and hold for a 30-day preview."))
         .accessibilityAction { showingPath = true }
-        .sheet(isPresented: $showingPeek) {
+        .rafePageSheet(isPresented: $showingPeek) {
             WeightJourneyPeek(store: store) {
                 showingPeek = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showingPath = true }
@@ -460,6 +460,7 @@ private struct WeightJourneyPeek: View {
 struct WeightJourneyPage: View {
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.rafeStage) private var stage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var store = WeightStore.shared
     @AppStorage(WeightNumberVisibility.key) private var hideWeightNumbers = false
@@ -511,6 +512,22 @@ struct WeightJourneyPage: View {
         return min(max((start - currentWeight) / distance, 0), 1)
     }
 
+    /// The path over time: under today's number on a phone, beside it with
+    /// two pages.
+    @ViewBuilder
+    private var longerView: some View {
+        chartCard
+        factsCard
+        milestonesCard
+        Text("The scale is one small note—not the whole story.")
+            .font(.themeSerif(size: 13, weight: .medium).italic())
+            .foregroundStyle(Color.rafeSub)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 2)
+            .padding(.bottom, 8)
+    }
+
     private var milestones: [JourneyMilestone] {
         let first = store.entries.first
         let goalReached = store.goalKilograms.map { abs(currentWeight - $0) < 0.05 } ?? false
@@ -523,24 +540,23 @@ struct WeightJourneyPage: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                pageHeader
-                heroCard
-                goalCard
-                chartCard
-                factsCard
-                milestonesCard
-                Text("The scale is one small note—not the whole story.")
-                    .font(.themeSerif(size: 13, weight: .medium).italic())
-                    .foregroundStyle(Color.rafeSub)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 2)
-                    .padding(.bottom, 8)
+        RafeBookSpread {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    pageHeader
+                    heroCard
+                    goalCard
+                    if !stage.isBook { longerView }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12 + stage.topClearance)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
+        } second: {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) { longerView }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12 + stage.topClearance)
+            }
         }
         .background(Color.rafeLinen.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -560,6 +576,7 @@ struct WeightJourneyPage: View {
             .padding(.top, 10)
             .padding(.bottom, 8)
             .background(Color.rafeLinen.opacity(0.96))
+            .rafeOverSecondPage(besideRail: false)
         }
         .overlay(alignment: .top) {
             if showingPetalBurst && !reduceMotion {
@@ -569,13 +586,13 @@ struct WeightJourneyPage: View {
                     .transition(.opacity)
             }
         }
-        .sheet(isPresented: $showingGoalEditor) {
+        .rafePageSheet(isPresented: $showingGoalEditor) {
             WeightGoalEditor(store: store)
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Color.rafeLinen)
         }
-        .sheet(isPresented: $showingLogSheet) {
+        .rafePageSheet(isPresented: $showingLogSheet) {
             LogWeightSheet()
                 .environmentObject(data)
                 .presentationDetents([.medium, .large])

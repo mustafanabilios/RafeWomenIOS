@@ -54,7 +54,7 @@ struct GateHost: ViewModifier {
     var stats: GateStats
     var onOpenPaywall: () -> Void
     func body(content: Content) -> some View {
-        content.sheet(item: $gate) { id in
+        content.rafePageSheet(item: $gate) { id in
             GateLeafView(id: id, stats: stats,
                          onOpen: { gate = nil; onOpenPaywall() },
                          onDismiss: { gate = nil })

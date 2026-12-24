@@ -44,7 +44,7 @@ struct OnboardingV2Container: View {
             .padding(.top, step == .welcome ? 0 : 8)
         }
         .onAppear { data.restore() }
-        .sheet(isPresented: $showPlans) {
+        .rafePageSheet(isPresented: $showPlans) {
             PaywallV2View(
                 onBack: { showPlans = false },
                 onFinish: {
@@ -75,7 +75,7 @@ struct OnboardingV2Container: View {
                     markOnboarded()
                 }
             )
-            .rafeCenteredContent()
+            .rafeBookContent()
         }
     }
     @ViewBuilder private func header(_ vine: Int) -> some View {

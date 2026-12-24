@@ -59,7 +59,7 @@ struct PremiumStatusCard: View {
         .onChange(of: gk.premium) { _, isPremium in
             if isPremium { isPaywallPresented = false }
         }
-        .sheet(isPresented: $isPaywallPresented) {
+        .rafePageSheet(isPresented: $isPaywallPresented) {
             PaywallView()
         }
     }

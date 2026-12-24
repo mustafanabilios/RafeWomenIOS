@@ -115,7 +115,7 @@ struct CameraCaptureView: View {
             analyzeTask?.cancel()
             session.stop()
         }
-        .sheet(isPresented: $showAIConsent, onDismiss: {
+        .rafePageSheet(isPresented: $showAIConsent, onDismiss: {
             if !AIConsent.granted { pendingAnalysisData = nil }
         }) {
             AIConsentSheet(onAllow: {

@@ -279,6 +279,7 @@ struct RafeSheetCard<Icon: View, Content: View, Actions: View>: View {
 /// shared presentation chrome.
 private struct RafeSheetPresentation: ViewModifier {
     let allowsSwipeDismiss: Bool
+    @Environment(\.rafeStage) private var stage
     @State private var contentHeight: CGFloat = 0
     @State private var bottomInset: CGFloat = 0
 
@@ -302,13 +303,7 @@ private struct RafeSheetPresentation: ViewModifier {
     private var detent: PresentationDetent {
         guard contentHeight > 0 else { return .medium }
         let needed = contentHeight + bottomInset
-        return needed > Self.windowHeight * 0.9 ? .large : .height(needed)
-    }
-
-    private static var windowHeight: CGFloat {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first?.screen.bounds.height ?? .greatestFiniteMagnitude
+        return needed > (stage.sheetHeightLimit ?? .greatestFiniteMagnitude) ? .large : .height(needed)
     }
 }
 
@@ -321,7 +316,7 @@ extension View {
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> SheetContent
     ) -> some View {
-        sheet(isPresented: isPresented, onDismiss: onDismiss) {
+        rafePageSheet(isPresented: isPresented, onDismiss: onDismiss) {
             content().modifier(RafeSheetPresentation(allowsSwipeDismiss: allowsSwipeDismiss))
         }
     }
@@ -334,7 +329,7 @@ extension View {
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> SheetContent
     ) -> some View {
-        sheet(item: item, onDismiss: onDismiss) { value in
+        rafePageSheet(item: item, onDismiss: onDismiss) { value in
             content(value).modifier(RafeSheetPresentation(allowsSwipeDismiss: allowsSwipeDismiss))
         }
     }

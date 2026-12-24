@@ -18,6 +18,7 @@ struct RafeWomenApp: App {
 
     init() {
         #if DEBUG
+        RafeRehearsal.prepareDefaults()
         if CommandLine.arguments.contains("-insightsIntroReplay") {
             InsightsIntroPolicy.reset()
         }
@@ -26,7 +27,11 @@ struct RafeWomenApp: App {
         RafeAnalytics.start()
         WaterDiagnostics.configureDebugDefaultIfNeeded()
         WaterDiagnostics.recoverIfHomeWasRendered()
+        #if DEBUG
+        container = RafeRehearsal.isOn ? RafeRehearsal.makeContainer() : ModelContainerFactory.makeShared()
+        #else
         container = ModelContainerFactory.makeShared()
+        #endif
         DonationService.beginSession()
         RemotePantryDBLoader.fetchAtLaunch()
         UNUserNotificationCenter.current().delegate = BloomNotificationDelegate.shared
@@ -38,6 +43,8 @@ struct RafeWomenApp: App {
             Group {
                 if let container {
                     RootView()
+                        // Measures the window once, for every screen inside.
+                        .rafeStageRoot()
                         .modelContainer(container)
                 } else {
                     PersistenceRecoveryView()

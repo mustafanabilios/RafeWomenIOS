@@ -345,7 +345,7 @@ struct InsightsV2View: View {
         .pullToSearchDepth(progress: showHistory ? 1 : 0, reduceMotion: reduceMotion)
         .background(Theme.background.ignoresSafeArea())
         .accessibilityHidden(summaryDay != nil)
-        .sheet(isPresented: $showDrawer) {
+        .rafePageSheet(isPresented: $showDrawer) {
             MeadowDrawerView(days: days, target: targetCalories)
                 .rafeCenteredContent()
                 .presentationDetents([.large])

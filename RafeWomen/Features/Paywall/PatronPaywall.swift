@@ -255,6 +255,7 @@ struct RafeMarkFull: View {
 
 struct PatronPaywallView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.rafeStage) private var stage
     @Environment(\.accessibilityReduceMotion) private var reduce
     @ObservedObject private var store = PatronStore.shared
     var coordinator: PaywallCoordinator
@@ -303,20 +304,28 @@ struct PatronPaywallView: View {
             Color.rafeLinen.ignoresSafeArea()
             AmbientPetals().allowsHitTesting(false)
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    header
-                    segControl
-                    listSection
-                    plans
-                    ctaButton
-                    renewalDisclosure
-                    stayFree
-                    footer
+            RafeBookSpread {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        header
+                        segControl
+                        listSection
+                        if !stage.isBook { choice }
+                    }
+                    .padding(.horizontal, 26)
+                    .padding(.top, 40)
+                    .padding(.bottom, 34)
                 }
-                .padding(.horizontal, 26)
-                .padding(.top, 40)
-                .padding(.bottom, 34)
+            } second: {
+                // Short enough to sit in the middle of its page.
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) { choice }
+                        .padding(.horizontal, 26)
+                        .padding(.vertical, 34)
+                        .frame(maxWidth: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.center)
             }
 
             if let toast {
@@ -364,6 +373,17 @@ struct PatronPaywallView: View {
     }
 
     // MARK: header (bloom + self-drawing logo)
+
+    /// The plans, the button and the way to stay free: under the list on a
+    /// phone, beside it with two pages.
+    @ViewBuilder
+    private var choice: some View {
+        plans
+        ctaButton
+        renewalDisclosure
+        stayFree
+        footer
+    }
 
     private var header: some View {
         VStack(spacing: 8) {
