@@ -490,10 +490,10 @@ private struct TalkToLogConversationView: View {
 
     /// Scrolls to each new food, and to the one she opens.
     private func followingThePlate<Page: View>(@ViewBuilder _ page: () -> Page) -> some View {
-        let page = page()
+        let content = page()
         return ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
-                page
+                content
             }
             .onChange(of: store.items.last?.id) { _, id in
                 guard let id else { return }

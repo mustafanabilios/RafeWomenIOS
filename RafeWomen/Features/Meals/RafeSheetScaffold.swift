@@ -19,7 +19,7 @@ struct RafeSheetScaffold<Header: View, Card: View, Actions: View>: View {
     private var floats: Bool { stage.window.width >= 600 }
 
     var body: some View {
-        let floats = floats
+        let measures = floats
         return VStack(spacing: 0) {
             header
                 .padding(.horizontal, 20)
@@ -47,7 +47,7 @@ struct RafeSheetScaffold<Header: View, Card: View, Actions: View>: View {
         .animation(follow, value: lift)
         .ignoresSafeArea(.keyboard)
         .onGeometryChange(for: CGFloat.self) { proxy in
-            floats ? (proxy.frame(in: .global).maxY + proxy.safeAreaInsets.bottom).rounded() : 0
+            measures ? (proxy.frame(in: .global).maxY + proxy.safeAreaInsets.bottom).rounded() : 0
         } action: { sheetBottom = $0 }
         .modifier(KeyboardTapDismiss())
     }
