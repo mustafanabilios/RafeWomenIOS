@@ -549,6 +549,38 @@ def explain_refusal(api, err):
                 log(f"  {where}: {x.get('code')} {x.get('detail') or x.get('title')}")
 
 
+def remove_app_previews(api, app_id, version, cfg):
+    """With "app_previews": "remove", take the preview videos off the page of `version`, in every language.
+
+    Only the page being prepared changes; the live page keeps its video until this version is released.
+    Each video's address is written to release/out/app-previews.json first (a Codemagic artifact).
+    """
+    if cfg.get("app_previews") != "remove":
+        return
+    v = version_record(api, app_id, version)
+    if not v or state_of(v) not in EDITABLE:
+        log("App previews: the page isn't editable; left as they are")
+        return
+    kept, set_ids = [], []
+    for loc in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations"):
+        code = loc["attributes"].get("locale")
+        for s in api.get_all(f"/appStoreVersionLocalizations/{loc['id']}/appPreviewSets"):
+            for p in api.get_all(f"/appPreviewSets/{s['id']}/appPreviews"):
+                at = p["attributes"]
+                kept.append({"locale": code, "type": s["attributes"].get("previewType"),
+                             "file": at.get("fileName"), "url": at.get("videoUrl")})
+            set_ids.append((code, s["id"]))
+    if not set_ids:
+        log("App previews: none on the page")
+        return
+    os.makedirs(OUT, exist_ok=True)
+    with open(os.path.join(OUT, "app-previews.json"), "w") as fh:
+        json.dump(kept, fh, indent=2)
+    for code, set_id in set_ids:
+        api.call("DELETE", f"/appPreviewSets/{set_id}")
+        log(f"{code}: preview video removed")
+
+
 def submit_version(version):
     """Send the prepared page of `version`, with the build already on TestFlight, to App Review.
 
@@ -580,6 +612,10 @@ def submit_version(version):
     fill_primary(api, app_id, version, locale, cfg)
     fill_whats_new(api, app_id, version, locale, cfg)
     sync_version_screenshots(api, app_id, version, locale, cfg)
+    try:
+        remove_app_previews(api, app_id, version, cfg)
+    except RuntimeError as err:
+        log(f"WARNING: app previews: {err}")
     try:
         api.call("PATCH", f"/appStoreVersions/{v['id']}", {"data": {"type": "appStoreVersions", "id": v["id"],
                  "attributes": {"releaseType": cfg.get("release_type", "MANUAL")}}})
@@ -672,6 +708,10 @@ def main():
                 sync_version_screenshots(api, app_id, version, locale, cfg)
             except Exception as err:  # never stop the build here
                 log(f"WARNING: screenshots: {err}")
+            try:
+                remove_app_previews(api, app_id, version, cfg)
+            except Exception as err:
+                log(f"WARNING: app previews: {err}")
         if not submit:
             reason = (f"page for {version} prepared, not submitted; the build is attached after upload"
                       if ok else reason)
