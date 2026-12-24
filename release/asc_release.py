@@ -407,32 +407,94 @@ def fill_primary(api, app_id, version, primary, cfg):
         log(f"WARNING: {primary} text: {err}")
 
 
+# Every screenshot set a version can carry, by Apple's name for the display.
+# Sizes are Apple's; a picture of any other size is refused before upload.
+SCREENSHOT_SIZES = {
+    "APP_IPHONE_67": {(1320, 2868), (1290, 2796), (1284, 2778)},
+    # One set for both of the Duo's displays: closed, then open.
+    "APP_IPHONE_DUO": {(1398, 2034), (2034, 1398), (2007, 2853), (2853, 2007)},
+    # The 13-inch iPad. Required once a build runs on iPad.
+    "APP_IPAD_PRO_3GEN_129": {(2064, 2752), (2752, 2064), (2048, 2732), (2732, 2048)},
+}
+
+
+def image_size(path):
+    """Width and height of a PNG or JPEG, read from its header."""
+    with open(path, "rb") as fh:
+        head = fh.read(26)
+        if head[:8] == b"\x89PNG\r\n\x1a\n":
+            return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+        if head[:2] != b"\xff\xd8":
+            raise RuntimeError(f"{os.path.basename(path)} is not a PNG or JPEG")
+        fh.seek(2)
+        while True:
+            marker = fh.read(2)
+            if len(marker) < 2 or marker[0] != 0xFF:
+                raise RuntimeError(f"{os.path.basename(path)}: no size found")
+            length = int.from_bytes(fh.read(2), "big")
+            if 0xC0 <= marker[1] <= 0xCF and marker[1] not in (0xC4, 0xC8, 0xCC):
+                data = fh.read(5)
+                return int.from_bytes(data[3:5], "big"), int.from_bytes(data[1:3], "big")
+            fh.seek(length - 2, 1)
+
+
+def screenshot_sets(version, cfg):
+    """[(display type, [files])] for a version. "screenshots" is the iPhone folder, as always;
+    "screenshot_sets" adds more, e.g. {"APP_IPHONE_DUO": "screenshots-duo"}."""
+    wanted = {}
+    if cfg.get("screenshots"):
+        wanted[cfg.get("display_type", "APP_IPHONE_67")] = cfg["screenshots"]
+    wanted.update(cfg.get("screenshot_sets") or {})
+    out = []
+    for display, folder in wanted.items():
+        path = os.path.join(ROOT, version, folder)
+        files = sorted(os.path.join(path, f) for f in os.listdir(path) if f.lower().endswith((".jpg", ".png"))) \
+            if os.path.isdir(path) else []
+        if not files:
+            log(f"WARNING: {display}: no pictures in release/{version}/{folder}; left as it is")
+            continue
+        if len(files) > 10:
+            raise RuntimeError(f"{display}: Apple takes at most 10 screenshots, found {len(files)}")
+        allowed = SCREENSHOT_SIZES.get(display)
+        for f in files:
+            size = image_size(f)
+            if allowed and size not in allowed:
+                raise RuntimeError(f"{display}: {os.path.basename(f)} is {size[0]}x{size[1]}, not a size Apple takes")
+        out.append((display, files))
+    return out
+
+
 def sync_version_screenshots(api, app_id, version, primary, cfg):
-    """Replace the primary language's iPhone screenshots with release/<version>/<screenshots>/, in name order."""
-    folder = cfg.get("screenshots")
-    if not folder:
+    """Replace the primary language's screenshots with the version's folders, in name order, one set per display."""
+    wanted = screenshot_sets(version, cfg)
+    if not wanted:
         return
     from ppo_experiment import sync_screenshots, wait_processed  # lazy: that module imports this one
-    path = os.path.join(ROOT, version, folder)
-    files = sorted(os.path.join(path, f) for f in os.listdir(path) if f.lower().endswith((".jpg", ".png")))
-    display = cfg.get("display_type", "APP_IPHONE_67")
     v = version_record(api, app_id, version)
-    if not v or not files:
+    if not v:
         return
     loc = next((l for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations")
                 if l["attributes"].get("locale") == primary), None)
     if not loc:
         return
     sets = api.get_all(f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")
-    found = next((x for x in sets if x["attributes"].get("screenshotDisplayType") == display), None)
-    set_id = found["id"] if found else api.call("POST", "/appScreenshotSets", {"data": {
-        "type": "appScreenshotSets", "attributes": {"screenshotDisplayType": display},
-        "relationships": {"appStoreVersionLocalization": {"data": {
-            "type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]["id"]
-    ids = sync_screenshots(api, set_id, files, f"{primary} screenshots")
-    if ids:
-        wait_processed(api, ids)
-        log(f"{primary}: {len(files)} screenshots uploaded")
+    problems = []
+    for display, files in wanted:
+        try:
+            found = next((x for x in sets if x["attributes"].get("screenshotDisplayType") == display), None)
+            set_id = found["id"] if found else api.call("POST", "/appScreenshotSets", {"data": {
+                "type": "appScreenshotSets", "attributes": {"screenshotDisplayType": display},
+                "relationships": {"appStoreVersionLocalization": {"data": {
+                    "type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]["id"]
+            ids = sync_screenshots(api, set_id, files, f"{primary} {display}")
+            if ids:
+                wait_processed(api, ids)
+                log(f"{primary}: {display}: {len(files)} screenshots uploaded")
+        except RuntimeError as err:
+            # One display must not cost the others theirs.
+            problems.append(f"{display}: {err}")
+    if problems:
+        raise RuntimeError("; ".join(problems))
 
 
 def attach(version, build_number):

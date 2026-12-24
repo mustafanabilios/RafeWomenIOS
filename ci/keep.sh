@@ -9,10 +9,12 @@ if [ -z "${GH_DEPLOY_KEY_B64:-}" ]; then echo "GH_DEPLOY_KEY_B64 is not set; the
 BOX=$(mktemp -d); KEYDIR=$(mktemp -d)
 trap 'rm -rf "$KEYDIR" "$BOX"' EXIT
 cp -R ci/out/. "$BOX/"
-# Full pictures are kept as build artifacts; the branch gets light copies.
+# The Duo and iPad pictures stay full size (the store pictures are made from
+# them, release/store-shots); the iPhone ones only need to be readable.
 ( cd "$BOX" && for f in *.png; do
     [ -e "$f" ] || continue
-    sips -Z 1500 -s format jpeg -s formatOptions 82 "$f" --out "${f%.png}.jpg" > /dev/null 2>&1 && rm -f "$f"
+    case "$f" in phone-*) limit=1500 ;; *) limit=2853 ;; esac
+    sips -Z $limit -s format jpeg -s formatOptions 88 "$f" --out "${f%.png}.jpg" > /dev/null 2>&1 && rm -f "$f"
   done )
 echo "$GH_DEPLOY_KEY_B64" | base64 --decode > "$KEYDIR/key"; chmod 600 "$KEYDIR/key"
 export GIT_SSH_COMMAND="ssh -i $KEYDIR/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"

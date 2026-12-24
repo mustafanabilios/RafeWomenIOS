@@ -1,0 +1,28 @@
+{
+  "duo": [
+    {"name": "opens", "kind": "duo-open", "size": [2853, 2007], "capture": "duo-open-home",
+     "eyebrow": "Made for iPhone Duo", "head": "Open it.", "turn": "Your whole day blooms.", "one_line": true},
+    {"name": "answers", "kind": "duo-open", "size": [2853, 2007], "capture": "duo-open-review",
+     "eyebrow": "Before you save", "head": "Change the portion.", "turn": "Watch your day answer.", "one_line": true},
+    {"name": "season", "kind": "duo-open", "size": [2853, 2007], "capture": "duo-open-stage",
+     "eyebrow": "Cycle · Pregnancy · Breastfeeding", "head": "Your season here.", "turn": "Your meals beside it.", "one_line": true},
+    {"name": "insights", "kind": "duo-open", "size": [2853, 2007], "capture": "duo-open-insights",
+     "eyebrow": "Insights", "head": "Turn a card.", "turn": "Its story is already open.", "one_line": true},
+    {"name": "closed", "kind": "duo-closed", "size": [1398, 2034], "capture": "duo-closed-home",
+     "eyebrow": "Closed", "head": "All of Rafe,", "turn": "under one thumb."},
+    {"name": "closed-log", "kind": "duo-closed", "size": [1398, 2034], "capture": "duo-closed-add",
+     "eyebrow": "Photo · Voice · Barcode", "head": "A meal logged", "turn": "in seconds."}
+  ],
+  "ipad": [
+    {"name": "day", "kind": "ipad", "size": [2064, 2752], "capture": "ipad-home",
+     "eyebrow": "Now on iPad", "head": "Room for", "turn": "your whole day."},
+    {"name": "season", "kind": "ipad", "size": [2064, 2752], "capture": "ipad-stage",
+     "eyebrow": "Cycle · Pregnancy · Breastfeeding", "head": "Your season changes.", "turn": "Rafe changes too."},
+    {"name": "insights", "kind": "ipad", "size": [2064, 2752], "capture": "ipad-insights",
+     "eyebrow": "Insights", "head": "Turn a card.", "turn": "Its story is already open."},
+    {"name": "review", "kind": "ipad", "size": [2064, 2752], "capture": "ipad-review",
+     "eyebrow": "Protein, carbs & fat", "head": "See what's inside", "turn": "every bite."},
+    {"name": "you", "kind": "ipad", "size": [2064, 2752], "capture": "ipad-you",
+     "eyebrow": "Private by design · No ads", "head": "Your garden,", "turn": "your numbers, your call."}
+  ]
+}

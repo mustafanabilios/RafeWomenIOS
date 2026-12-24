@@ -1,0 +1,92 @@
+# Rafe: how to change it without breaking a screen
+
+Read this before touching any screen. It is short on purpose.
+
+## The room
+
+Rafe never asks which device it is on. `RafeStage` measures the window once and
+every screen reads it:
+
+```swift
+@Environment(\.rafeStage) private var stage
+```
+
+| `stage` | Where |
+| --- | --- |
+| one page, bar at the bottom | every iPhone, an open iPhone Duo held upright, a narrow iPad window |
+| one page, bar on the side | a closed iPhone Duo |
+| `isBook`: two pages, bar on the side | an open iPhone Duo, iPad (an iPad mini on its side) |
+
+There is one app and one line of branches. No Duo branch, no iPad copy of a screen.
+
+## Making or changing a screen
+
+1. **Build the phone screen first.** It must work alone, at any width.
+2. **Then ask what she would have scrolled or tapped for.** That is the second page:
+
+   ```swift
+   RafeBookSpread(besideRail: true) {          // true only for the three tabs
+       ScrollView {
+           VStack {
+               summary
+               if !stage.isBook { details }    // on one page nothing goes missing
+           }
+       }
+   } second: {
+       ScrollView { VStack { details } }
+   }
+   .background(…)                              // outside, so it reaches every edge
+   ```
+
+3. **A screen with nothing for a second page** gets `.rafeCenteredContent()` and stays in
+   the middle. That is always fine, and it is what happens if you do nothing.
+
+Rules that keep it whole:
+
+- Nothing may exist only on the second page.
+- Nothing crosses the fold. `RafeBookSpread` splits on it; don't draw your own HStack of pages.
+- The first page must stay the same view when `isBook` changes. Folding in the middle of
+  typing must lose nothing, so keep what she is doing in `@State` of the parent.
+- Sheets: `.rafePageSheet` or `.rafeSheet`, never `.sheet`. A sheet is always one page, and
+  the system decides where it lands. Never rely on the place.
+- Full-screen covers: `.rafeBookContent()` on the outside if the page uses `RafeBookSpread`,
+  `.rafeCenteredContent()` if not.
+- Something that covers the phone but should leave her day in view (water, history):
+  `.rafeOverSecondPage()`.
+- Bottom padding for the floating bar: `stage.bottomClearance(160)`. Top of a page:
+  add `stage.topClearance` (the Duo has no top inset).
+- Never read `UIScreen`, the device model, the orientation or the size class.
+- System calls from iOS 27 on live in `DesignSystem/Stage/RafeStageSystem.swift` only.
+- Cameras follow `RafeCameraRotation`.
+- Tap targets at least 44 points. Respect Reduce Motion. English only in the interface.
+
+`./ci/rules.sh` checks most of these in a second, without a Mac.
+
+## Every update
+
+1. Branch from the newest version (`1.0.9` → `1.0.10`), set `MARKETING_VERSION` on every target.
+2. New screen, or a screen that moved? Add it to `RafeRehearsal.Screen` and to `SCREENS` in
+   `ci/screens.sh`, so it gets photographed.
+3. Run **Rafe Screens Check** in Codemagic on the branch. It compiles, tests, and photographs
+   every screen on an iPhone, a closed and an open iPhone Duo and an iPad. The pictures land on
+   the branch `ci/screens`. **Look at them.**
+4. Then **Rafe iOS Release** for TestFlight, and `release/<version>/app-store.json` for the page.
+5. Store pictures for the Duo and iPad are made from those same captures:
+   `python3 release/store-shots/build.py <captures> <version>`.
+
+## If the two pages ever break
+
+Turn on the PostHog flag `book-layout-off` for everyone. From their next opening the whole app is
+on one page, with no App Store update. It wears off three days after the flag is turned off.
+
+## Xcode
+
+Pinned in `codemagic.yaml`. Moving to a new one is a change of its own: raise the number, run the
+screens check, look at the pictures, then merge.
+
+## Once and for all
+
+- An app that has shipped on iPad can never drop it. The 13-inch iPad pictures are required.
+- From April 2027 Apple requires iPhone Duo pictures for apps built with the iOS 27.1 SDK or later.
+- Never open or print `RafeWomen/ENCRYPTED_KEYS.plist`. No keys in the repo.
+- Nothing goes to `main`, and nothing is sent to Apple, unless Mustafa asks.

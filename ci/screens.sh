@@ -29,6 +29,9 @@ say "Tools"
 xcodebuild -version | tee "$OUT/xcode.txt"
 git log -1 --format='%H %s' | tee "$OUT/commit.txt"
 
+say "Rules"
+./ci/rules.sh | tee "$OUT/rules.txt"
+
 say "Simulators"
 xcrun simctl list devicetypes | grep -E "Duo|iPhone 17|iPad Pro 13|iPad Pro 11" || true
 xcrun simctl list runtimes available | tee "$OUT/runtimes.txt"
