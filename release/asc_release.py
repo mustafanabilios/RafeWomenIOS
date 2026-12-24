@@ -313,6 +313,38 @@ def apply_localizations(api, app_id, version, primary, cfg):
             log(f"WARNING: {locale} keywords: {err}")
 
 
+def replace_descriptions(api, app_id, version, cfg):
+    """Swap the description of every language marked "replace_description" in `localizations`.
+
+    apply_localizations leaves the description of a language that is already on the page alone.
+    This is for one whose old text no longer matches the app. Returns the languages it could
+    not change, so the page isn't sent to App Review with the old text.
+    """
+    todo = {k: s["description"] for k, s in (cfg.get("localizations") or {}).items() if s.get("replace_description")}
+    if not todo:
+        return []
+    v = version_record(api, app_id, version)
+    locs = ({l["attributes"].get("locale"): l
+             for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations")} if v else {})
+    failed = []
+    for locale, text in todo.items():
+        loc = locs.get(locale)
+        if not loc:
+            log(f"WARNING: {locale}: not on version {version}; description not replaced")
+            failed.append(locale)
+        elif (loc["attributes"].get("description") or "").strip() == text.strip():
+            log(f"{locale}: description already up to date")
+        else:
+            try:
+                api.call("PATCH", f"/appStoreVersionLocalizations/{loc['id']}", {"data": {
+                    "type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": {"description": text}}})
+                log(f"{locale}: description replaced")
+            except RuntimeError as err:
+                log(f"WARNING: {locale} description: {err}")
+                failed.append(locale)
+    return failed
+
+
 def fill_whats_new(api, app_id, version, primary, cfg):
     """Apple needs What's New in every language of an update, not only the primary one.
 
@@ -609,6 +641,10 @@ def submit_version(version):
     # The page text, again, so this run is complete on its own.
     set_app_info(api, app_id, locale, cfg.get("app_info"))
     apply_localizations(api, app_id, version, locale, cfg)
+    stale = replace_descriptions(api, app_id, version, cfg)
+    if stale:
+        log(f"ERROR: not sent. The old description is still there for: {', '.join(stale)}")
+        return 1
     fill_primary(api, app_id, version, locale, cfg)
     fill_whats_new(api, app_id, version, locale, cfg)
     sync_version_screenshots(api, app_id, version, locale, cfg)
@@ -701,6 +737,7 @@ def main():
         if ok:
             set_app_info(api, app_id, locale, cfg.get("app_info"))
             apply_localizations(api, app_id, version, locale, cfg)
+            replace_descriptions(api, app_id, version, cfg)
             if not submit:
                 fill_primary(api, app_id, version, locale, cfg)
             fill_whats_new(api, app_id, version, locale, cfg)
