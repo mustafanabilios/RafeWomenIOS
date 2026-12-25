@@ -11,9 +11,10 @@ import SwiftUI
 
 /// Tells a sheet about the room it opens in.
 ///
-///  - With two pages, the sheet asks for the trailing side, so the page she
-///    was on stays in view beside it. The system may still choose another
-///    place (iPad often centres it), so no screen may rely on where it lands.
+///  - With two pages, the sheet asks for the trailing side and for the width
+///    of that page. Left alone it is about 560 points wide and lies across
+///    the fold. The system may still choose another place, so no screen may
+///    rely on where it lands.
 ///  - Inside the sheet the stage is always one page.
 private struct RafeSheetSide: ViewModifier {
     @Environment(\.rafeStage) private var stage
@@ -23,10 +24,30 @@ private struct RafeSheetSide: ViewModifier {
             content
                 .environment(\.rafeStage, stage.insideSheet)
                 .presentationPlacement(stage.hasRoomForTwo ? .trailing : .automatic)
+                .presentationSizing(RafePageSizing(
+                    width: stage.sheetPageWidth, keepsDetents: stage.systemColumn != nil
+                ))
         } else {
             content
                 .environment(\.rafeStage, stage.insideSheet)
         }
+    }
+}
+
+/// As wide as one page. The height stays the system's: from the sheet's
+/// detents on an iPhone Duo, from the usual form on an iPad.
+private struct RafePageSizing: PresentationSizing {
+    /// Nil leaves the size alone, on every one-page window.
+    let width: CGFloat?
+    let keepsDetents: Bool
+
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        let automatic: AutomaticPresentationSizing = .automatic
+        var size = automatic.proposedSize(for: root, context: context)
+        guard let width else { return size }
+        size.width = width
+        if keepsDetents { size.height = nil }
+        return size
     }
 }
 

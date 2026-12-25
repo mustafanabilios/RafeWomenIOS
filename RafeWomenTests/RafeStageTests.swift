@@ -57,6 +57,11 @@ struct RafeStageTests {
         #expect(duoOpen.firstPageWidth(besideRail: true) == 475.5)
         #expect(duoOpen.firstPageWidth(besideRail: false) == 475.5)
         #expect(duoOpen.railReserve == 0)
+        // A sheet starts past the fold, with the system's margin on the edge.
+        #expect(duoOpen.sheetPageWidth == 459.5)
+        #expect(951 - 8 - (duoOpen.sheetPageWidth ?? 0) > 475.5)
+        #expect(duoClosed.sheetPageWidth == nil)
+        #expect(iPhone.sheetPageWidth == nil)
         #expect(duoOpen.topClearance > 0)
     }
 

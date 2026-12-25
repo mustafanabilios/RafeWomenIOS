@@ -73,6 +73,7 @@ enum RafeRehearsal {
         WaterDiagnostics.clearHomeRendered()
         WaterGate.set(true)
         AIConsent.granted = true
+        defaults.set(true, forKey: RafeNotes.invitedKey)
         HarvestLogic.markShown()
         HarvestLogic.choice = "free"
 
@@ -108,6 +109,7 @@ enum RafeRehearsal {
             context.insert(PeriodLog(startDate: start, endDate: end))
         }
 
+        let elapsedToday = Date.now.timeIntervalSince(today)
         for day in 0..<42 {
             // A quiet day now and then, like any real diary.
             guard day == 0 || day % 9 != 5,
@@ -119,16 +121,19 @@ enum RafeRehearsal {
                 if day == 0 {
                     // Never in the future, whatever hour the check runs at.
                     guard slot < 2 else { continue }
-                    let elapsed = Date.now.timeIntervalSince(today)
-                    time = today.addingTimeInterval(elapsed * (slot == 0 ? 0.45 : 0.8))
+                    time = min(time, today.addingTimeInterval(elapsedToday * (slot == 0 ? 0.45 : 0.8)))
                 }
                 context.insert(dish.meal(at: time, type: slots[slot]))
             }
             let sips = day == 0 ? 4 : 5 + day % 3
             for sip in 0..<sips {
+                // From breakfast on, a glass every couple of hours.
                 let share = Double(sip + 1) / Double(sips + 1)
-                let span = day == 0 ? Date.now.timeIntervalSince(today) : 20 * 3600
-                context.insert(WaterLog(amountMilliliters: 250, loggedAt: date.addingTimeInterval(span * share)))
+                let end = day == 0 ? elapsedToday : 21 * 3600
+                let start = min(7.5 * 3600, end * 0.4)
+                context.insert(WaterLog(
+                    amountMilliliters: 250, loggedAt: date.addingTimeInterval(start + (end - start) * share)
+                ))
             }
         }
         try? context.save()

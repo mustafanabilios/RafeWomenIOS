@@ -115,6 +115,17 @@ struct RafeStage: Equatable, Sendable {
         return (window.width - insets.leading - insets.trailing - rail) / 2
     }
 
+    /// How wide a sheet is when it takes the second page: from the fold to
+    /// the window's edge, side bar included, less the system's margins.
+    /// Nil on one page, where a sheet keeps the width it always had.
+    var sheetPageWidth: CGFloat? {
+        guard hasRoomForTwo else { return nil }
+        var page = self
+        page.isInsideSheet = false
+        guard let first = page.firstPageWidth(besideRail: true) else { return nil }
+        return min(window.width - insets.leading - first - 16, 620)
+    }
+
     /// The space a scrolling page leaves under its last card: enough to
     /// clear the floating bottom bar, or a small margin beside the side bar.
     func bottomClearance(_ underBar: CGFloat) -> CGFloat {

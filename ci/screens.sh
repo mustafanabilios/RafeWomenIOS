@@ -84,6 +84,11 @@ grep -hE "warning: .*(RafeWomen/|deprecated)" "$OUT/build.log" | sort -u | head 
 gzip -f "$OUT/build.log"
 echo "build ok" > "$OUT/result.txt"
 
+# Early evening wherever the machine is, so a day with two meals in it looks
+# like one.
+HOURS=$((20 - 10#$(date -u +%H))); [ $HOURS -gt 14 ] && HOURS=$((HOURS - 24))
+if [ $HOURS -ge 0 ]; then export SIMCTL_CHILD_TZ="Etc/GMT-$HOURS"; else export SIMCTL_CHILD_TZ="Etc/GMT+$((-HOURS))"; fi
+
 APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name "RafeWomen.app" | head -1)
 echo "app: $APP"
 LOOK="$DERIVED/look"
@@ -93,8 +98,7 @@ SEEN_CRASHES="$DERIVED/crashes.txt"
 ready() { # udid
   xcrun simctl boot "$1" 2>/dev/null || true
   limit 900 xcrun simctl bootstatus "$1" -b > /dev/null || echo "slow to start: $1"
-  xcrun simctl ui "$1" appearance light || true
-  xcrun simctl status_bar "$1" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+  dress "$1"
   limit 300 xcrun simctl install "$1" "$APP" || echo "could not install on $1"
   # The very first opening is slow and says nothing about any screen.
   limit 120 xcrun simctl launch "$1" $APP_ID -rafeRehearsal -rafeScreen home > /dev/null || true
@@ -102,15 +106,37 @@ ready() { # udid
   echo "ready $(date +%H:%M:%S)"
 }
 # Rafe writes this file once the asked screen is open (RafeRehearsal.note).
-note_of() { echo "$(xcrun simctl get_app_container "$1" $APP_ID data 2>/dev/null)/Documents/rehearsal.txt"; }
-open_screen() { # udid screen extra-arguments
-  local udid=$1 screen=$2 note try; shift 2
-  note=$(note_of "$udid"); rm -f "$note"
-  for try in 1 2; do
-    limit 60 xcrun simctl launch --terminate-running-process "$udid" $APP_ID -rafeRehearsal -rafeScreen "$screen" "$@" > /dev/null && break
-    echo "  $screen: slow to launch ($try)"
+note_of() { echo "$(limit 60 xcrun simctl get_app_container "$1" $APP_ID data 2>/dev/null)/Documents/rehearsal.txt"; }
+dress() { # udid
+  limit 60 xcrun simctl ui "$1" appearance light || true
+  limit 60 xcrun simctl status_bar "$1" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+}
+# The simulator's own system falls over now and then on these small machines,
+# and a Duo comes back from that closed. Start it again as it was.
+POSE=""   # how the Duo is held
+ROOM=""   # the window Rafe must measure in that pose
+RESTARTS=0
+restart() { # udid
+  RESTARTS=$((RESTARTS + 1)); [ $RESTARTS -gt 6 ] && return 1
+  echo "  the simulator fell over; starting it again ($(date +%H:%M:%S))"
+  limit 120 xcrun simctl shutdown "$1" || true
+  xcrun simctl boot "$1" 2>/dev/null || true
+  limit 600 xcrun simctl bootstatus "$1" -b > /dev/null || true
+  dress "$1"
+  [ -n "$POSE" ] && fold "$POSE"
+}
+open_screen() { # udid screen
+  local udid=$1 screen=$2 note try wait
+  for try in 1 2 3; do
+    note=$(note_of "$udid"); rm -f "$note"
+    limit 30 xcrun simctl terminate "$udid" $APP_ID > /dev/null 2>&1; sleep 1
+    if limit 90 xcrun simctl launch "$udid" $APP_ID -rafeRehearsal -rafeScreen "$screen" > /dev/null; then
+      for wait in $(seq 1 45); do [ -s "$note" ] && break; sleep 1; done
+      # Settled, and in the pose it was put in.
+      [ -s "$note" ] && { [ -z "$ROOM" ] || grep -q "window $ROOM" "$note"; } && break
+    fi
+    [ $try -lt 3 ] && { restart "$udid" || break; }
   done
-  for try in $(seq 1 45); do [ -s "$note" ] && break; sleep 1; done
   if [ -s "$note" ]; then echo "  $(cat "$note")"; else echo "  $screen: never said it was ready"; fi
   ./ci/crash.py "$SEEN_CRASHES"
 }
@@ -139,16 +165,22 @@ if [ -n "$DUO" ]; then
   clean() { env -i PATH="$PATH" HOME="$FOLD_DIR" TMPDIR="${TMPDIR:-/tmp}" DEVELOPER_DIR="$(xcode-select -p)" "$@"; }
   if clean git clone -q https://github.com/tatsuz0u/foldctl.git "$FOLD_DIR/foldctl" \
      && clean git -C "$FOLD_DIR/foldctl" checkout -q "$FOLDCTL_COMMIT"; then
-    fold() { clean "$FOLD_DIR/foldctl/foldctl" "$DUO" --hinge "$1" && sleep 3; }
+    # Its first use compiles it, which takes minutes.
+    limit 900 env -i PATH="$PATH" HOME="$FOLD_DIR" TMPDIR="${TMPDIR:-/tmp}" DEVELOPER_DIR="$(xcode-select -p)" "$FOLD_DIR/foldctl/foldctl" --help > /dev/null 2>&1
+    echo "foldctl ready $(date +%H:%M:%S)"
+    fold() { limit 90 env -i PATH="$PATH" HOME="$FOLD_DIR" TMPDIR="${TMPDIR:-/tmp}" DEVELOPER_DIR="$(xcode-select -p)" "$FOLD_DIR/foldctl/foldctl" "$DUO" --hinge "$1" && sleep 3; }
   else
     fold() { return 1; }
   fi
-  if fold open; then echo "open"; else echo "pose unknown, photographing as it is"; fi
+  POSE=open; ROOM=951x669
+  fold open || restart "$DUO"
   for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-open-$s" 3; done
-  if fold closed; then
+  POSE=closed; ROOM=466x678
+  if fold closed || { restart "$DUO"; fold closed; }; then
     for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-closed-$s" 1; done
     # Unfolding in the middle of something: the page must stay where it was.
     open_screen "$DUO" review; photograph "$DUO" "duo-fold-1-closed" 1
+    POSE=open; ROOM=""
     clean "$FOLD_DIR/foldctl/foldctl" "$DUO" --hinge open
     for i in 1 2 3; do sleep 0.4; photograph "$DUO" "duo-fold-2-opening-$i" 3; done
     sleep 3; photograph "$DUO" "duo-fold-3-open" 3
@@ -156,6 +188,7 @@ if [ -n "$DUO" ]; then
     echo "the Duo could not be folded; closed pictures skipped" | tee -a "$OUT/result.txt"
   fi
   xcrun simctl shutdown "$DUO" || true
+  POSE=""; ROOM=""
 fi
 
 if [ -n "$IPAD" ]; then
@@ -167,12 +200,13 @@ if [ -n "$IPAD" ]; then
     -project RafeWomen.xcodeproj -scheme RafeWomen \
     -destination "id=$IPAD" -derivedDataPath "$DERIVED" \
     -only-testing:RafeWomenUITests/RafeTurn > "$OUT/turn.log" 2>&1 \
-    && echo "on its side" || { echo "could not turn the iPad"; grep -E "error|failed" "$OUT/turn.log" | head -5; }
+    && { echo "on its side"; ROOM=1376x1032; } || { echo "could not turn the iPad"; grep -E "error|failed" "$OUT/turn.log" | head -5; }
   gzip -f "$OUT/turn.log"
-  for s in home stage insights macros you review water plans onboarding season; do
+  for s in home stage insights macros you add review water plans onboarding season; do
     open_screen "$IPAD" "$s"; photograph "$IPAD" "ipad-wide-$s"
   done
   xcrun simctl shutdown "$IPAD" || true
+  ROOM=""
 fi
 
 if [[ " $DEVICES " == *" phone "* ]]; then
