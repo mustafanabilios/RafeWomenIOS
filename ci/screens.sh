@@ -170,6 +170,9 @@ if [[ " $DEVICES " == *" phone "* ]]; then
 fi
 
 say "Unit tests"
+# A clean app: the demo above left its own answers behind.
+xcrun simctl boot "$PHONE" 2>/dev/null || true
+xcrun simctl uninstall "$PHONE" $APP_ID || true
 limit 1200 xcodebuild test-without-building \
   -project RafeWomen.xcodeproj -scheme RafeWomen \
   -destination "id=$PHONE" -derivedDataPath "$DERIVED" \

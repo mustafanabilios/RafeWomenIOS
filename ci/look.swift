@@ -40,12 +40,16 @@ struct Line {
     let box: CGRect
 }
 
+/// Why the last picture could not be read, if it couldn't.
+var trouble: String?
+
 func lines(in image: CGImage, scale: CGFloat) -> [Line] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = false
     request.recognitionLanguages = ["en-US"]
-    try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+    trouble = nil
+    do { try VNImageRequestHandler(cgImage: image, options: [:]).perform([request]) } catch { trouble = "\(error)" }
     let width = CGFloat(image.width) / scale
     let height = CGFloat(image.height) / scale
     return (request.results ?? []).compactMap { found in
@@ -59,6 +63,23 @@ func lines(in image: CGImage, scale: CGFloat) -> [Line] {
     .sorted { ($0.box.minY, $0.box.minX) < ($1.box.minY, $1.box.minX) }
 }
 
+/// The same picture on its side, for a screenshot that came out sideways.
+func turned(_ image: CGImage, clockwise: Bool) -> CGImage? {
+    guard let context = CGContext(
+        data: nil, width: image.height, height: image.width, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else { return nil }
+    if clockwise {
+        context.translateBy(x: 0, y: CGFloat(image.width))
+        context.rotate(by: -.pi / 2)
+    } else {
+        context.translateBy(x: CGFloat(image.height), y: 0)
+        context.rotate(by: .pi / 2)
+    }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return context.makeImage()
+}
+
 var arguments = Array(CommandLine.arguments.dropFirst())
 
 if arguments.first == "--plain" {
@@ -68,13 +89,27 @@ if arguments.first == "--plain" {
 
 for path in arguments {
     let name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-    guard let image = load(path) else { print("## \(name): cannot be read"); continue }
+    guard var image = load(path) else { print("## \(name): cannot be read"); continue }
     let scale: CGFloat = name.hasPrefix("ipad") ? 2 : 3
-    let width = Int(CGFloat(image.width) / scale), height = Int(CGFloat(image.height) / scale)
     let seen = light(image)
-    let found = lines(in: image, scale: scale)
+    var found = lines(in: image, scale: scale)
+    var turn = ""
+    // Real words, not specks: a sideways picture reads as almost nothing.
+    func words(_ lines: [Line]) -> Int { lines.filter { $0.text.count > 3 && $0.box.width > $0.box.height }.count }
+    if seen.spread >= 4, words(found) < 3 {
+        for clockwise in [true, false] {
+            guard let other = turned(image, clockwise: clockwise) else { continue }
+            let again = lines(in: other, scale: scale)
+            if words(again) > words(found) {
+                image = other; found = again
+                turn = clockwise ? "  WAS SIDEWAYS, turned right" : "  WAS SIDEWAYS, turned left"
+            }
+        }
+    }
+    let width = Int(CGFloat(image.width) / scale), height = Int(CGFloat(image.height) / scale)
     print("## \(name) \(width)x\(height) light \(Int(seen.mean)) spread \(Int(seen.spread)) lines \(found.count)"
-          + (seen.spread < 4 ? "  EMPTY PICTURE" : ""))
+          + (seen.spread < 4 ? "  EMPTY PICTURE" : found.isEmpty ? "  NOTHING COULD BE READ" : "") + turn
+          + (trouble.map { "  reading failed: \($0)" } ?? ""))
     // The fold is the middle of the open Duo, held like a book.
     let fold: CGFloat? = name.hasPrefix("duo-") && width > 900 ? CGFloat(width) / 2 : nil
     for line in found {

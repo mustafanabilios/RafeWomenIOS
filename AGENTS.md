@@ -69,8 +69,10 @@ Rules that keep it whole:
    `ci/screens.sh`, so it gets photographed.
 3. Put `[check]` in the commit message and push the version branch. GitHub Actions compiles,
    tests, and photographs every screen on an iPhone, a closed and an open iPhone Duo and an iPad.
-   The pictures are in the run's `screens` artifact. **Look at them.** A push without `[check]`
-   runs nothing. (The same check can be started by hand in Codemagic.)
+   The pictures are in the run's `screens` artifact. **Look at them.** The run's log also says in
+   words what each picture shows, which room Rafe measured, and marks anything written
+   `ON THE FOLD`; it names the line if Rafe stopped. Words are not design: they don't replace
+   looking. A push without `[check]` runs nothing. (The same check can be started by hand in Codemagic.)
 4. Then **Rafe iOS Release** for TestFlight, and `release/<version>/app-store.json` for the page.
 5. Store pictures for the Duo and iPad are made from those same captures:
    `python3 release/store-shots/build.py <captures> <version>`.
