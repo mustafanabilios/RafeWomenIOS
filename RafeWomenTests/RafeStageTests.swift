@@ -62,6 +62,10 @@ struct RafeStageTests {
         #expect(951 - 8 - (duoOpen.sheetPageWidth ?? 0) > 475.5)
         #expect(duoClosed.sheetPageWidth == nil)
         #expect(iPhone.sheetPageWidth == nil)
+        #expect(duoOpen.isShort)
+        #expect(duoClosed.isShort)
+        #expect(!iPhone.isShort)
+        #expect(!iPad13Portrait.isShort)
         #expect(duoOpen.topClearance > 0)
     }
 

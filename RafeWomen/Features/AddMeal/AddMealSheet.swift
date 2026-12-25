@@ -345,7 +345,8 @@ struct AddMealSheet: View {
                 openCameraIfRequested()
                 #if DEBUG
                 if RafeRehearsal.isOn {
-                    didAutoFocus = true
+                    // The keyboard only where it is what is being looked at.
+                    didAutoFocus = RafeRehearsal.screen != .typing
                     if RafeRehearsal.screen == .review, path.isEmpty { pushReview(RafeRehearsal.draft) }
                 }
                 #endif

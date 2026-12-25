@@ -148,10 +148,15 @@ struct RafeStage: Equatable, Sendable {
     /// screen would cut the sheet's buttons off, so there it is given the
     /// same points instead of the same share.
     var halfSheet: PresentationDetent {
-        guard window.height > 0, window.height < Self.shortWindow else { return .medium }
+        guard isShort else { return .medium }
         return .height(min(Self.halfSheetHeight, window.height * 0.86))
     }
     static let shortWindow: CGFloat = 760
+
+    /// Shorter than any iPhone Rafe is drawn for: both of the Duo's screens,
+    /// held like a phone or a book. Pages that must be answered draw a
+    /// little tighter here, so the question is never below the fold.
+    var isShort: Bool { window.height > 0 && window.height < Self.shortWindow }
     static let halfSheetHeight: CGFloat = 440
 
     /// The same room, seen from inside a sheet: always one page, no side bar.

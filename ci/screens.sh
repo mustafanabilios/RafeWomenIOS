@@ -18,7 +18,7 @@ OUT="$PWD/ci/out"
 DERIVED="$PWD/ci/derived"
 # The Insights deck draws the most and is what a small machine chokes on, so it
 # comes last.
-SCREENS="${SCREENS:-home stage water history target add review you logWeight levels plans resting onboarding season aboutYou yourDays yourTarget planSeed planReveal insights garden macros weight rhythm}"
+SCREENS="${SCREENS:-home stage water history target add typing review you logWeight levels plans resting onboarding season aboutYou naming yourDays yourTarget planSeed planReveal insights garden macros weight rhythm}"
 DEVICES="${DEVICES:-duo closed ipad phone}"
 TESTS="${TESTS:-yes}"
 SET="$(echo "$DEVICES" | tr ' ' '-')"
@@ -122,6 +122,7 @@ dress() { # udid
 # and a Duo comes back from that closed. Start it again as it was.
 POSE=""   # how the Duo is held
 ROOM=""   # the window Rafe must measure in that pose
+TURNED=""  # an iPad on its side
 RESTARTS=0
 restart() { # udid
   RESTARTS=$((RESTARTS + 1)); [ $RESTARTS -gt 6 ] && return 1
@@ -131,12 +132,21 @@ restart() { # udid
   limit 600 "$SIMCTL" bootstatus "$1" -b > /dev/null || true
   dress "$1"
   [ -n "$POSE" ] && fold "$POSE"
+  [ -n "$TURNED" ] && turn "$1"
+  return 0
 }
 # A simulator's apps are ordinary processes here. Stopping one directly is
 # instant; asking the simulator to do it can hang for minutes when a heavy
 # screen keeps this small machine busy.
 close_app() { pkill -9 -f "RafeWomen.app/RafeWomen" 2>/dev/null; sleep 2; }
 start_app() { limit 120 "$SIMCTL" launch "$1" $APP_ID -rafeRehearsal -rafeScreen "$2" > /dev/null 2>&1; }
+# No command turns a simulator, so a one-line UI test does.
+turn() { # udid
+  limit 600 xcodebuild test-without-building \
+    -project RafeWomen.xcodeproj -scheme RafeWomen \
+    -destination "id=$1" -derivedDataPath "$DERIVED" \
+    -only-testing:RafeWomenUITests/RafeTurn > "$OUT/turn.log" 2>&1
+}
 open_screen() { # udid screen
   local udid=$1 screen=$2 note try wait
   for try in 1 2 3; do
@@ -216,12 +226,8 @@ if [ -n "$IPAD" ]; then
   say "iPad"
   ready "$IPAD"
   for s in $SCREENS; do open_screen "$IPAD" "$s"; photograph "$IPAD" "ipad-$s"; done
-  # No command turns a simulator, so a one-line UI test does.
-  limit 600 xcodebuild test-without-building \
-    -project RafeWomen.xcodeproj -scheme RafeWomen \
-    -destination "id=$IPAD" -derivedDataPath "$DERIVED" \
-    -only-testing:RafeWomenUITests/RafeTurn > "$OUT/turn.log" 2>&1 \
-    && { echo "on its side"; ROOM=1376x1032; } || { echo "could not turn the iPad"; grep -E "error|failed" "$OUT/turn.log" | head -5; }
+  if turn "$IPAD"; then echo "on its side"; TURNED=yes; ROOM=1376x1032
+  else echo "could not turn the iPad"; grep -E "error|failed" "$OUT/turn.log" | head -5; fi
   gzip -f "$OUT/turn.log"
   for s in home stage insights macros you add review water plans onboarding season; do
     open_screen "$IPAD" "$s"; photograph "$IPAD" "ipad-wide-$s"

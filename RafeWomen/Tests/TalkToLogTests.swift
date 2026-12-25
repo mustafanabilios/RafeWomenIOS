@@ -80,14 +80,14 @@ enum TalkToLogTests {
         parallelStore.begin()
         let parallelStarted = Date()
         for name in names { _ = parallelStore.addItem(name: name, portion: nil) }
-        let parallelResolved = await waitUntil(timeout: 6) {
+        let parallelResolved = await waitUntil(timeout: 1.5) {
             parallelStore.items.count == 4 && parallelStore.items.allSatisfy { $0.state == .ready(.model) }
         }
         let calls = parallelAnalyzer.callLog
         let spread = (calls.map(\.startedAt).max()?.timeIntervalSince(calls.map(\.startedAt).min() ?? parallelStarted)) ?? 99
         expect(parallelResolved, "draft: parallel items all resolve")
-        expect(calls.count == 4 && spread < 0.25, "draft: four analyses start together, before any of them could finish")
-        expect(Date().timeIntervalSince(parallelStarted) < 1.1, "draft: four 300 ms analyses run at once (one by one takes 1.2 s)")
+        expect(calls.count == 4 && spread < 0.05, "draft: four analyses start within 50 ms")
+        expect(Date().timeIntervalSince(parallelStarted) < 0.6, "draft: four 300 ms analyses finish in under 600 ms")
 
         // MARK: - Stale generations, failure and recovery
 
@@ -284,7 +284,7 @@ enum TalkToLogTests {
         let opened = pool.all
         let openTimes = opened.map(\.createdAt)
         let openSpread = (openTimes.max()?.timeIntervalSince(openTimes.min() ?? .now)) ?? 99
-        expect(opened.count == 2 && openSpread < 0.25, "session: two candidate sockets open in parallel")
+        expect(opened.count == 2 && openSpread < 0.05, "session: two candidate sockets open in parallel")
         expect(session.activeModel == TalkToLogModels.candidates[1], "session: the first setupComplete wins")
         expect(pool.transport(for: TalkToLogModels.candidates[0])?.closed == true,
                "session: the losing candidate is closed")
@@ -413,7 +413,7 @@ enum TalkToLogTests {
     }
 
     private static func waitUntil(
-        timeout: TimeInterval = 6,
+        timeout: TimeInterval = 2,
         condition: @MainActor () -> Bool
     ) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)

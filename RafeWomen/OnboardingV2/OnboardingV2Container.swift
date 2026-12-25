@@ -62,7 +62,7 @@ struct OnboardingV2Container: View {
             #if DEBUG
             switch RafeRehearsal.screen {
             case .season: step = .season
-            case .aboutYou: step = .you
+            case .aboutYou, .naming: step = .you
             case .yourDays: step = .rhythm
             case .yourTarget: step = .birth
             case .planSeed: paywallModel = .control; step = .paywall

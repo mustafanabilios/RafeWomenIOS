@@ -1774,7 +1774,9 @@ struct DailySummaryCard: View {
     var body: some View {
         ZStack(alignment: .growthPlant) {
             summaryContent
-                .onGeometryChange(for: Bool.self) { $0.size.width < 300 } action: { isCompact = $0 }
+                // Below this the numbers run under the plant's leaves: a
+                // closed iPhone Duo (310) and the 375-point iPhones (303).
+                .onGeometryChange(for: Bool.self) { $0.size.width < 312 } action: { isCompact = $0 }
 
             if gardenEnabled, let visitor {
                 HomeGardenVisitor(visitor: visitor, reduceMotion: reduceMotion)

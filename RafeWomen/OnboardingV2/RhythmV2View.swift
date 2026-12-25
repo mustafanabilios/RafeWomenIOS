@@ -3,6 +3,7 @@ struct RhythmV2View: View {
     var onNext: () -> Void
     var onBack: () -> Void
     @EnvironmentObject private var data: RafeOnboardingData
+    @Environment(\.rafeStage) private var room
     private let symbols = ["figure.mind.and.body", "figure.walk",
                            "figure.run", "figure.stair.stepper"]
     private let names = ["Mostly resting", "Lightly active",
@@ -18,15 +19,17 @@ struct RhythmV2View: View {
                 .foregroundStyle(Color.rafeSub).padding(.top, 8)
             Text("HOW ACTIVE ARE MOST DAYS?")
                 .font(.system(size: 11, weight: .semibold)).tracking(1.6)
-                .foregroundStyle(Color.rafeSub.opacity(0.7)).padding(.top, 20)
+                .foregroundStyle(Color.rafeSub.opacity(0.7)).padding(.top, room.isShort ? 12 : 20)
             dial.padding(.top, 8)
             Text("WHAT ARE YOU AIMING FOR?")
                 .font(.system(size: 11, weight: .semibold)).tracking(1.6)
-                .foregroundStyle(Color.rafeSub.opacity(0.7)).padding(.top, 20)
+                .foregroundStyle(Color.rafeSub.opacity(0.7)).padding(.top, room.isShort ? 12 : 20)
             goals.padding(.top, 8)
+            // Continue waits for this answer, so nothing may stand over it.
+            if room.isShort { LivePill().padding(.top, 14) }
             Spacer(minLength: 10)
         } footer: {
-            LivePill()
+            if !room.isShort { LivePill() }
             Button(action: onNext) {
                 Text("Continue").font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(data.goal == nil ? Color.rafeSurf : Color.rafeOnBrand)
@@ -46,14 +49,14 @@ struct RhythmV2View: View {
             ZStack {
                 ForEach(0..<4) { i in
                     Image(systemName: symbols[i])
-                        .font(.system(size: 40, weight: .medium))
+                        .font(.system(size: room.isShort ? 30 : 40, weight: .medium))
                         .foregroundStyle(Color.rafeBrand)
                         .opacity(data.activity == i ? 1 : 0)
                         .scaleEffect(data.activity == i ? 1 : 0.8)
                         .offset(y: data.activity == i && stepBounce ? -5 : 0)
                 }
             }
-            .frame(height: 70)
+            .frame(height: room.isShort ? 44 : 70)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.rafeTrack).frame(height: 4)
@@ -83,9 +86,10 @@ struct RhythmV2View: View {
             Text(names[data.activity])
                 .font(.themeSerif(size: 14, weight: .semibold).italic())
                 .foregroundStyle(Color.rafeSub)
-                .padding(.top, 8)
+                .padding(.top, room.isShort ? 2 : 8)
         }
-        .padding(20)
+        .padding(.horizontal, 20)
+        .padding(.vertical, room.isShort ? 14 : 20)
         .frame(maxWidth: .infinity)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.rafeOat))
     }

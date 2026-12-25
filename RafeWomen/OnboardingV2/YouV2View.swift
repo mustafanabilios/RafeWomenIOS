@@ -84,6 +84,7 @@ struct YouV2View: View {
     var onNext: () -> Void
     var onBack: () -> Void
     @EnvironmentObject private var data: RafeOnboardingData
+    @Environment(\.rafeStage) private var room
     @FocusState private var nameFocused: Bool
     @State private var openRow: String? = nil
     @State private var hintOn = false
@@ -122,9 +123,10 @@ struct YouV2View: View {
             }
             .padding(.top, 16)
 
+            if room.isShort { LivePill().padding(.top, 14) }
             Spacer(minLength: 10)
         } footer: {
-            LivePill()
+            if !room.isShort { LivePill() }
             Button(action: onNext) {
                 Text("Continue").font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(Color.rafeOnBrand)
@@ -145,6 +147,9 @@ struct YouV2View: View {
             }
         }
         .onAppear {
+            #if DEBUG
+            if RafeRehearsal.screen == .naming { nameFocused = true }
+            #endif
             withAnimation(.rafeFade.delay(0.7)) { hintOn = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.1) {
                 withAnimation(.rafeFade) { hintOn = false }
@@ -190,7 +195,8 @@ struct YouV2View: View {
                 Text("· TAP").font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Color.rafeSub.opacity(0.6))
             }
-            .padding(18)
+            .padding(.horizontal, 18)
+            .padding(.vertical, room.isShort ? 10 : 18)
             .contentShape(Rectangle())
             .onTapGesture {
                 withAnimation(.rafeSpring) { openRow = open ? nil : title }

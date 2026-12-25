@@ -22,15 +22,15 @@ enum RafeRehearsal {
     static let isOn = CommandLine.arguments.contains("-rafeRehearsal")
 
     enum Screen: String, CaseIterable {
-        case onboarding, season, aboutYou, yourDays, yourTarget, planSeed, planReveal
-        case home, stage, water, history, target, add, review
+        case onboarding, season, aboutYou, naming, yourDays, yourTarget, planSeed, planReveal
+        case home, stage, water, history, target, add, typing, review
         case insights, garden, macros, weight, rhythm
         case you, logWeight, levels, plans, resting
 
         /// Before she has a profile.
         var isStart: Bool {
             switch self {
-            case .onboarding, .season, .aboutYou, .yourDays, .yourTarget, .planSeed, .planReveal: true
+            case .onboarding, .season, .aboutYou, .naming, .yourDays, .yourTarget, .planSeed, .planReveal: true
             default: false
             }
         }
@@ -61,7 +61,7 @@ enum RafeRehearsal {
         let cycleStart = calendar.date(byAdding: .day, value: -8, to: calendar.startOfDay(for: .now)) ?? .now
         let snapshot = RafeOnboardingData.Snapshot(
             stage: "cycle", name: "Lina", age: 31, height: 166, weight: 66.4,
-            activity: 1, goal: 0, cycleStart: cycleStart, week: 12,
+            activity: 1, goal: screen == .yourDays ? nil : 0, cycleStart: cycleStart, week: 12,
             babyAge: "0–6 m", feed: "Breast"
         )
         defaults.set(try? JSONEncoder().encode(snapshot), forKey: "rafe.onboarding.v2.snapshot")
