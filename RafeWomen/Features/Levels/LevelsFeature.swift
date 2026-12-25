@@ -792,6 +792,8 @@ struct LevelsView: View {
                         .padding(.top, 8)
                         .padding(.bottom, 24)
                     }
+                    // On the first page, so it never lies across the fold.
+                    .safeAreaInset(edge: .bottom, spacing: 0) { logMealBar }
                 } second: {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 16) { rewards }
@@ -800,24 +802,6 @@ struct LevelsView: View {
                             .padding(.bottom, 24)
                     }
                 }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button(action: onLogMeal) {
-                    HStack(spacing: 10) {
-                        LevelGlyphView(glyph: .plus, color: Theme.onPrimary).frame(width: 20, height: 20)
-                        Text("Log a meal").lineLimit(1).minimumScaleFactor(0.8)
-                            .font(.levelsBody(size: 16, weight: .bold))
-                    }
-                    .foregroundStyle(Theme.onPrimary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(Capsule().fill(Theme.primaryFill))
-                }
-                .buttonStyle(.rafePress)
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
-                .background(Theme.background.opacity(0.96))
             }
             if let toast {
                 VStack {
@@ -839,6 +823,25 @@ struct LevelsView: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: toast)
         .task { await restorePurchasedThemes() }
         .onChange(of: store.count) { _, _ in showToast("A little more rain for the garden.") }
+    }
+
+    private var logMealBar: some View {
+        Button(action: onLogMeal) {
+            HStack(spacing: 10) {
+                LevelGlyphView(glyph: .plus, color: Theme.onPrimary).frame(width: 20, height: 20)
+                Text("Log a meal").lineLimit(1).minimumScaleFactor(0.8)
+                    .font(.levelsBody(size: 16, weight: .bold))
+            }
+            .foregroundStyle(Theme.onPrimary)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(Capsule().fill(Theme.primaryFill))
+        }
+        .buttonStyle(.rafePress)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(Theme.background.opacity(0.96))
     }
 
     private var navigationBar: some View {

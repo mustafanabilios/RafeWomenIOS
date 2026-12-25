@@ -25,7 +25,9 @@ private struct RafeSheetSide: ViewModifier {
                 .environment(\.rafeStage, stage.insideSheet)
                 .presentationPlacement(stage.hasRoomForTwo ? .trailing : .automatic)
                 .presentationSizing(RafePageSizing(
-                    width: stage.sheetPageWidth, keepsDetents: stage.systemColumn != nil
+                    width: stage.sheetPageWidth,
+                    tallest: stage.window.height,
+                    fillsHeight: stage.systemColumn != nil
                 ))
         } else {
             content
@@ -34,19 +36,24 @@ private struct RafeSheetSide: ViewModifier {
     }
 }
 
-/// As wide as one page. The height stays the system's: from the sheet's
-/// detents on an iPhone Duo, from the usual form on an iPad.
+/// As wide as one page.
+///
+/// The height must be said too. Without one, a full-height sheet shrinks to
+/// its smallest content: Add meal came out as a title and a button. On an
+/// iPhone Duo it is the whole screen, and a sheet with a detent still stops
+/// at it. On an iPad it is the system's usual form.
 private struct RafePageSizing: PresentationSizing {
     /// Nil leaves the size alone, on every one-page window.
     let width: CGFloat?
-    let keepsDetents: Bool
+    let tallest: CGFloat
+    let fillsHeight: Bool
 
     func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
         let automatic: AutomaticPresentationSizing = .automatic
         var size = automatic.proposedSize(for: root, context: context)
         guard let width else { return size }
         size.width = width
-        if keepsDetents { size.height = nil }
+        size.height = fillsHeight ? tallest : (size.height ?? min(tallest * 0.8, 840))
         return size
     }
 }

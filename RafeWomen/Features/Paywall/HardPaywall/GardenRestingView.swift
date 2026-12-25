@@ -17,6 +17,7 @@ struct GardenRestingView: View {
 
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.rafeStage) private var room
     @State private var mealCount = 0
     @State private var dayCount = 0
     @State private var showPlans = false
@@ -27,80 +28,43 @@ struct GardenRestingView: View {
     var body: some View {
         ZStack {
             Color.rafeLinen.ignoresSafeArea()
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    RestingMeadow()
-                        .frame(height: 180)
-                        .padding(.top, onClose == nil ? 36 : 8)
-                        .accessibilityHidden(true)
-
-                    Text("Your garden is resting")
-                        .font(.themeSerif(size: 28, weight: .bold))
-                        .foregroundStyle(Color.rafeStroke)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 18)
-                    Text("Your plan has ended. Nothing is lost: your meals, your plan and every flower are kept, ready for when you come back.")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Color.rafeSub)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 10)
-                        .padding(.horizontal, 8)
-
+            // The words and the meadow, then what is hers and the way back in.
+            RafeBookSpread {
+                ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        statRow("Meals logged", mealCount.formatted())
-                        Divider().overlay(Color.rafeHairline)
-                        statRow("Days in your garden", dayCount.formatted())
-                        Divider().overlay(Color.rafeHairline)
-                        statRow("Your daily target", "\(data.target.formatted()) kcal")
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.rafeSurf))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.rafeHairline, lineWidth: 1))
-                    .padding(.top, 20)
+                        RestingMeadow()
+                            .frame(height: 180)
+                            .padding(.top, onClose == nil ? 36 : 8)
+                            .accessibilityHidden(true)
 
-                    if let message {
-                        Text(message)
-                            .font(.system(size: 12.5, weight: .medium))
+                        Text("Your garden is resting")
+                            .font(.themeSerif(size: 28, weight: .bold))
+                            .foregroundStyle(Color.rafeStroke)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 18)
+                        Text("Your plan has ended. Nothing is lost: your meals, your plan and every flower are kept, ready for when you come back.")
+                            .font(.system(size: 15))
                             .foregroundStyle(Color.rafeSub)
                             .multilineTextAlignment(.center)
-                            .padding(.top, 12)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 10)
+                            .padding(.horizontal, 8)
+                        if !room.isBook { keptForHer.padding(.top, 20) }
                     }
+                    .padding(.horizontal, 22)
+                    .padding(.top, room.isBook ? 60 : 0)
                 }
-                .padding(.horizontal, 22)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !room.isBook { waysBack }
+                }
+            } second: {
+                ScrollView(showsIndicators: false) {
+                    keptForHer
+                        .padding(.horizontal, 22)
+                        .padding(.top, 96)
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) { waysBack }
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 4) {
-                Button {
-                    RafeAnalytics.capture("resting_reopen_tapped")
-                    showPlans = true
-                } label: {
-                    Text("Open my garden again").lineLimit(1).minimumScaleFactor(0.8)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Color.rafeOnBrand)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(Capsule().fill(Color.rafeBrand))
-                }
-                .buttonStyle(.rafePress)
-                HStack(spacing: 18) {
-                    Button("Download my meals (PDF)") { exportMeals() }
-                    Button("Restore") { restore() }
-                }
-                .font(.system(size: 14.5, weight: .semibold))
-                .foregroundStyle(Color.rafeStroke)
-                .frame(minHeight: 44)
-                .disabled(busy)
-                Text("your data is yours, plan or no plan")
-                    .font(.themeSerif(size: 13.5, weight: .medium).italic())
-                    .foregroundStyle(Color.rafeSub)
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
-            .background(Color.rafeLinen.ignoresSafeArea(edges: .bottom))
         }
         .overlay(alignment: .topTrailing) {
             if let onClose {
@@ -137,6 +101,63 @@ struct GardenRestingView: View {
             RafeAnalytics.capture("resting_viewed")
             loadCounts()
         }
+    }
+
+    /// Her numbers, still there.
+    private var keptForHer: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                statRow("Meals logged", mealCount.formatted())
+                Divider().overlay(Color.rafeHairline)
+                statRow("Days in your garden", dayCount.formatted())
+                Divider().overlay(Color.rafeHairline)
+                statRow("Your daily target", "\(data.target.formatted()) kcal")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.rafeSurf))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.rafeHairline, lineWidth: 1))
+
+            if let message {
+                Text(message)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 12)
+            }
+        }
+    }
+
+    private var waysBack: some View {
+        VStack(spacing: 4) {
+            Button {
+                RafeAnalytics.capture("resting_reopen_tapped")
+                showPlans = true
+            } label: {
+                Text("Open my garden again").lineLimit(1).minimumScaleFactor(0.8)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.rafeOnBrand)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .background(Capsule().fill(Color.rafeBrand))
+            }
+            .buttonStyle(.rafePress)
+            HStack(spacing: 18) {
+                Button("Download my meals (PDF)") { exportMeals() }
+                Button("Restore") { restore() }
+            }
+            .font(.system(size: 14.5, weight: .semibold))
+            .foregroundStyle(Color.rafeStroke)
+            .frame(minHeight: 44)
+            .disabled(busy)
+            Text("your data is yours, plan or no plan")
+                .font(.themeSerif(size: 13.5, weight: .medium).italic())
+                .foregroundStyle(Color.rafeSub)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(Color.rafeLinen.ignoresSafeArea(edges: .bottom))
     }
 
     private func statRow(_ title: String, _ value: String) -> some View {

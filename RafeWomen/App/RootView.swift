@@ -141,7 +141,7 @@ struct RootView: View {
             Theme.background.ignoresSafeArea()
             if isGardenResting {
                 GardenRestingView()
-                    .rafeCenteredContent()
+                    .rafeBookContent()
                     .transition(.opacity)
             } else if hasOnboarded {
                 MainShellView()

@@ -6,7 +6,7 @@
 # read without a Mac. Nothing here signs, uploads or releases anything.
 #
 #   SCREENS   which screens, in order (see RafeRehearsal.Screen)
-#   DEVICES   any of: phone duo ipad
+#   DEVICES   any of: duo (the open iPhone Duo) closed (the closed one) ipad phone
 #   TESTS     yes or no: run the unit tests too
 #
 # On GitHub each device is a job of its own.
@@ -16,8 +16,10 @@ cd "$(dirname "$0")/.."
 APP_ID=com.mustafanabil.rafe
 OUT="$PWD/ci/out"
 DERIVED="$PWD/ci/derived"
-SCREENS="${SCREENS:-home stage water history target add review insights garden macros weight rhythm you logWeight levels plans resting onboarding season aboutYou yourDays yourTarget planSeed planReveal}"
-DEVICES="${DEVICES:-phone duo ipad}"
+# The Insights deck draws the most and is what a small machine chokes on, so it
+# comes last.
+SCREENS="${SCREENS:-home stage water history target add review you logWeight levels plans resting onboarding season aboutYou yourDays yourTarget planSeed planReveal insights garden macros weight rhythm}"
+DEVICES="${DEVICES:-duo closed ipad phone}"
 TESTS="${TESTS:-yes}"
 SET="$(echo "$DEVICES" | tr ' ' '-')"
 FOLDCTL_COMMIT=be3846f6b7371945c7c3eda973ff02ce330c9032
@@ -68,7 +70,7 @@ SIMCTL="$(xcrun -f simctl)"
 # The picture reader's second pair of eyes, fetched while Rafe is built.
 (HOMEBREW_NO_AUTO_UPDATE=1 limit 600 brew install tesseract > /dev/null 2>&1 &)
 DUO=""; IPAD=""
-if [[ " $DEVICES " == *" duo "* ]]; then DUO=$(make_sim "Rafe Duo" "^iPhone Duo" "$DUO_RUNTIME"); echo "duo: $DUO"; fi
+if [[ " $DEVICES " == *" duo "* || " $DEVICES " == *" closed "* ]]; then DUO=$(make_sim "Rafe Duo" "^iPhone Duo" "$DUO_RUNTIME"); echo "duo: $DUO"; fi
 if [[ " $DEVICES " == *" ipad "* ]]; then IPAD=$(make_sim "Rafe iPad" "^iPad Pro 13" "$RUNTIME"); echo "ipad: $IPAD"; fi
 
 say "Build"
@@ -107,6 +109,7 @@ ready() { # udid
   # The very first opening is slow and says nothing about any screen.
   limit 120 "$SIMCTL" launch "$1" $APP_ID -rafeRehearsal -rafeScreen home > /dev/null || true
   local try; for try in $(seq 1 60); do [ -s "$(note_of "$1")" ] && break; sleep 2; done
+  dress "$1"   # again: right after its first start it sometimes doesn't take
   echo "ready $(date +%H:%M:%S)"
 }
 # Rafe writes this file once the asked screen is open (RafeRehearsal.note).
@@ -133,13 +136,14 @@ restart() { # udid
 # instant; asking the simulator to do it can hang for minutes when a heavy
 # screen keeps this small machine busy.
 close_app() { pkill -9 -f "RafeWomen.app/RafeWomen" 2>/dev/null; sleep 2; }
+start_app() { limit 120 "$SIMCTL" launch "$1" $APP_ID -rafeRehearsal -rafeScreen "$2" > /dev/null 2>&1; }
 open_screen() { # udid screen
   local udid=$1 screen=$2 note try wait
   for try in 1 2 3; do
     note=$(note_of "$udid"); rm -f "$note"
     close_app
-    if limit 90 "$SIMCTL" launch "$udid" $APP_ID -rafeRehearsal -rafeScreen "$screen" > /dev/null; then
-      for wait in $(seq 1 75); do [ -s "$note" ] && break; sleep 2; done
+    if start_app "$udid" "$screen" || { sleep 8; start_app "$udid" "$screen"; }; then
+      for wait in $(seq 1 120); do [ -s "$note" ] && break; sleep 2; done
       # Settled, and in the pose it was put in.
       [ -s "$note" ] && { [ -z "$ROOM" ] || grep -q "window $ROOM" "$note"; } && break
     fi
@@ -186,11 +190,14 @@ if [ -n "$DUO" ]; then
   else
     fold() { return 1; }
   fi
-  POSE=open; ROOM=951x669
-  fold open || restart "$DUO"
-  for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-open-$s" 3; done
+  if [[ " $DEVICES " == *" duo "* ]]; then
+    POSE=open; ROOM=951x669
+    fold open || restart "$DUO"
+    for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-open-$s" 3; done
+  fi
   POSE=closed; ROOM=466x678
-  if fold closed || { restart "$DUO"; fold closed; }; then
+  if [[ " $DEVICES " != *" closed "* ]]; then :
+  elif fold closed || { restart "$DUO"; fold closed; }; then
     for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-closed-$s" 1; done
     # Unfolding in the middle of something: the page must stay where it was.
     open_screen "$DUO" review; snap "$DUO" "duo-fold-1-closed" 1

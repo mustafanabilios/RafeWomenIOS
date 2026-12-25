@@ -8,7 +8,7 @@ name: Rafe Screens Check
 # Runs on the version branch itself (1.0.9, 1.0.10, ...), only when the commit
 # message asks for it:
 #   [check]                              everything, one after the other
-#   [check duo] [check ipad] [check phone]   just that one
+#   [check duo] [check closed] [check ipad] [check phone]   just that one (closed = the closed Duo)
 # Every other push costs nothing. All pictures, errors and test results end up
 # in one artifact called "screens".
 
@@ -31,9 +31,10 @@ jobs:
         set: >-
           ${{ fromJSON(
             contains(github.event.head_commit.message, '[check duo]') && '["duo"]' ||
+            contains(github.event.head_commit.message, '[check closed]') && '["closed"]' ||
             contains(github.event.head_commit.message, '[check ipad]') && '["ipad"]' ||
             contains(github.event.head_commit.message, '[check phone]') && '["phone"]' ||
-            '["duo","ipad","phone"]') }}
+            '["duo","closed","ipad","phone"]') }}
     name: screens (${{ matrix.set }})
     runs-on: xcode-27
     timeout-minutes: 85
