@@ -288,10 +288,8 @@ struct MainShellView: View {
     /// Opens the screen the cloud check asked for.
     private func rehearse() async {
         guard let screen = RafeRehearsal.screen else { return }
-        RafeRehearsal.turnIfAsked()
         try? await Task.sleep(for: .seconds(2.2))
         switch screen {
-        case .onboarding, .season, .home, .history, .target, .resting: break
         case .stage: homeDayOffset = 2
         case .water: NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
         case .add, .review: isAddMealPresented = true
@@ -301,6 +299,7 @@ struct MainShellView: View {
             settingsData.showLogWeightRequested = true
             selection = .profile
         case .plans: showPaywall = true
+        default: break      // Home opens its own, the start has its own
         }
     }
     #endif

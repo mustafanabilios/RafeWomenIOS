@@ -60,7 +60,15 @@ struct OnboardingV2Container: View {
         .onAppear {
             data.restore()
             #if DEBUG
-            if RafeRehearsal.screen == .season { step = .season }
+            switch RafeRehearsal.screen {
+            case .season: step = .season
+            case .aboutYou: step = .you
+            case .yourDays: step = .rhythm
+            case .yourTarget: step = .birth
+            case .planSeed: paywallModel = .control; step = .paywall
+            case .planReveal: paywallModel = .test; step = .paywall
+            default: break
+            }
             #endif
         }
         .rafePageSheet(isPresented: $showPlans) {

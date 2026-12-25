@@ -17,7 +17,7 @@ struct PlanRevealView: View {
     @State private var shown = false
 
     var body: some View {
-        VStack(spacing: 0) {
+        OnboardingStepPage(alignment: .center) {
             HStack(spacing: 6) {
                 Image(systemName: "leaf")
                     .font(.system(size: 12, weight: .semibold))
@@ -52,7 +52,7 @@ struct PlanRevealView: View {
             .padding(.top, 24)
 
             Spacer(minLength: 16)
-
+        } footer: {
             Button(action: onOpen) {
                 Text("Open my garden").lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 17, weight: .semibold))

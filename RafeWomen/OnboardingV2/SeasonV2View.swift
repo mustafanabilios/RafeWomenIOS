@@ -134,7 +134,7 @@ struct SeasonV2View: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        OnboardingStepPage(revealsGrowth: true) {
             Text("What season of life are you in?")
                 .font(.themeSerif(size: 29, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
@@ -150,6 +150,7 @@ struct SeasonV2View: View {
             grid.padding(.top, 12)
             panel
             Spacer(minLength: 12)
+        } footer: {
             Button(action: onNext) {
                 Text("Continue").font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(data.stage == nil ? Color.rafeSurf : Color.rafeOnBrand)

@@ -1,12 +1,16 @@
 name: Rafe Screens Check
 
-# Builds Rafe for the simulator, runs the unit tests, opens every screen on an
-# iPhone, an iPhone Duo (closed and open) and an iPad, and photographs them.
-# No signing, no TestFlight, no App Store, and it cannot change the repo.
+# Builds Rafe for the simulator, opens every screen on an iPhone Duo (open and
+# closed), an iPad (upright and on its side) and an iPhone, photographs them,
+# and runs the unit tests. No signing, no TestFlight, no App Store, and it
+# cannot change the repo.
 #
-# Runs on the version branch itself (1.0.9, 1.0.10, ...), but only when the
-# commit message contains [check]. Every other push costs nothing.
-# The pictures, the errors and the test results are in the run's artifact.
+# Runs on the version branch itself (1.0.9, 1.0.10, ...), only when the commit
+# message asks for it:
+#   [check]                              everything, three Macs side by side
+#   [check duo] [check ipad] [check phone]   just that one
+# Every other push costs nothing. All pictures, errors and test results end up
+# in one artifact called "screens".
 
 on:
   push:
@@ -17,17 +21,29 @@ permissions:
 
 jobs:
   screens:
-    if: contains(github.event.head_commit.message, '[check]')
+    if: contains(github.event.head_commit.message, '[check')
+    strategy:
+      fail-fast: false
+      matrix:
+        set: >-
+          ${{ fromJSON(
+            contains(github.event.head_commit.message, '[check duo]') && '["duo"]' ||
+            contains(github.event.head_commit.message, '[check ipad]') && '["ipad"]' ||
+            contains(github.event.head_commit.message, '[check phone]') && '["phone"]' ||
+            '["duo","ipad","phone"]') }}
+    name: screens (${{ matrix.set }})
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 75
     # Inside the job on purpose: a push without [check] skips the job and so
     # never cancels a check that is already running.
     concurrency:
-      group: rafe-screens-${{ github.ref }}
+      group: rafe-screens-${{ github.ref }}-${{ matrix.set }}
       cancel-in-progress: true
     env:
       # The same Xcode as codemagic.yaml. Change both together.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVICES: ${{ matrix.set }}
+      TESTS: ${{ matrix.set == 'phone' && 'yes' || 'no' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -38,7 +54,7 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks | grep "iphonesimulator27.2"
 
-      - name: Build, test, open every screen
+      - name: Build and open every screen
         run: ./ci/screens.sh
         continue-on-error: true
 
@@ -54,11 +70,24 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screens
+          name: screens-${{ matrix.set }}
           path: ci/out
           retention-days: 7
 
       - name: Verdict
         run: |
-          cat ci/out/result.txt
-          ! grep -q "failed" ci/out/result.txt
+          cat ci/out/result*.txt
+          ! grep -q "failed" ci/out/result*.txt
+
+  # One download instead of three.
+  together:
+    needs: screens
+    if: always() && needs.screens.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/upload-artifact/merge@v7
+        with:
+          name: screens
+          pattern: screens-*
+          delete-merged: true
+          retention-days: 7

@@ -332,7 +332,9 @@ enum TalkToLogTests {
         )
         _ = await silenceSession.start()
         _ = silenceStore.addItem(name: "kept", portion: nil)
-        try? await Task.sleep(nanoseconds: 80_000_000)
+        // An answer counts as activity, so the silence starts after it.
+        _ = await waitUntil { silenceStore.items.first?.state == .ready(.model) }
+        try? await Task.sleep(nanoseconds: 200_000_000)
         silenceSession.tick()
         expect(silenceStore.phase == .paused && silenceSession.lastEndReason == .silence,
                "session: silence with draft items pauses instead of ending")

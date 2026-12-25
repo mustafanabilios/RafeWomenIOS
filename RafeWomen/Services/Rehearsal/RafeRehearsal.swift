@@ -22,9 +22,18 @@ enum RafeRehearsal {
     static let isOn = CommandLine.arguments.contains("-rafeRehearsal")
 
     enum Screen: String, CaseIterable {
-        case onboarding, season, home, stage, water, history, target, add, review
+        case onboarding, season, aboutYou, yourDays, yourTarget, planSeed, planReveal
+        case home, stage, water, history, target, add, review
         case insights, garden, macros, weight, rhythm
         case you, logWeight, levels, plans, resting
+
+        /// Before she has a profile.
+        var isStart: Bool {
+            switch self {
+            case .onboarding, .season, .aboutYou, .yourDays, .yourTarget, .planSeed, .planReveal: true
+            default: false
+            }
+        }
     }
 
     static let screen: Screen? = {
@@ -59,6 +68,10 @@ enum RafeRehearsal {
         defaults.set(true, forKey: InsightsIntroPolicy.seenKey)
         defaults.set(WhatsNewContent.presentationID, forKey: "rafe.whatsNew.lastSeenCatalogID")
         defaults.set(calendar.date(byAdding: .day, value: -44, to: .now), forKey: "rafe.seed.start")
+        // The check stops the app between screens. Water reads that as a crash
+        // and switches itself off, so tell it there was none.
+        WaterDiagnostics.clearHomeRendered()
+        WaterGate.set(true)
         AIConsent.granted = true
         HarvestLogic.markShown()
         HarvestLogic.choice = "free"
@@ -77,7 +90,7 @@ enum RafeRehearsal {
     @MainActor
     static func makeContainer() -> ModelContainer? {
         guard let container = try? ModelContainerFactory.makeInMemory() else { return nil }
-        guard screen != .onboarding, screen != .season else { return container }
+        guard screen?.isStart != true else { return container }
         let context = container.mainContext
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
@@ -180,27 +193,20 @@ enum RafeRehearsal {
         return draft
     }
 
-    /// Turns an iPad on its side for the wide pictures.
-    @MainActor
-    static func turnIfAsked() {
-        guard CommandLine.arguments.contains("-rafeLandscape") else { return }
-        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
-        }
-    }
-
     /// Tells the check that the screen is up, and which room Rafe measured:
     /// two pages or one, where the side bar is, how wide a page is.
-    static func note(_ stage: RafeStage) {
+    static func note(_ stage: RafeStage, page: CGSize) {
         guard isOn, let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let insets = stage.insets
-        let words = [
+        let extra = Int(page.height - stage.window.height)
+        var words = [
             "screen \(screen?.rawValue ?? "none")",
             "window \(Int(stage.window.width))x\(Int(stage.window.height))",
             "insets top \(Int(insets.top)) leading \(Int(insets.leading)) bottom \(Int(insets.bottom)) trailing \(Int(insets.trailing))",
             stage.isBook ? "two pages, the first \(Int(stage.firstPageWidth(besideRail: true) ?? 0))" : "one page",
             stage.usesRail ? "side bar" : "bottom bar",
         ]
+        if extra > 1 { words.append("THE PAGE IS \(extra) POINTS TOO TALL") }
         try? words.joined(separator: " | ").write(
             to: folder.appendingPathComponent("rehearsal.txt"), atomically: true, encoding: .utf8
         )
@@ -221,15 +227,25 @@ enum RafeRehearsal {
 /// Waits for the asked screen to open and settle, then says so.
 struct RafeRehearsalNote: View {
     @Environment(\.rafeStage) private var stage
+    /// The size of the page this stands behind. A page that doesn't fit the
+    /// window comes out taller than it.
+    @State private var page: CGSize = .zero
 
     var body: some View {
         Color.clear
             .accessibilityHidden(true)
+            .onGeometryChange(for: CGSize.self) { proxy in
+                let insets = proxy.safeAreaInsets
+                return CGSize(
+                    width: proxy.size.width + insets.leading + insets.trailing,
+                    height: proxy.size.height + insets.top + insets.bottom
+                )
+            } action: { page = $0 }
             .task(id: stage) {
                 guard RafeRehearsal.isOn, stage.window != .zero else { return }
                 try? await Task.sleep(for: .seconds(6))
                 guard !Task.isCancelled else { return }
-                RafeRehearsal.note(stage)
+                RafeRehearsal.note(stage, page: page)
             }
     }
 }

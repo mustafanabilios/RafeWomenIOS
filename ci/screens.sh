@@ -7,17 +7,22 @@
 #
 #   SCREENS   which screens, in order (see RafeRehearsal.Screen)
 #   DEVICES   any of: phone duo ipad
+#   TESTS     yes or no: run the unit tests too
+#
+# On GitHub each device is a job of its own, side by side.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 APP_ID=com.mustafanabil.rafe
 OUT="$PWD/ci/out"
 DERIVED="$PWD/ci/derived"
-SCREENS="${SCREENS:-home stage insights macros rhythm you add review water target levels plans resting onboarding season}"
+SCREENS="${SCREENS:-home stage water history target add review insights garden macros weight rhythm you logWeight levels plans resting onboarding season aboutYou yourDays yourTarget planSeed planReveal}"
 DEVICES="${DEVICES:-phone duo ipad}"
+TESTS="${TESTS:-yes}"
+SET="$(echo "$DEVICES" | tr ' ' '-')"
 FOLDCTL_COMMIT=be3846f6b7371945c7c3eda973ff02ce330c9032
 rm -rf "$OUT" "$DERIVED"; mkdir -p "$OUT"
-exec > >(tee "$OUT/log.txt") 2>&1
+exec > >(tee "$OUT/log-$SET.txt") 2>&1
 
 say() { echo; echo "=== $* ($(date +%H:%M:%S))"; }
 errors() {
@@ -58,10 +63,8 @@ PHONE=$(make_sim "Rafe iPhone" "^iPhone 17( Pro)? \(" "$RUNTIME")
 echo "phone: $PHONE"
 # Nothing on a simulator may hold the whole check up. macOS has no timeout.
 limit() { perl -e 'alarm shift; exec @ARGV or die' "$@"; }
-# The first start of a new simulator takes minutes, so it starts early.
-warm_up() { [ -n "$1" ] && xcrun simctl boot "$1" > /dev/null 2>&1; }
 DUO=""; IPAD=""
-if [[ " $DEVICES " == *" duo "* ]]; then DUO=$(make_sim "Rafe Duo" "^iPhone Duo" "$DUO_RUNTIME"); echo "duo: $DUO"; warm_up "$DUO"; fi
+if [[ " $DEVICES " == *" duo "* ]]; then DUO=$(make_sim "Rafe Duo" "^iPhone Duo" "$DUO_RUNTIME"); echo "duo: $DUO"; fi
 if [[ " $DEVICES " == *" ipad "* ]]; then IPAD=$(make_sim "Rafe iPad" "^iPad Pro 13" "$RUNTIME"); echo "ipad: $IPAD"; fi
 
 say "Build"
@@ -93,6 +96,9 @@ ready() { # udid
   xcrun simctl ui "$1" appearance light || true
   xcrun simctl status_bar "$1" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
   limit 300 xcrun simctl install "$1" "$APP" || echo "could not install on $1"
+  # The very first opening is slow and says nothing about any screen.
+  limit 120 xcrun simctl launch "$1" $APP_ID -rafeRehearsal -rafeScreen home > /dev/null || true
+  local try; for try in $(seq 1 60); do [ -s "$(note_of "$1")" ] && break; sleep 2; done
   echo "ready $(date +%H:%M:%S)"
 }
 # Rafe writes this file once the asked screen is open (RafeRehearsal.note).
@@ -116,8 +122,8 @@ photograph() { # udid name display
     else
       limit 60 xcrun simctl io "$1" screenshot --type=png "$raw" > /dev/null 2>&1
     fi
-    # An empty picture is worth another try.
-    [ -s "$raw" ] && [ -x "$LOOK" ] && "$LOOK" --plain "$raw" || break
+    # A missing or empty picture is worth another try.
+    if [ -s "$raw" ] && ! { [ -x "$LOOK" ] && "$LOOK" --plain "$raw"; }; then break; fi
     sleep 4
   done
   [ -s "$raw" ] && echo "  $2 $(sips -g pixelWidth -g pixelHeight "$raw" | awk '/pixel/{printf "%s ", $2}') $(stat -f %z "$raw") bytes" || echo "  $2: no picture"
@@ -156,9 +162,15 @@ if [ -n "$IPAD" ]; then
   say "iPad"
   ready "$IPAD"
   for s in $SCREENS; do open_screen "$IPAD" "$s"; photograph "$IPAD" "ipad-$s"; done
-  for s in home insights you review; do
-    open_screen "$IPAD" "$s" -rafeLandscape
-    photograph "$IPAD" "ipad-wide-$s"
+  # No command turns a simulator, so a one-line UI test does.
+  limit 600 xcodebuild test-without-building \
+    -project RafeWomen.xcodeproj -scheme RafeWomen \
+    -destination "id=$IPAD" -derivedDataPath "$DERIVED" \
+    -only-testing:RafeWomenUITests/RafeTurn > "$OUT/turn.log" 2>&1 \
+    && echo "on its side" || { echo "could not turn the iPad"; grep -E "error|failed" "$OUT/turn.log" | head -5; }
+  gzip -f "$OUT/turn.log"
+  for s in home stage insights macros you review water plans onboarding season; do
+    open_screen "$IPAD" "$s"; photograph "$IPAD" "ipad-wide-$s"
   done
   xcrun simctl shutdown "$IPAD" || true
 fi
@@ -169,6 +181,7 @@ if [[ " $DEVICES " == *" phone "* ]]; then
   for s in $SCREENS; do open_screen "$PHONE" "$s"; photograph "$PHONE" "phone-$s"; done
 fi
 
+if [ "$TESTS" = yes ]; then
 say "Unit tests"
 # A clean app: the demo above left its own answers behind.
 xcrun simctl boot "$PHONE" 2>/dev/null || true
@@ -179,13 +192,20 @@ limit 1200 xcodebuild test-without-building \
   -only-testing:RafeWomenTests > "$OUT/tests.log" 2>&1
 if [ $? -eq 0 ]; then echo "tests ok" >> "$OUT/result.txt"; else
   echo "tests failed" >> "$OUT/result.txt"
-  grep -E "✘|↳|error:" "$OUT/tests.log" | awk '!seen[$0]++' | cut -c1-400 | head -80 | tee "$OUT/failed-tests.txt"
+  grep -E "✘|↳|error:" "$OUT/tests.log" | grep -v CloudKit | awk '!seen[$0]++' | cut -c1-400 | head -80 | tee "$OUT/failed-tests.txt"
 fi
 grep -E "Test run with" "$OUT/tests.log" | tail -1; gzip -f "$OUT/tests.log"
-xcrun simctl shutdown "$PHONE" || true
+fi
 
 say "What the pictures say"
-[ -x "$LOOK" ] && ls "$OUT"/*.png > /dev/null 2>&1 && "$LOOK" "$OUT"/*.png | tee "$OUT/pictures.txt"
+if [ -x "$LOOK" ] && ls "$OUT"/*.png > /dev/null 2>&1; then
+  if "$LOOK" "$(ls "$OUT"/*.png | tail -1)" | grep -q "reading failed"; then
+    echo "Apple's reader doesn't work on this machine; using tesseract"
+    HOMEBREW_NO_AUTO_UPDATE=1 limit 400 brew install tesseract > /dev/null 2>&1 || echo "could not install it"
+  fi
+  "$LOOK" "$OUT"/*.png | tee "$OUT/pictures-$SET.txt"
+fi
 
 say "Done"
-ls -la "$OUT" | tail -80
+ls -la "$OUT" | grep -v "png$" | tail -40
+mv "$OUT/result.txt" "$OUT/result-$SET.txt"

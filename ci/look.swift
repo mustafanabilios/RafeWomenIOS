@@ -7,6 +7,7 @@
 //   look --plain picture.png  succeeds when the picture is empty
 
 import CoreGraphics
+import CoreML
 import Foundation
 import ImageIO
 import Vision
@@ -43,16 +44,42 @@ struct Line {
 /// Why the last picture could not be read, if it couldn't.
 var trouble: String?
 
-func lines(in image: CGImage, scale: CGFloat) -> [Line] {
+/// Reads with the plain processor: the cloud's Macs are virtual and have
+/// neither of the faster ones.
+func reading(_ image: CGImage, _ level: VNRequestTextRecognitionLevel) -> [VNRecognizedTextObservation]? {
     let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
+    request.recognitionLevel = level
     request.usesLanguageCorrection = false
     request.recognitionLanguages = ["en-US"]
+    usePlainProcessor(request)
+    let handler = VNImageRequestHandler(cgImage: image, options: [:])
+    do {
+        try handler.perform([request])
+    } catch {
+        trouble = "\(error)"
+        return nil
+    }
+    return request.results ?? []
+}
+
+func usePlainProcessor(_ request: VNRequest) {
+    guard #available(macOS 14.0, *) else { return }
+    guard let stages = try? request.supportedComputeStageDevices else { return }
+    for (stage, devices) in stages {
+        for device in devices {
+            if case .cpu = device { request.setComputeDevice(device, for: stage) }
+        }
+    }
+}
+
+func lines(in image: CGImage, scale: CGFloat) -> [Line] {
     trouble = nil
-    do { try VNImageRequestHandler(cgImage: image, options: [:]).perform([request]) } catch { trouble = "\(error)" }
+    let read = reading(image, .accurate) ?? reading(image, .fast)
+    if read != nil { trouble = nil }
+    if read == nil, let other = tesseract(image, scale: scale) { trouble = nil; return other }
     let width = CGFloat(image.width) / scale
     let height = CGFloat(image.height) / scale
-    return (request.results ?? []).compactMap { found in
+    return (read ?? []).compactMap { found in
         guard let best = found.topCandidates(1).first else { return nil }
         let box = found.boundingBox
         return Line(text: best.string, box: CGRect(
@@ -61,6 +88,46 @@ func lines(in image: CGImage, scale: CGFloat) -> [Line] {
         ))
     }
     .sorted { ($0.box.minY, $0.box.minX) < ($1.box.minY, $1.box.minX) }
+}
+
+/// A second reader, when the check has installed it.
+func tesseract(_ image: CGImage, scale: CGFloat) -> [Line]? {
+    let tool = "/opt/homebrew/bin/tesseract"
+    guard FileManager.default.isExecutableFile(atPath: tool) else { return nil }
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("look-\(ProcessInfo.processInfo.processIdentifier).png")
+    defer { try? FileManager.default.removeItem(at: file) }
+    guard let out = CGImageDestinationCreateWithURL(file as CFURL, "public.png" as CFString, 1, nil) else { return nil }
+    CGImageDestinationAddImage(out, image, nil)
+    guard CGImageDestinationFinalize(out) else { return nil }
+    let process = Process()
+    let pipe = Pipe()
+    process.executableURL = URL(fileURLWithPath: tool)
+    process.arguments = [file.path, "-", "--psm", "11", "tsv"]
+    process.standardOutput = pipe
+    process.standardError = FileHandle.nullDevice
+    guard (try? process.run()) != nil else { return nil }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+
+    // One row a word: level page block paragraph line word left top width height confidence text
+    var found: [String: Line] = [:]
+    for row in String(decoding: data, as: UTF8.self).split(separator: "\n").dropFirst() {
+        let cells = row.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        guard cells.count == 12, let confidence = Double(cells[10]), confidence > 45,
+              let x = Double(cells[6]), let y = Double(cells[7]),
+              let width = Double(cells[8]), let height = Double(cells[9]),
+              !cells[11].trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+        let box = CGRect(
+            x: CGFloat(x) / scale, y: CGFloat(y) / scale, width: CGFloat(width) / scale, height: CGFloat(height) / scale
+        )
+        let key = cells[1...4].joined(separator: ".")
+        if let line = found[key] {
+            found[key] = Line(text: line.text + " " + cells[11], box: line.box.union(box))
+        } else {
+            found[key] = Line(text: cells[11], box: box)
+        }
+    }
+    return found.values.sorted { ($0.box.minY, $0.box.minX) < ($1.box.minY, $1.box.minX) }
 }
 
 /// The same picture on its side, for a screenshot that came out sideways.

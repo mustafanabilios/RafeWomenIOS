@@ -206,22 +206,26 @@ private struct RafeStageRoot: ViewModifier {
 
     func body(content: Content) -> some View {
         let allowsBook = self.allowsBook
-        content
-            .environment(\.rafeStage, stage)
-            .background {
-                Color.clear
-                    .onGeometryChange(for: RafeStage.self) { proxy in
-                        RafeStage.measured(
-                            size: proxy.size,
-                            insets: proxy.safeAreaInsets,
-                            allowsBook: allowsBook
-                        )
-                    } action: { next in
-                        if next != stage { stage = next }
-                    }
-                    .ignoresSafeArea(.keyboard)
-            }
-            .task { await RafeStageSwitch.refresh() }
+        ZStack {
+            // Beside the content, not behind it: a background would take the
+            // size of a page that is too tall, and the room is the window.
+            Color.clear
+                .onGeometryChange(for: RafeStage.self) { proxy in
+                    RafeStage.measured(
+                        size: proxy.size,
+                        insets: proxy.safeAreaInsets,
+                        allowsBook: allowsBook
+                    )
+                } action: { next in
+                    if next != stage { stage = next }
+                }
+                .ignoresSafeArea(.keyboard)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+            content
+                .environment(\.rafeStage, stage)
+        }
+        .task { await RafeStageSwitch.refresh() }
     }
 }
 

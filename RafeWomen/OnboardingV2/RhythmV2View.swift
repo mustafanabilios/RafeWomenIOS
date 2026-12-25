@@ -9,7 +9,7 @@ struct RhythmV2View: View {
                          "Moderately active", "Very active"]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        OnboardingStepPage {
             Text(greeting)
                 .font(.themeSerif(size: 29, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
@@ -25,6 +25,7 @@ struct RhythmV2View: View {
                 .foregroundStyle(Color.rafeSub.opacity(0.7)).padding(.top, 20)
             goals.padding(.top, 8)
             Spacer(minLength: 10)
+        } footer: {
             LivePill()
             Button(action: onNext) {
                 Text("Continue").font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)

@@ -24,7 +24,7 @@ struct BirthV2View: View {
                             "Moderately active", "Very active"]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        OnboardingStepPage {
             Text(greeting)
                 .font(.themeSerif(size: 29, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
@@ -42,6 +42,7 @@ struct BirthV2View: View {
                 .frame(maxWidth: .infinity).padding(.top, 12)
 
             Spacer(minLength: 8)
+        } footer: {
             Button {
                 data.persist()
                 guard !reduce else { onNext(); return }

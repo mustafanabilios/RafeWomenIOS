@@ -173,7 +173,7 @@ workflows:
         script: ./ci/keep.sh
       - name: Verdict
         script: |
-          cat ci/out/result.txt
-          ! grep -q "failed" ci/out/result.txt
+          cat ci/out/result*.txt
+          ! grep -q "failed" ci/out/result*.txt
     artifacts:
       - ci/out/*

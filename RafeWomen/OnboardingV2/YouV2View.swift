@@ -91,7 +91,7 @@ struct YouV2View: View {
     @State private var scrubStart: Int? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        OnboardingStepPage {
             Text("A little about you")
                 .font(.themeSerif(size: 29, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
@@ -123,6 +123,7 @@ struct YouV2View: View {
             .padding(.top, 16)
 
             Spacer(minLength: 10)
+        } footer: {
             LivePill()
             Button(action: onNext) {
                 Text("Continue").font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)

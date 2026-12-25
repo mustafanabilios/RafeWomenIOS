@@ -40,7 +40,7 @@ struct SeedCeremonyView: View {
     @State private var ctaMorph = false
 
     var body: some View {
-        VStack(spacing: 0) {
+        OnboardingStepPage(alignment: .center) {
             RafeLogoAnimated(size: 64, autoPlay: .short).padding(.top, 26)
             Text("\(YouLogic.displayName(data)), your plot is ready.")
                 .font(.themeSerif(size: 26, weight: .bold))
@@ -64,6 +64,7 @@ struct SeedCeremonyView: View {
                 .animation(reduce ? nil : .rafeFade, value: planted)
             packets.padding(.top, 16)
             Spacer(minLength: 14)
+        } footer: {
             cta
             Button(action: onSeePlans) {
                 Text("See plans").font(.system(size: 12.5, weight: .semibold))

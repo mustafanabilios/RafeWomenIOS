@@ -53,6 +53,8 @@ Rules that keep it whole:
   `.rafeCenteredContent()` if not.
 - Something that covers the phone but should leave her day in view (water, history):
   `.rafeOverSecondPage()`.
+- A page that isn't a scroll view must fit 640 points, the closed Duo's height. If it might not,
+  let the question scroll and pin the button, like `OnboardingStepPage`.
 - Bottom padding for the floating bar: `stage.bottomClearance(160)`. Top of a page:
   add `stage.topClearance` (the Duo has no top inset).
 - Never read `UIScreen`, the device model, the orientation or the size class.
@@ -68,10 +70,11 @@ Rules that keep it whole:
 2. New screen, or a screen that moved? Add it to `RafeRehearsal.Screen` and to `SCREENS` in
    `ci/screens.sh`, so it gets photographed.
 3. Put `[check]` in the commit message and push the version branch. GitHub Actions compiles,
-   tests, and photographs every screen on an iPhone, a closed and an open iPhone Duo and an iPad.
+   tests, and photographs every screen on an iPhone, a closed and an open iPhone Duo and an iPad,
+   upright and on its side. `[check duo]`, `[check ipad]` or `[check phone]` runs only that one.
    The pictures are in the run's `screens` artifact. **Look at them.** The run's log also says in
    words what each picture shows, which room Rafe measured, and marks anything written
-   `ON THE FOLD`; it names the line if Rafe stopped. Words are not design: they don't replace
+   `ON THE FOLD` or a page that is `TOO TALL`; it names the line if Rafe stopped. Words are not design: they don't replace
    looking. A push without `[check]` runs nothing. (The same check can be started by hand in Codemagic.)
 4. Then **Rafe iOS Release** for TestFlight, and `release/<version>/app-store.json` for the page.
 5. Store pictures for the Duo and iPad are made from those same captures:
