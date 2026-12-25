@@ -56,6 +56,8 @@ jobs:
 
       - name: Build and open every screen
         run: ./ci/screens.sh
+        # Shorter than the job, so what was photographed is still kept.
+        timeout-minutes: 62
         continue-on-error: true
 
       - name: Lighter pictures, same size
