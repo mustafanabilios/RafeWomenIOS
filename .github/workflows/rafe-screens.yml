@@ -1,0 +1,63 @@
+name: Rafe Screens Check
+
+# Builds Rafe for the simulator, runs the unit tests, opens every screen on an
+# iPhone, an iPhone Duo (closed and open) and an iPad, and photographs them.
+# No signing, no TestFlight, no App Store, and it cannot change the repo.
+#
+# Runs on the version branch itself (1.0.9, 1.0.10, ...), but only when the
+# commit message contains [check]. Every other push costs nothing.
+# The pictures, the errors and the test results are in the run's artifact.
+
+on:
+  push:
+    branches: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rafe-screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    if: contains(github.event.head_commit.message, '[check]')
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      # The same Xcode as codemagic.yaml. Change both together.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Xcode 27.2 and its SDK are here
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep "iphonesimulator27.2"
+
+      - name: Build, test, open every screen
+        run: ./ci/screens.sh
+        continue-on-error: true
+
+      - name: Lighter pictures, same size
+        if: always()
+        run: |
+          cd ci/out
+          for f in *.png; do
+            [ -e "$f" ] || continue
+            sips -s format jpeg -s formatOptions 92 "$f" --out "${f%.png}.jpg" > /dev/null && rm -f "$f"
+          done
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screens
+          path: ci/out
+          retention-days: 7
+
+      - name: Verdict
+        run: |
+          cat ci/out/result.txt
+          ! grep -q "failed" ci/out/result.txt

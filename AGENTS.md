@@ -67,9 +67,10 @@ Rules that keep it whole:
 1. Branch from the newest version (`1.0.9` → `1.0.10`), set `MARKETING_VERSION` on every target.
 2. New screen, or a screen that moved? Add it to `RafeRehearsal.Screen` and to `SCREENS` in
    `ci/screens.sh`, so it gets photographed.
-3. Run **Rafe Screens Check** in Codemagic on the branch. It compiles, tests, and photographs
-   every screen on an iPhone, a closed and an open iPhone Duo and an iPad. The pictures land on
-   the branch `ci/screens`. **Look at them.**
+3. Put `[check]` in the commit message and push the version branch. GitHub Actions compiles,
+   tests, and photographs every screen on an iPhone, a closed and an open iPhone Duo and an iPad.
+   The pictures are in the run's `screens` artifact. **Look at them.** A push without `[check]`
+   runs nothing. (The same check can be started by hand in Codemagic.)
 4. Then **Rafe iOS Release** for TestFlight, and `release/<version>/app-store.json` for the page.
 5. Store pictures for the Duo and iPad are made from those same captures:
    `python3 release/store-shots/build.py <captures> <version>`.
@@ -81,7 +82,7 @@ on one page, with no App Store update. It wears off three days after the flag is
 
 ## Xcode
 
-Pinned in `codemagic.yaml`. Moving to a new one is a change of its own: raise the number, run the
+Pinned in `codemagic.yaml` and `.github/workflows/rafe-screens.yml`, always the same number. Moving to a new one is a change of its own: raise the number, run the
 screens check, look at the pictures, then merge.
 
 ## Once and for all

@@ -156,14 +156,9 @@ workflows:
     # an iPhone, an iPhone Duo (closed and open) and an iPad, and photographs
     # them. No signing, no TestFlight, no App Store.
     #
-    # Run it by hand on any branch ("Start new build"), or push the commit to
-    # the branch check/screens. The results land on the branch ci/screens.
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: check/screens
-      cancel_previous_builds: true
+    # The usual way is GitHub Actions (.github/workflows/rafe-screens.yml).
+    # This is the spare: by hand only, on any branch ("Start new build"). The
+    # results land on the branch ci/screens.
     max_build_duration: 45
     instance_type: mac_mini_m2
     environment:

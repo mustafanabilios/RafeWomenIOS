@@ -2,8 +2,8 @@
 # Rafe screens check. Builds Rafe for the simulator, runs the unit tests,
 # opens every screen on an iPhone, an iPhone Duo (closed and open) and an
 # iPad, and photographs them. The pictures, the compiler's errors and the
-# test results go to the branch "ci/screens", so they can be read without a
-# Mac. Nothing here signs, uploads or releases anything.
+# test results go to ci/out, which the build machine keeps, so they can be
+# read without a Mac. Nothing here signs, uploads or releases anything.
 #
 #   SCREENS   which screens, in order (see RafeRehearsal.Screen)
 #   DEVICES   any of: phone duo ipad
@@ -36,9 +36,12 @@ say "Simulators"
 xcrun simctl list devicetypes | grep -E "Duo|iPhone 17|iPad Pro 13|iPad Pro 11" || true
 xcrun simctl list runtimes available | tee "$OUT/runtimes.txt"
 runtimes() { xcrun simctl list runtimes available | grep -E "^iOS" | grep -oE "com\.apple\.CoreSimulator\.SimRuntime\.[A-Za-z0-9.-]+"; }
-RUNTIME=$(runtimes | grep -v iPhone | tail -1)
-# The Duo may come with a runtime of its own.
-DUO_RUNTIME=$(runtimes | grep iPhone | tail -1); DUO_RUNTIME=${DUO_RUNTIME:-$RUNTIME}
+# The runtime that belongs to this Xcode, not a newer one that is also there.
+WANT="iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)"
+RUNTIME=$(runtimes | grep "$WANT" | grep -v iPhone | tail -1)
+RUNTIME=${RUNTIME:-$(runtimes | grep -v iPhone | tail -1)}
+# The Duo comes with a runtime of its own on some machines.
+DUO_RUNTIME=$(runtimes | grep "$WANT" | grep iPhone | tail -1); DUO_RUNTIME=${DUO_RUNTIME:-$RUNTIME}
 echo "runtime: $RUNTIME, duo: $DUO_RUNTIME"
 type_of() { xcrun simctl list devicetypes | grep -E "$1" | head -1 | grep -oE "com\.apple\.CoreSimulator\.SimDeviceType\.[A-Za-z0-9.-]+"; }
 # A device of our own, or the one the image already has.
@@ -46,17 +49,19 @@ make_sim() { # name type-pattern runtime
   local made
   made=$(xcrun simctl create "$1" "$(type_of "$2")" "$3" 2>/dev/null | tail -1)
   if [ -z "$made" ]; then
+    # The image's own, on the runtime of this Xcode when it can be told.
     made=$(xcrun simctl list devices available | sed 's/^ *//' | grep -E "$2" | tail -1 | grep -oE "[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}")
   fi
   echo "$made"
 }
-PHONE=$(make_sim "Rafe iPhone" "^iPhone 17 Pro \(" "$RUNTIME")
+PHONE=$(make_sim "Rafe iPhone" "^iPhone 17( Pro)? \(" "$RUNTIME")
 echo "phone: $PHONE"
 
 say "Build"
 xcodebuild build-for-testing \
   -project RafeWomen.xcodeproj -scheme RafeWomen -configuration Debug \
   -destination "id=$PHONE" -derivedDataPath "$DERIVED" \
+  -IDEBuildingContinueBuildingAfterErrors=YES \
   ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO -quiet > "$OUT/build.log" 2>&1
 BUILD=$?
 if [ $BUILD -ne 0 ]; then
