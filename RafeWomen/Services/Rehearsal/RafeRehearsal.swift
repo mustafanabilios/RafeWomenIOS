@@ -167,7 +167,7 @@ enum RafeRehearsal {
             FoodItem(name: "Brown rice", portionDescription: "½ cup, cooked", calories: 110, proteinGrams: 2,
                      carbohydrateGrams: 23, fatGrams: 1, fiberGrams: 2),
         ]
-        var draft = MealDraft()
+        var draft = MealDraft(source: .text)
         draft.title = "Salmon with roasted vegetables"
         draft.mealType = .dinner
         draft.items = items
@@ -176,7 +176,6 @@ enum RafeRehearsal {
         draft.carbohydrateGrams = items.reduce(0) { $0 + $1.carbohydrateGrams }
         draft.fatGrams = items.reduce(0) { $0 + $1.fatGrams }
         draft.fiberGrams = 8
-        draft.source = .text
         draft.analysisStatus = .analyzed
         return draft
     }

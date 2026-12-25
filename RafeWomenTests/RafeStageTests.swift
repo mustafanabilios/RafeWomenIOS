@@ -165,7 +165,7 @@ struct RafeStageTests {
         let glimpse = MealGlimpse()
         #expect(glimpse.totals == nil)
 
-        var plate = MealDraft()
+        var plate = MealDraft(source: .text)
         plate.calories = 400
         plate.proteinGrams = 20
         glimpse.show(plate, from: .answer)
