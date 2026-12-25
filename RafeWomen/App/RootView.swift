@@ -148,7 +148,7 @@ struct RootView: View {
                     .transition(.opacity)
             } else {
                 OnboardingV2Container()
-                    .rafeCenteredContent()
+                    .rafeBookContent()
                     .transition(.opacity)
             }
         }

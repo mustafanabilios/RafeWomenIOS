@@ -291,7 +291,7 @@ struct MainShellView: View {
         RafeRehearsal.turnIfAsked()
         try? await Task.sleep(for: .seconds(2.2))
         switch screen {
-        case .onboarding, .home, .history, .target, .resting: break
+        case .onboarding, .season, .home, .history, .target, .resting: break
         case .stage: homeDayOffset = 2
         case .water: NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
         case .add, .review: isAddMealPresented = true

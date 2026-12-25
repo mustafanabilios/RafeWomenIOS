@@ -22,7 +22,7 @@ enum RafeRehearsal {
     static let isOn = CommandLine.arguments.contains("-rafeRehearsal")
 
     enum Screen: String, CaseIterable {
-        case onboarding, home, stage, water, history, target, add, review
+        case onboarding, season, home, stage, water, history, target, add, review
         case insights, garden, macros, weight, rhythm
         case you, logWeight, levels, plans, resting
     }
@@ -77,7 +77,7 @@ enum RafeRehearsal {
     @MainActor
     static func makeContainer() -> ModelContainer? {
         guard let container = try? ModelContainerFactory.makeInMemory() else { return nil }
-        guard screen != .onboarding else { return container }
+        guard screen != .onboarding, screen != .season else { return container }
         let context = container.mainContext
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)

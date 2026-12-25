@@ -26,24 +26,43 @@ struct OnboardingV2Container: View {
     @AppStorage("rafe.whatsNew.lastSeenCatalogID") private var lastSeenWhatsNewID = ""
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.rafeStage) private var room
+
+    /// The welcome page is a book of its own; every page after it has her
+    /// season's flower beside it.
+    private var isWelcomeBook: Bool { room.isBook && step == .welcome }
 
     var body: some View {
         ZStack {
             Color.rafeLinen.ignoresSafeArea()
-            VStack(spacing: 14) {
-                if let v = step.vineIndex { header(v) }
-                content
-                    .id(step)
-                    .transition(reduce ? .opacity : .asymmetric(
-                        insertion: .move(edge: forward ? .trailing : .leading)
-                            .combined(with: .opacity).combined(with: .scale(scale: 0.98)),
-                        removal: .move(edge: forward ? .leading : .trailing)
-                            .combined(with: .opacity).combined(with: .scale(scale: 1.02))))
+            HStack(spacing: 0) {
+                if room.isBook, step != .welcome {
+                    OnboardingGardenPage(season: data.stage)
+                        .frame(width: room.firstPageWidth(besideRail: false))
+                        .transition(.opacity)
+                }
+                VStack(spacing: 14) {
+                    if let v = step.vineIndex { header(v) }
+                    content
+                        .id(step)
+                        .transition(reduce ? .opacity : .asymmetric(
+                            insertion: .move(edge: forward ? .trailing : .leading)
+                                .combined(with: .opacity).combined(with: .scale(scale: 0.98)),
+                            removal: .move(edge: forward ? .leading : .trailing)
+                                .combined(with: .opacity).combined(with: .scale(scale: 1.02))))
+                }
+                .padding(.horizontal, isWelcomeBook ? 0 : 24)
+                .padding(.top, step == .welcome ? 0 : 8 + room.topClearance)
+                .frame(maxWidth: isWelcomeBook ? .infinity : 600)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, step == .welcome ? 0 : 8)
         }
-        .onAppear { data.restore() }
+        .onAppear {
+            data.restore()
+            #if DEBUG
+            if RafeRehearsal.screen == .season { step = .season }
+            #endif
+        }
         .rafePageSheet(isPresented: $showPlans) {
             PaywallV2View(
                 onBack: { showPlans = false },

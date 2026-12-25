@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 APP_ID=com.mustafanabil.rafe
 OUT="$PWD/ci/out"
 DERIVED="$PWD/ci/derived"
-SCREENS="${SCREENS:-home stage insights macros rhythm you add review water target levels plans resting onboarding}"
+SCREENS="${SCREENS:-home stage insights macros rhythm you add review water target levels plans resting onboarding season}"
 DEVICES="${DEVICES:-phone duo ipad}"
 FOLDCTL_COMMIT=be3846f6b7371945c7c3eda973ff02ce330c9032
 rm -rf "$OUT" "$DERIVED"; mkdir -p "$OUT"

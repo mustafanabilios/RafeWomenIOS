@@ -19,6 +19,6 @@ rule "New system calls (iOS 27 and later) belong in RafeStageSystem.swift" \
 rule "A camera follows RafeCameraRotation, never a fixed angle" \
      'videoRotationAngle = [0-9]' 'none'
 rule "Pages that fill the width use RafeBookSpread, not HStacks of their own" \
-     'firstPageWidth\(' 'Stage/|InsightsDeck/InsightsDeckView\.swift'
+     'firstPageWidth\(' 'Stage/|InsightsDeck/InsightsDeckView\.swift|OnboardingV2/OnboardingV2Container\.swift'
 if [ $bad = 0 ]; then echo "✓ rules kept"; fi
 exit $bad

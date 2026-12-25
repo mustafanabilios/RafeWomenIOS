@@ -25,7 +25,7 @@ enum WelcomeStage: String, CaseIterable, Identifiable, Codable {
     }
     var whisper: String {
         switch self {
-        case .cycle: "Energy ebs and flows — Rafe follows, never pushes."
+        case .cycle: "Energy ebbs and flows — Rafe follows, never pushes."
         case .pregnancy: "Nourishment for two, without pressure."
         case .nursing: "Steady energy for you both."
         case .normal: "Just you — your pace, your plate, your calm."
@@ -327,6 +327,7 @@ struct WelcomeFirstPageView: View {
 
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.rafeStage) private var room
     @State private var localStage: WelcomeStage = .cycle
     @State private var appeared = false
     @State private var bloomToken = 0
@@ -349,37 +350,60 @@ struct WelcomeFirstPageView: View {
             let archW = min(252, geo.size.width * 0.64)
             ZStack {
                 fullBleedBackground                       // paint FIRST, full-bleed
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        BloomingPlate(stage: stage, bloomToken: bloomToken, reduce: reduce)
-                            .frame(width: archW, height: archW * D.h / D.w)
-                            .padding(.top, 8)
-                        wordmark.padding(.top, 16)
-                        Text("Your calm nutrition companion through every season of you.")
-                            .font(.rafeSerif(19, .regular).italic())
-                            .foregroundStyle(Color.rafeInk.opacity(0.84))
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 300)
-                            .padding(.top, 12)
-                            .reveal(appeared, 1.3, reduce)
-                        index.padding(.top, 16).reveal(appeared, 1.5, reduce)
-                        caption.padding(.top, 10).reveal(appeared, 1.62, reduce)
-                        Spacer(minLength: 14)
-                        cta.reveal(appeared, 1.8, reduce)
-                        privacy.padding(.top, 6).reveal(appeared, 2.1, reduce)
+                // One page: the flower, then the choices. A book: one each.
+                RafeBookSpread {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            BloomingPlate(stage: stage, bloomToken: bloomToken, reduce: reduce)
+                                .frame(width: archW, height: archW * D.h / D.w)
+                                .padding(.top, 8)
+                            wordmark.padding(.top, 16)
+                            Text("Your calm nutrition companion through every season of you.")
+                                .font(.rafeSerif(19, .regular).italic())
+                                .foregroundStyle(Color.rafeInk.opacity(0.84))
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: 300)
+                                .padding(.top, 12)
+                                .reveal(appeared, 1.3, reduce)
+                            if !room.isBook { choices }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 16)
+                        .padding(.bottom, 24)
+                        .frame(minHeight: geo.size.height)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 16)
-                    .padding(.bottom, 24)
-                    .frame(minHeight: geo.size.height)
+                    .scrollClipDisabled()                // the stage selector bleeds to the screen edge
+                    .scrollContentBackground(.hidden)    // no scroll paint at edges
+                } second: {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            choices
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 24)
+                        .frame(minHeight: geo.size.height)
+                    }
+                    .scrollContentBackground(.hidden)
                 }
-                .scrollClipDisabled()                    // the stage selector bleeds to the screen edge
-                .scrollContentBackground(.hidden)        // no scroll paint at edges
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onAppear { appeared = true }
+    }
+
+    /// Her season, what it means, and the way in.
+    @ViewBuilder
+    private var choices: some View {
+        index.padding(.top, 16).reveal(appeared, 1.5, reduce)
+        caption.padding(.top, 10).reveal(appeared, 1.62, reduce)
+        Spacer(minLength: 14)
+            .frame(maxHeight: room.isBook ? 26 : .infinity)
+        cta.reveal(appeared, 1.8, reduce)
+        privacy.padding(.top, 6).reveal(appeared, 2.1, reduce)
     }
 
     /// The ONLY background paint on this page. The paint carries no padding, clip or
