@@ -47,8 +47,10 @@ Rules that keep it whole:
 - Nothing crosses the fold. `RafeBookSpread` splits on it; don't draw your own HStack of pages.
 - The first page must stay the same view when `isBook` changes. Folding in the middle of
   typing must lose nothing, so keep what she is doing in `@State` of the parent.
-- Sheets: `.rafePageSheet` or `.rafeSheet`, never `.sheet`. A sheet is always one page, and
-  the system decides where it lands. Never rely on the place.
+- Sheets: `.rafePageSheet` or `.rafeSheet`, never `.sheet`. A sheet is always one page:
+  with two pages it asks for the second one and takes its width (`stage.sheetPageWidth`), so it
+  never lies across the fold. The system still decides where it lands. Never rely on the place,
+  and design its content for 335 points of width.
 - A half-height sheet is `.rafeHalfSheet()`, never `.medium`: half of a closed Duo cuts the buttons off.
 - Full-screen covers: `.rafeBookContent()` on the outside if the page uses `RafeBookSpread`,
   `.rafeCenteredContent()` if not.
