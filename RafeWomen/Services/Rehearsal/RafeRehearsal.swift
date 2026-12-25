@@ -189,6 +189,23 @@ enum RafeRehearsal {
         }
     }
 
+    /// Tells the check that the screen is up, and which room Rafe measured:
+    /// two pages or one, where the side bar is, how wide a page is.
+    static func note(_ stage: RafeStage) {
+        guard isOn, let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let insets = stage.insets
+        let words = [
+            "screen \(screen?.rawValue ?? "none")",
+            "window \(Int(stage.window.width))x\(Int(stage.window.height))",
+            "insets top \(Int(insets.top)) leading \(Int(insets.leading)) bottom \(Int(insets.bottom)) trailing \(Int(insets.trailing))",
+            stage.isBook ? "two pages, the first \(Int(stage.firstPageWidth(besideRail: true) ?? 0))" : "one page",
+            stage.usesRail ? "side bar" : "bottom bar",
+        ]
+        try? words.joined(separator: " | ").write(
+            to: folder.appendingPathComponent("rehearsal.txt"), atomically: true, encoding: .utf8
+        )
+    }
+
     /// Which Insights card to show.
     static var insightsCard: InsightsCardID? {
         switch screen {
@@ -198,6 +215,22 @@ enum RafeRehearsal {
         case .rhythm: return .rhythm
         default: return nil
         }
+    }
+}
+
+/// Waits for the asked screen to open and settle, then says so.
+struct RafeRehearsalNote: View {
+    @Environment(\.rafeStage) private var stage
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .task(id: stage) {
+                guard RafeRehearsal.isOn, stage.window != .zero else { return }
+                try? await Task.sleep(for: .seconds(6))
+                guard !Task.isCancelled else { return }
+                RafeRehearsal.note(stage)
+            }
     }
 }
 #endif

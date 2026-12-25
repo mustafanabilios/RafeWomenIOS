@@ -400,8 +400,7 @@ struct WelcomeFirstPageView: View {
     private var choices: some View {
         index.padding(.top, 16).reveal(appeared, 1.5, reduce)
         caption.padding(.top, 10).reveal(appeared, 1.62, reduce)
-        Spacer(minLength: 14)
-            .frame(maxHeight: room.isBook ? 26 : .infinity)
+        if room.isBook { Color.clear.frame(height: 26) } else { Spacer(minLength: 14) }
         cta.reveal(appeared, 1.8, reduce)
         privacy.padding(.top, 6).reveal(appeared, 2.1, reduce)
     }

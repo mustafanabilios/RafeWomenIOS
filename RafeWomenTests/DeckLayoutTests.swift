@@ -298,7 +298,7 @@ struct DeckLayoutTests {
         #expect(InsightsOpenFace.opacity(progress: 0.25) == 0)
         #expect(InsightsOpenFace.opacity(progress: 0.7) == 0)
         #expect(InsightsOpenFace.closingOpacity(progress: 0.55) == 0)
-        #expect(InsightsOpenFace.closingOpacity(progress: 0.325) == 0.5)
+        #expect(abs(InsightsOpenFace.closingOpacity(progress: 0.325) - 0.5) < 0.0001)
         #expect(InsightsOpenFace.closingOpacity(progress: 0) == 1)
     }
 
@@ -311,7 +311,7 @@ struct DeckLayoutTests {
 
         let halfway = InsightsOpenNeighbours.transform(offset: 1, step: 292, progress: 0.5)
         #expect(halfway.translationX == 328.5)
-        #expect(halfway.scale == 0.85)
+        #expect(abs(halfway.scale - 0.85) < 0.0001)
         #expect(halfway.rotationY == -8)
         #expect(halfway.opacity == 0.31)
 

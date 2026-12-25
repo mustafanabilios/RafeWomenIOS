@@ -4,15 +4,17 @@ import Testing
 
 struct MealBreakdownTests {
 
-    private func item(_ name: String, _ kcal: Double, portion: String? = nil) -> FoodItem {
+    private static func item(_ name: String, _ kcal: Double, portion: String? = nil) -> FoodItem {
         FoodItem(name: name, portionDescription: portion, calories: kcal,
                  proteinGrams: 1, carbohydrateGrams: 1, fatGrams: 1)
     }
 
-    private var sampleItems: [FoodItem] {
-        [item("Falafel", 340, portion: "5 pieces"), item("Hummus", 210),
-         item("Bread", 240), item("Tea", 30)]
-    }
+    /// Stored once: every food gets an id of its own when it is made, and
+    /// these tests compare the very same foods.
+    private let sampleItems: [FoodItem] = [
+        Self.item("Falafel", 340, portion: "5 pieces"), Self.item("Hummus", 210),
+        Self.item("Bread", 240), Self.item("Tea", 30)
+    ]
 
     // MARK: Snapshot storage
 

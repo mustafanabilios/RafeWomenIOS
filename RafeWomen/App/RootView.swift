@@ -152,6 +152,9 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
+        #if DEBUG
+        .background { RafeRehearsalNote() }
+        #endif
         .animation(.easeInOut(duration: 0.25), value: hasOnboarded)
         .animation(.easeInOut(duration: 0.25), value: isGardenResting)
         .environmentObject(onboardingData)

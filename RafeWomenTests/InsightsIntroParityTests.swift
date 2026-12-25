@@ -50,7 +50,7 @@ struct InsightsIntroParityTests {
         let expectedDelays: [TimeInterval] = [0.05, 0.12, 0.19, 0.26, 0.33]
 
         for index in expectedDelays.indices {
-            #expect(InsightsDeckDealPolicy.delay(for: index, settled: false) == expectedDelays[index])
+            #expect(abs(InsightsDeckDealPolicy.delay(for: index, settled: false) - expectedDelays[index]) < 0.0001)
             #expect(InsightsDeckDealPolicy.delay(for: index, settled: true) == 0)
         }
         #expect(InsightsDeckDealPolicy.delay(for: -1, settled: false) == 0)

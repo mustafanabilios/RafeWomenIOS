@@ -8,7 +8,12 @@ import SwiftData
 import Testing
 @testable import RafeWomen
 
+@Suite(.serialized)
 struct RafeWomenTests {
+
+    /// The analysis pipeline asks nobody until she has agreed to AI estimates,
+    /// so on a clean simulator these tests agree first.
+    init() { AIConsent.granted = true }
 
     /// Runs the app-target Talk to log suites (nutrition, tools, gate and a
     /// session over a fake wire) so they execute with the rest of the tests.
@@ -28,7 +33,8 @@ struct RafeWomenTests {
         for sample in samples {
             let input = "\(sample) \(UUID().uuidString)"
             let oldProducer = try await MockAIService().analyzeMealText(input)
-            let newProducer = try await AnalysisPipeline(modelService: MockAIService()).analyzeMealText(input)
+            let newProducer = try await AnalysisPipeline(modelService: MockAIService())
+                .analyzeMealText(input, options: AnalysisOptions(countsTowardWeeklyLimit: false))
 
             #expect(oldProducer.title == newProducer.title)
             #expect(oldProducer.calories == newProducer.calories)
@@ -145,12 +151,25 @@ struct RafeWomenTests {
 
     @Test func cacheReturnsTheCompleteAnalysisWithoutCallingTheModel() async throws {
         let input = "moonberry custard cache test \(UUID().uuidString)"
-        let first = try await AnalysisPipeline(modelService: MockAIService()).analyzeMealText(input)
-        let cached = try await AnalysisPipeline(modelService: OfflineFailingService()).analyzeMealText(input)
+        let options = AnalysisOptions(countsTowardWeeklyLimit: false)
+        let first = try await AnalysisPipeline(modelService: ModelAnswerService()).analyzeMealText(input, options: options)
+        let cached = try await AnalysisPipeline(modelService: OfflineFailingService()).analyzeMealText(input, options: options)
         #expect(first.title == cached.title)
         #expect(first.calories == cached.calories)
         #expect(first.items.map(\.name) == cached.items.map(\.name))
         #expect(first.items.map(\.calories) == cached.items.map(\.calories))
+    }
+}
+
+/// Only real model answers are kept in the cache, so this one says it is one.
+private struct ModelAnswerService: AIService {
+    func analyzeMealText(_ text: String) async throws -> MealAnalysisResult {
+        var result = try await MockAIService().analyzeMealText(text)
+        result.isModelGenerated = true
+        return result
+    }
+    func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
+        try await MockAIService().analyzeMealImage(imageData)
     }
 }
 

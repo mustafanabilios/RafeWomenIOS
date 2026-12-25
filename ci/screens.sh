@@ -56,6 +56,13 @@ make_sim() { # name type-pattern runtime
 }
 PHONE=$(make_sim "Rafe iPhone" "^iPhone 17( Pro)? \(" "$RUNTIME")
 echo "phone: $PHONE"
+# Nothing on a simulator may hold the whole check up. macOS has no timeout.
+limit() { perl -e 'alarm shift; exec @ARGV or die' "$@"; }
+# The first start of a new simulator takes minutes, so it starts early.
+warm_up() { [ -n "$1" ] && xcrun simctl boot "$1" > /dev/null 2>&1; }
+DUO=""; IPAD=""
+if [[ " $DEVICES " == *" duo "* ]]; then DUO=$(make_sim "Rafe Duo" "^iPhone Duo" "$DUO_RUNTIME"); echo "duo: $DUO"; warm_up "$DUO"; fi
+if [[ " $DEVICES " == *" ipad "* ]]; then IPAD=$(make_sim "Rafe iPad" "^iPad Pro 13" "$RUNTIME"); echo "ipad: $IPAD"; fi
 
 say "Build"
 xcodebuild build-for-testing \
@@ -74,53 +81,50 @@ grep -hE "warning: .*(RafeWomen/|deprecated)" "$OUT/build.log" | sort -u | head 
 gzip -f "$OUT/build.log"
 echo "build ok" > "$OUT/result.txt"
 
-say "Unit tests"
-xcodebuild test-without-building \
-  -project RafeWomen.xcodeproj -scheme RafeWomen \
-  -destination "id=$PHONE" -derivedDataPath "$DERIVED" \
-  -only-testing:RafeWomenTests > "$OUT/tests.log" 2>&1
-if [ $? -eq 0 ]; then echo "tests ok" >> "$OUT/result.txt"; else
-  echo "tests failed" >> "$OUT/result.txt"
-  grep -E "✘|failed|error:" "$OUT/tests.log" | sort -u | head -80 | tee "$OUT/failed-tests.txt"
-fi
-tail -5 "$OUT/tests.log"; gzip -f "$OUT/tests.log"
-
 APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name "RafeWomen.app" | head -1)
 echo "app: $APP"
+LOOK="$DERIVED/look"
+xcrun --sdk macosx swiftc -O ci/look.swift -o "$LOOK" 2>&1 | grep -E "error" | head -20
+SEEN_CRASHES="$DERIVED/crashes.txt"
 
 ready() { # udid
   xcrun simctl boot "$1" 2>/dev/null || true
-  xcrun simctl bootstatus "$1" -b > /dev/null
+  limit 900 xcrun simctl bootstatus "$1" -b > /dev/null || echo "slow to start: $1"
   xcrun simctl ui "$1" appearance light || true
   xcrun simctl status_bar "$1" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
-  xcrun simctl install "$1" "$APP"
+  limit 300 xcrun simctl install "$1" "$APP" || echo "could not install on $1"
+  echo "ready $(date +%H:%M:%S)"
 }
+# Rafe writes this file once the asked screen is open (RafeRehearsal.note).
+note_of() { echo "$(xcrun simctl get_app_container "$1" $APP_ID data 2>/dev/null)/Documents/rehearsal.txt"; }
 open_screen() { # udid screen extra-arguments
-  local udid=$1 screen=$2; shift 2
-  xcrun simctl launch --terminate-running-process "$udid" $APP_ID -rafeRehearsal -rafeScreen "$screen" "$@" > /dev/null || echo "could not launch $screen"
-  sleep 6
+  local udid=$1 screen=$2 note try; shift 2
+  note=$(note_of "$udid"); rm -f "$note"
+  for try in 1 2; do
+    limit 60 xcrun simctl launch --terminate-running-process "$udid" $APP_ID -rafeRehearsal -rafeScreen "$screen" "$@" > /dev/null && break
+    echo "  $screen: slow to launch ($try)"
+  done
+  for try in $(seq 1 45); do [ -s "$note" ] && break; sleep 1; done
+  if [ -s "$note" ]; then echo "  $(cat "$note")"; else echo "  $screen: never said it was ready"; fi
+  ./ci/crash.py "$SEEN_CRASHES"
 }
 photograph() { # udid name display
-  local raw="$OUT/$2.png"
-  if [ -n "${3:-}" ]; then
-    xcrun simctl io "$1" screenshot --type=png --display="$3" "$raw" > /dev/null 2>&1
-  else
-    xcrun simctl io "$1" screenshot --type=png "$raw" > /dev/null 2>&1
-  fi
-  [ -s "$raw" ] && echo "  $2 $(sips -g pixelWidth -g pixelHeight "$raw" | awk '/pixel/{printf "%s ", $2}')" || echo "  $2: no picture"
+  local raw="$OUT/$2.png" try
+  for try in 1 2 3; do
+    if [ -n "${3:-}" ]; then
+      limit 60 xcrun simctl io "$1" screenshot --type=png --display="$3" "$raw" > /dev/null 2>&1
+    else
+      limit 60 xcrun simctl io "$1" screenshot --type=png "$raw" > /dev/null 2>&1
+    fi
+    # An empty picture is worth another try.
+    [ -s "$raw" ] && [ -x "$LOOK" ] && "$LOOK" --plain "$raw" || break
+    sleep 4
+  done
+  [ -s "$raw" ] && echo "  $2 $(sips -g pixelWidth -g pixelHeight "$raw" | awk '/pixel/{printf "%s ", $2}') $(stat -f %z "$raw") bytes" || echo "  $2: no picture"
 }
 
-if [[ " $DEVICES " == *" phone "* ]]; then
-  say "iPhone"
-  ready "$PHONE"
-  for s in $SCREENS; do open_screen "$PHONE" "$s"; photograph "$PHONE" "phone-$s"; done
-fi
-xcrun simctl shutdown "$PHONE" || true
-
-if [[ " $DEVICES " == *" duo "* ]]; then
+if [ -n "$DUO" ]; then
   say "iPhone Duo"
-  DUO=$(make_sim "Rafe Duo" "^iPhone Duo" "$DUO_RUNTIME")
-  echo "duo: $DUO"
   ready "$DUO"
   xcrun simctl io "$DUO" enumerate > "$OUT/duo-displays.txt" 2>&1 || true
   # Apple has no command that folds the simulator. This small open-source
@@ -133,27 +137,23 @@ if [[ " $DEVICES " == *" duo "* ]]; then
   else
     fold() { return 1; }
   fi
-  if fold closed; then
-    for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-closed-$s" 1; done
-  else
-    echo "the Duo could not be folded; closed pictures skipped" | tee -a "$OUT/result.txt"
-  fi
   if fold open; then echo "open"; else echo "pose unknown, photographing as it is"; fi
   for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-open-$s" 3; done
-  # Unfolding in the middle of something: the page must stay where it was.
   if fold closed; then
+    for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-closed-$s" 1; done
+    # Unfolding in the middle of something: the page must stay where it was.
     open_screen "$DUO" review; photograph "$DUO" "duo-fold-1-closed" 1
     clean "$FOLD_DIR/foldctl/foldctl" "$DUO" --hinge open
     for i in 1 2 3; do sleep 0.4; photograph "$DUO" "duo-fold-2-opening-$i" 3; done
     sleep 3; photograph "$DUO" "duo-fold-3-open" 3
+  else
+    echo "the Duo could not be folded; closed pictures skipped" | tee -a "$OUT/result.txt"
   fi
   xcrun simctl shutdown "$DUO" || true
 fi
 
-if [[ " $DEVICES " == *" ipad "* ]]; then
+if [ -n "$IPAD" ]; then
   say "iPad"
-  IPAD=$(make_sim "Rafe iPad" "^iPad Pro 13" "$RUNTIME")
-  echo "ipad: $IPAD"
   ready "$IPAD"
   for s in $SCREENS; do open_screen "$IPAD" "$s"; photograph "$IPAD" "ipad-$s"; done
   for s in home insights you review; do
@@ -162,6 +162,27 @@ if [[ " $DEVICES " == *" ipad "* ]]; then
   done
   xcrun simctl shutdown "$IPAD" || true
 fi
+
+if [[ " $DEVICES " == *" phone "* ]]; then
+  say "iPhone"
+  ready "$PHONE"
+  for s in $SCREENS; do open_screen "$PHONE" "$s"; photograph "$PHONE" "phone-$s"; done
+fi
+
+say "Unit tests"
+limit 1200 xcodebuild test-without-building \
+  -project RafeWomen.xcodeproj -scheme RafeWomen \
+  -destination "id=$PHONE" -derivedDataPath "$DERIVED" \
+  -only-testing:RafeWomenTests > "$OUT/tests.log" 2>&1
+if [ $? -eq 0 ]; then echo "tests ok" >> "$OUT/result.txt"; else
+  echo "tests failed" >> "$OUT/result.txt"
+  grep -E "✘|↳|error:" "$OUT/tests.log" | awk '!seen[$0]++' | cut -c1-400 | head -80 | tee "$OUT/failed-tests.txt"
+fi
+grep -E "Test run with" "$OUT/tests.log" | tail -1; gzip -f "$OUT/tests.log"
+xcrun simctl shutdown "$PHONE" || true
+
+say "What the pictures say"
+[ -x "$LOOK" ] && ls "$OUT"/*.png > /dev/null 2>&1 && "$LOOK" "$OUT"/*.png | tee "$OUT/pictures.txt"
 
 say "Done"
 ls -la "$OUT" | tail -80
