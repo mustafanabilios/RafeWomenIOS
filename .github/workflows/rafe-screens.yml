@@ -7,7 +7,7 @@ name: Rafe Screens Check
 #
 # Runs on the version branch itself (1.0.9, 1.0.10, ...), only when the commit
 # message asks for it:
-#   [check]                              everything, three Macs side by side
+#   [check]                              everything, one after the other
 #   [check duo] [check ipad] [check phone]   just that one
 # Every other push costs nothing. All pictures, errors and test results end up
 # in one artifact called "screens".
@@ -24,6 +24,9 @@ jobs:
     if: contains(github.event.head_commit.message, '[check')
     strategy:
       fail-fast: false
+      # GitHub hands this account one Mac of this kind at a time, and drops a
+      # job that waits too long for it. So they line up here instead.
+      max-parallel: 1
       matrix:
         set: >-
           ${{ fromJSON(
@@ -33,7 +36,7 @@ jobs:
             '["duo","ipad","phone"]') }}
     name: screens (${{ matrix.set }})
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 85
     # Inside the job on purpose: a push without [check] skips the job and so
     # never cancels a check that is already running.
     concurrency:
@@ -57,7 +60,7 @@ jobs:
       - name: Build and open every screen
         run: ./ci/screens.sh
         # Shorter than the job, so what was photographed is still kept.
-        timeout-minutes: 62
+        timeout-minutes: 70
         continue-on-error: true
 
       - name: Lighter pictures, same size

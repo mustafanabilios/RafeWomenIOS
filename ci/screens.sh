@@ -9,7 +9,7 @@
 #   DEVICES   any of: phone duo ipad
 #   TESTS     yes or no: run the unit tests too
 #
-# On GitHub each device is a job of its own, side by side.
+# On GitHub each device is a job of its own.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -62,7 +62,11 @@ make_sim() { # name type-pattern runtime
 PHONE=$(make_sim "Rafe iPhone" "^iPhone 17( Pro)? \(" "$RUNTIME")
 echo "phone: $PHONE"
 # Nothing on a simulator may hold the whole check up. macOS has no timeout.
+# (simctl itself, not xcrun: stopping xcrun would leave simctl hanging on.)
 limit() { perl -e 'alarm shift; exec @ARGV or die' "$@"; }
+SIMCTL="$(xcrun -f simctl)"
+# The picture reader's second pair of eyes, fetched while Rafe is built.
+(HOMEBREW_NO_AUTO_UPDATE=1 limit 600 brew install tesseract > /dev/null 2>&1 &)
 DUO=""; IPAD=""
 if [[ " $DEVICES " == *" duo "* ]]; then DUO=$(make_sim "Rafe Duo" "^iPhone Duo" "$DUO_RUNTIME"); echo "duo: $DUO"; fi
 if [[ " $DEVICES " == *" ipad "* ]]; then IPAD=$(make_sim "Rafe iPad" "^iPad Pro 13" "$RUNTIME"); echo "ipad: $IPAD"; fi
@@ -97,19 +101,19 @@ SEEN_CRASHES="$DERIVED/crashes.txt"
 
 ready() { # udid
   xcrun simctl boot "$1" 2>/dev/null || true
-  limit 900 xcrun simctl bootstatus "$1" -b > /dev/null || echo "slow to start: $1"
+  limit 900 "$SIMCTL" bootstatus "$1" -b > /dev/null || echo "slow to start: $1"
   dress "$1"
-  limit 300 xcrun simctl install "$1" "$APP" || echo "could not install on $1"
+  limit 300 "$SIMCTL" install "$1" "$APP" || echo "could not install on $1"
   # The very first opening is slow and says nothing about any screen.
-  limit 120 xcrun simctl launch "$1" $APP_ID -rafeRehearsal -rafeScreen home > /dev/null || true
+  limit 120 "$SIMCTL" launch "$1" $APP_ID -rafeRehearsal -rafeScreen home > /dev/null || true
   local try; for try in $(seq 1 60); do [ -s "$(note_of "$1")" ] && break; sleep 2; done
   echo "ready $(date +%H:%M:%S)"
 }
 # Rafe writes this file once the asked screen is open (RafeRehearsal.note).
-note_of() { echo "$(limit 60 xcrun simctl get_app_container "$1" $APP_ID data 2>/dev/null)/Documents/rehearsal.txt"; }
+note_of() { echo "$(limit 60 "$SIMCTL" get_app_container "$1" $APP_ID data 2>/dev/null)/Documents/rehearsal.txt"; }
 dress() { # udid
-  limit 60 xcrun simctl ui "$1" appearance light || true
-  limit 60 xcrun simctl status_bar "$1" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+  limit 60 "$SIMCTL" ui "$1" appearance light || true
+  limit 60 "$SIMCTL" status_bar "$1" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
 }
 # The simulator's own system falls over now and then on these small machines,
 # and a Duo comes back from that closed. Start it again as it was.
@@ -119,19 +123,23 @@ RESTARTS=0
 restart() { # udid
   RESTARTS=$((RESTARTS + 1)); [ $RESTARTS -gt 6 ] && return 1
   echo "  the simulator fell over; starting it again ($(date +%H:%M:%S))"
-  limit 120 xcrun simctl shutdown "$1" || true
+  limit 120 "$SIMCTL" shutdown "$1" || true
   xcrun simctl boot "$1" 2>/dev/null || true
-  limit 600 xcrun simctl bootstatus "$1" -b > /dev/null || true
+  limit 600 "$SIMCTL" bootstatus "$1" -b > /dev/null || true
   dress "$1"
   [ -n "$POSE" ] && fold "$POSE"
 }
+# A simulator's apps are ordinary processes here. Stopping one directly is
+# instant; asking the simulator to do it can hang for minutes when a heavy
+# screen keeps this small machine busy.
+close_app() { pkill -9 -f "RafeWomen.app/RafeWomen" 2>/dev/null; sleep 2; }
 open_screen() { # udid screen
   local udid=$1 screen=$2 note try wait
   for try in 1 2 3; do
     note=$(note_of "$udid"); rm -f "$note"
-    limit 30 xcrun simctl terminate "$udid" $APP_ID > /dev/null 2>&1; sleep 1
-    if limit 90 xcrun simctl launch "$udid" $APP_ID -rafeRehearsal -rafeScreen "$screen" > /dev/null; then
-      for wait in $(seq 1 45); do [ -s "$note" ] && break; sleep 1; done
+    close_app
+    if limit 90 "$SIMCTL" launch "$udid" $APP_ID -rafeRehearsal -rafeScreen "$screen" > /dev/null; then
+      for wait in $(seq 1 75); do [ -s "$note" ] && break; sleep 2; done
       # Settled, and in the pose it was put in.
       [ -s "$note" ] && { [ -z "$ROOM" ] || grep -q "window $ROOM" "$note"; } && break
     fi
@@ -144,15 +152,21 @@ photograph() { # udid name display
   local raw="$OUT/$2.png" try
   for try in 1 2 3; do
     if [ -n "${3:-}" ]; then
-      limit 60 xcrun simctl io "$1" screenshot --type=png --display="$3" "$raw" > /dev/null 2>&1
+      limit 60 "$SIMCTL" io "$1" screenshot --type=png --display="$3" "$raw" > /dev/null 2>&1
     else
-      limit 60 xcrun simctl io "$1" screenshot --type=png "$raw" > /dev/null 2>&1
+      limit 60 "$SIMCTL" io "$1" screenshot --type=png "$raw" > /dev/null 2>&1
     fi
     # A missing or empty picture is worth another try.
     if [ -s "$raw" ] && ! { [ -x "$LOOK" ] && "$LOOK" --plain "$raw"; }; then break; fi
     sleep 4
   done
   [ -s "$raw" ] && echo "  $2 $(sips -g pixelWidth -g pixelHeight "$raw" | awk '/pixel/{printf "%s ", $2}') $(stat -f %z "$raw") bytes" || echo "  $2: no picture"
+  # Read it now, so what was seen is in the log even if time runs out.
+  close_app
+  [ -s "$raw" ] && [ -x "$LOOK" ] && "$LOOK" "$raw" 2> /dev/null | tee -a "$OUT/pictures-$SET.txt"
+}
+snap() { # udid name display: only the picture, with the app left running
+  limit 60 "$SIMCTL" io "$1" screenshot --type=png --display="$3" "$OUT/$2.png" > /dev/null 2>&1
 }
 
 if [ -n "$DUO" ]; then
@@ -179,10 +193,10 @@ if [ -n "$DUO" ]; then
   if fold closed || { restart "$DUO"; fold closed; }; then
     for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-closed-$s" 1; done
     # Unfolding in the middle of something: the page must stay where it was.
-    open_screen "$DUO" review; photograph "$DUO" "duo-fold-1-closed" 1
+    open_screen "$DUO" review; snap "$DUO" "duo-fold-1-closed" 1
     POSE=open; ROOM=""
     clean "$FOLD_DIR/foldctl/foldctl" "$DUO" --hinge open
-    for i in 1 2 3; do sleep 0.4; photograph "$DUO" "duo-fold-2-opening-$i" 3; done
+    for i in 1 2 3; do sleep 0.4; snap "$DUO" "duo-fold-2-opening-$i" 3; done
     sleep 3; photograph "$DUO" "duo-fold-3-open" 3
   else
     echo "the Duo could not be folded; closed pictures skipped" | tee -a "$OUT/result.txt"
@@ -229,15 +243,6 @@ if [ $? -eq 0 ]; then echo "tests ok" >> "$OUT/result.txt"; else
   grep -E "✘|↳|error:" "$OUT/tests.log" | grep -v CloudKit | awk '!seen[$0]++' | cut -c1-400 | head -80 | tee "$OUT/failed-tests.txt"
 fi
 grep -E "Test run with" "$OUT/tests.log" | tail -1; gzip -f "$OUT/tests.log"
-fi
-
-say "What the pictures say"
-if [ -x "$LOOK" ] && ls "$OUT"/*.png > /dev/null 2>&1; then
-  if "$LOOK" "$(ls "$OUT"/*.png | tail -1)" | grep -q "reading failed"; then
-    echo "Apple's reader doesn't work on this machine; using tesseract"
-    HOMEBREW_NO_AUTO_UPDATE=1 limit 400 brew install tesseract > /dev/null 2>&1 || echo "could not install it"
-  fi
-  "$LOOK" "$OUT"/*.png | tee "$OUT/pictures-$SET.txt"
 fi
 
 say "Done"
