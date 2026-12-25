@@ -67,7 +67,7 @@ struct AIConsentSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.rafeLinen.ignoresSafeArea())
-        .presentationDetents([.medium, .large])
+        .rafeHalfSheet(canGrow: true)
         .presentationDragIndicator(.hidden)
         .presentationBackground(Color.rafeLinen)
     }

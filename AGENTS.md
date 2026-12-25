@@ -49,6 +49,7 @@ Rules that keep it whole:
   typing must lose nothing, so keep what she is doing in `@State` of the parent.
 - Sheets: `.rafePageSheet` or `.rafeSheet`, never `.sheet`. A sheet is always one page, and
   the system decides where it lands. Never rely on the place.
+- A half-height sheet is `.rafeHalfSheet()`, never `.medium`: half of a closed Duo cuts the buttons off.
 - Full-screen covers: `.rafeBookContent()` on the outside if the page uses `RafeBookSpread`,
   `.rafeCenteredContent()` if not.
 - Something that covers the phone but should leave her day in view (water, history):

@@ -111,7 +111,7 @@ struct LifeStageCard<Content: View>: View {
             }
             .rafePageSheet(item: $editingSheet) { sheet in
                 dateEditSheet(sheet)
-                    .presentationDetents([.medium])
+                    .rafeHalfSheet()
             }
             .rafePageSheet(isPresented: $showingStageSwitch) {
                 if let profile {
@@ -774,7 +774,7 @@ struct LifeStageCard<Content: View>: View {
             .padding(.horizontal, 22)
             .padding(.bottom, 18)
         }
-        .presentationDetents([.medium])
+        .rafeHalfSheet()
         .presentationDragIndicator(.hidden)
     }
 }

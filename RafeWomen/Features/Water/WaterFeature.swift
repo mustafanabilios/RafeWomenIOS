@@ -766,7 +766,7 @@ struct WaterExperienceView: View {
                     presentedSheet = nil
                 }
                 .rafeCenteredContent()
-                .presentationDetents([.medium])
+                .rafeHalfSheet()
                 .presentationBackground(.ultraThinMaterial)
             }
         }

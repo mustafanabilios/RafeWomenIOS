@@ -1421,7 +1421,7 @@ struct CyclePeriodEditSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .rafeHalfSheet(canGrow: true)
         .onAppear {
             start = edit.start ?? today
             hasEnded = edit.end != nil

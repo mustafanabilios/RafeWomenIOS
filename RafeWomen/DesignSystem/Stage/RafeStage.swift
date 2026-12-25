@@ -133,6 +133,16 @@ struct RafeStage: Equatable, Sendable {
         window.height > 0 ? window.height * 0.9 : nil
     }
 
+    /// Half a screen, as tall as it is on an iPhone. Half of the Duo's short
+    /// screen would cut the sheet's buttons off, so there it is given the
+    /// same points instead of the same share.
+    var halfSheet: PresentationDetent {
+        guard window.height > 0, window.height < Self.shortWindow else { return .medium }
+        return .height(min(Self.halfSheetHeight, window.height * 0.86))
+    }
+    static let shortWindow: CGFloat = 760
+    static let halfSheetHeight: CGFloat = 440
+
     /// The same room, seen from inside a sheet: always one page, no side bar.
     var insideSheet: RafeStage {
         var copy = self
@@ -233,5 +243,22 @@ extension View {
     /// Once, on the outside of the app's root view.
     func rafeStageRoot() -> some View {
         modifier(RafeStageRoot())
+    }
+}
+
+/// A sheet that opens at half height.
+private struct RafeHalfSheet: ViewModifier {
+    @Environment(\.rafeStage) private var stage
+    let canGrow: Bool
+
+    func body(content: Content) -> some View {
+        content.presentationDetents(canGrow ? [stage.halfSheet, .large] : [stage.halfSheet])
+    }
+}
+
+extension View {
+    /// Use this and not `.medium`, which is half of whatever screen it is on.
+    func rafeHalfSheet(canGrow: Bool = false) -> some View {
+        modifier(RafeHalfSheet(canGrow: canGrow))
     }
 }

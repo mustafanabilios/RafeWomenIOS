@@ -84,7 +84,7 @@ struct DeleteConfirmationSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.rafeLinen.ignoresSafeArea())
-        .presentationDetents([.medium])
+        .rafeHalfSheet()
         .presentationDragIndicator(.hidden)
         .presentationBackground(Color.rafeLinen)
     }

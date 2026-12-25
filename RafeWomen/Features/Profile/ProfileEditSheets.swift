@@ -369,7 +369,7 @@ struct WeightLogSheet: View {
                 .padding(.horizontal, RafeSpacing.l)
                 .padding(.bottom, RafeSpacing.l)
         }
-        .presentationDetents([.medium])
+        .rafeHalfSheet()
         .presentationDragIndicator(.hidden)
         .scrollDismissesKeyboard(.interactively)
     }

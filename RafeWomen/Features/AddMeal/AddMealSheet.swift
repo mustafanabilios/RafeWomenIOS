@@ -427,7 +427,7 @@ struct AddMealSheet: View {
                 )
                 do { try MealReviewView.log(meal, in: modelContext); RafeFeedback.moment(.light(0.8), .save) } catch { }
             }, onDismiss: { offline = nil })
-            .presentationDetents([.medium])
+            .rafeHalfSheet()
             .presentationBackground(Color.rafeSurf)
         }
         .rafePageSheet(isPresented: $showAIConsent) {

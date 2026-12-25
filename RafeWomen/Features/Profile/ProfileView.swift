@@ -704,7 +704,7 @@ struct TargetExplanationDetailView: View {
                 .padding(.bottom, RafeSpacing.l)
             }
         }
-        .presentationDetents([.medium, .large])
+        .rafeHalfSheet(canGrow: true)
         .presentationDragIndicator(.hidden)
     }
 }

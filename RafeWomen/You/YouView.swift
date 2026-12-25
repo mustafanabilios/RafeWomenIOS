@@ -42,7 +42,7 @@ private struct RouteDetents: ViewModifier {
         case .card:
             content
         default:
-            content.presentationDetents([.medium, .large])
+            content.rafeHalfSheet(canGrow: true)
         }
     }
 }
@@ -202,7 +202,7 @@ struct YouView: View {
         .rafePageSheet(item: $shareURL) { item in
             ActivityView(url: item.url)
                 .rafeCenteredContent()
-                .presentationDetents([.medium, .large])
+                .rafeHalfSheet(canGrow: true)
         }
         .kindWordHost(show: $showKindWordPreview, register: false)
         .rafePageSheet(isPresented: $showAppearancePicker) {
@@ -213,7 +213,7 @@ struct YouView: View {
             WaterDiagnosticsSheet()
                 .environmentObject(data)
                 .rafeCenteredContent()
-                .presentationDetents([.medium, .large])
+                .rafeHalfSheet(canGrow: true)
                 .presentationBackground(Color.rafeLinen)
         }
         .fullScreenCover(isPresented: $showLevels) {

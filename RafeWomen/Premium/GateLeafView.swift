@@ -58,7 +58,7 @@ struct GateHost: ViewModifier {
             GateLeafView(id: id, stats: stats,
                          onOpen: { gate = nil; onOpenPaywall() },
                          onDismiss: { gate = nil })
-                .presentationDetents([.medium])
+                .rafeHalfSheet()
                 .presentationBackground(Color.rafeSurf)
         }
     }

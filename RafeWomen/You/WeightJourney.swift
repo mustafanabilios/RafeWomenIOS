@@ -405,7 +405,7 @@ struct WeightStripView: View {
                 showingPeek = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showingPath = true }
             }
-            .presentationDetents([.medium])
+            .rafeHalfSheet()
             .presentationDragIndicator(.visible)
             .presentationBackground(Color.rafeLinen)
         }
@@ -588,14 +588,14 @@ struct WeightJourneyPage: View {
         }
         .rafePageSheet(isPresented: $showingGoalEditor) {
             WeightGoalEditor(store: store)
-                .presentationDetents([.medium])
+                .rafeHalfSheet()
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Color.rafeLinen)
         }
         .rafePageSheet(isPresented: $showingLogSheet) {
             LogWeightSheet()
                 .environmentObject(data)
-                .presentationDetents([.medium, .large])
+                .rafeHalfSheet(canGrow: true)
                 .presentationBackground(Color.rafeSurf)
         }
         .onChange(of: store.saveCount) { _, _ in

@@ -77,7 +77,7 @@ struct StageSwitchFlow: View {
         }
         .rafePageSheet(isPresented: $showsDateAsk) {
             missingDateSheet
-                .presentationDetents([.medium])
+                .rafeHalfSheet()
                 .presentationDragIndicator(.hidden)
         }
         .alert("Could not save your change", isPresented: $showSaveError) {

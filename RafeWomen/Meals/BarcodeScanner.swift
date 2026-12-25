@@ -1509,7 +1509,7 @@ struct ScannerScreen: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .rafeHalfSheet(canGrow: true)
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.rafeSurf)
         .interactiveDismissDisabled(manualBusy)

@@ -16,6 +16,8 @@ rule "Ask rafeStage for the room, never the screen or the device" \
      'Meals/KeyboardKit\.swift|Onboarding/WelcomeFirstPage\.swift'
 rule "New system calls (iOS 27 and later) belong in RafeStageSystem.swift" \
      'iOS 2[7-9]|presentationPlacement|reservedRegions|onHingeChange|ArrangementView' 'Stage/RafeStageSystem\.swift'
+rule "A half sheet is .rafeHalfSheet(), because .medium is too short on a closed Duo" \
+     'presentationDetents\(.*\.medium' 'Stage/RafeStage\.swift'
 rule "A camera follows RafeCameraRotation, never a fixed angle" \
      'videoRotationAngle = [0-9]' 'none'
 rule "Pages that fill the width use RafeBookSpread, not HStacks of their own" \
