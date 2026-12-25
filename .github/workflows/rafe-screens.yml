@@ -9,6 +9,7 @@ name: Rafe Screens Check
 # message asks for it:
 #   [check]                              everything, one after the other
 #   [check duo] [check closed] [check ipad] [check phone]   just that one (closed = the closed Duo)
+#   [check iphones]                      everything but the iPad
 # Every other push costs nothing. All pictures, errors and test results end up
 # in one artifact called "screens".
 
@@ -33,6 +34,7 @@ jobs:
             contains(github.event.head_commit.message, '[check duo]') && '["duo"]' ||
             contains(github.event.head_commit.message, '[check closed]') && '["closed"]' ||
             contains(github.event.head_commit.message, '[check ipad]') && '["ipad"]' ||
+            contains(github.event.head_commit.message, '[check iphones]') && '["duo","closed","phone"]' ||
             contains(github.event.head_commit.message, '[check phone]') && '["phone"]' ||
             '["duo","closed","ipad","phone"]') }}
     name: screens (${{ matrix.set }})
