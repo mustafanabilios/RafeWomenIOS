@@ -158,6 +158,14 @@ struct RafeStageTests {
         #expect(empty.topClearance == 0)
     }
 
+    /// The petal starts beside Save and ends exactly on the plant.
+    @Test func thePetalLandsOnThePlant() {
+        let from = CGPoint(x: 535, y: 548), plant = CGPoint(x: 90, y: 260)
+        #expect(RafePetalFlight.position(at: 0, from: from, to: plant) == from)
+        #expect(RafePetalFlight.position(at: 1, from: from, to: plant) == plant)
+        #expect(RafePetalFlight.position(at: 0.5, from: from, to: plant).y < from.y)
+    }
+
     /// The day with a plate in it: the review wins over the answer card, and
     /// a saved plate is never counted twice.
     @MainActor
@@ -177,8 +185,11 @@ struct RafeStageTests {
         glimpse.show(nil, from: .review)
         #expect(glimpse.totals?.calories == 400)
 
-        glimpse.clear()
+        glimpse.land()
         #expect(glimpse.totals == nil)
+        #expect(glimpse.landings == 1)
+        glimpse.land()
+        #expect(glimpse.landings == 1)
 
         let day = HomeDayTotals(calories: 900, proteinGrams: 40)
         #expect(day.adding(HomeDayTotals(calories: 400, proteinGrams: 20)) == HomeDayTotals(calories: 1300, proteinGrams: 60))

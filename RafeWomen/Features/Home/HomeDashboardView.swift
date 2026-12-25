@@ -1722,6 +1722,23 @@ struct DaySwitcher: View {
 /// The main card: target row, ring with logged calories, remaining chip
 /// and the three macro columns. Reads as one combined element for
 /// VoiceOver.
+/// Tells the petal where to land. Measured with two pages only.
+private struct PlantForPetal: ViewModifier {
+    @Environment(\.rafeStage) private var stage
+
+    func body(content: Content) -> some View {
+        let measures = stage.isBook
+        content
+            .onGeometryChange(for: CGPoint.self) { proxy in
+                guard measures else { return .zero }
+                let frame = proxy.frame(in: .global)
+                return CGPoint(x: frame.midX.rounded(), y: (frame.minY + frame.height * 0.3).rounded())
+            } action: { MealGlimpse.shared.plant = $0 }
+            .onAppear { MealGlimpse.shared.isPlantShown = true }
+            .onDisappear { MealGlimpse.shared.isPlantShown = false }
+    }
+}
+
 struct DailySummaryCard: View {
     let totals: HomeDayTotals
     let target: DailyTarget?
@@ -1909,6 +1926,7 @@ struct DailySummaryCard: View {
                 onTap: { isPlantCardPresented = true }
             )
             .frame(width: GrowthPlantMetrics.width, height: GrowthPlantMetrics.height)
+            .modifier(PlantForPetal())
             .transition(.opacity)
         }
     }

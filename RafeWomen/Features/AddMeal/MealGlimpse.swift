@@ -40,7 +40,21 @@ final class MealGlimpse {
         }
     }
 
+    /// Goes up each time a plate she could see on Home is saved.
+    private(set) var landings = 0
+
+    /// Where the plant stands in the window, and whether Home is showing it.
+    @ObservationIgnored var plant: CGPoint = .zero
+    @ObservationIgnored var isPlantShown = false
+    var visiblePlant: CGPoint? { isPlantShown && plant != .zero ? plant : nil }
+
     /// The plate is in the diary now, so it must not be counted twice.
+    func land() {
+        let wasSeen = totals != nil
+        clear()
+        if wasSeen { landings += 1 }
+    }
+
     func clear() {
         if answer != nil { answer = nil }
         if review != nil { review = nil }

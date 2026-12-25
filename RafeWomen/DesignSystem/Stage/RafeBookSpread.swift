@@ -143,6 +143,7 @@ struct RafeShellBars<Bar: View>: ViewModifier {
                 }
             }
             .overlay { RafeUnfoldLeaves() }
+            .overlay { RafePetalFlight() }
     }
 }
 
