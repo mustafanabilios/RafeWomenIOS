@@ -202,8 +202,9 @@ if [ -n "$DUO" ]; then
     fold() { return 1; }
   fi
   if [[ " $DEVICES " == *" sheets "* ]]; then
-    # The plans page came out too wide the first time it opened after the
-    # simulator had restarted and a meal had been saved. Which of the two?
+    # The plans page opens too wide the very first time after installing
+    # (653 points, and Rafe brings it back to 459). "asked again 1 times" in
+    # the first line is that repair at work; TOO WIDE anywhere is a fault.
     POSE=open; ROOM=951x669
     fold open || restart "$DUO"
     again() { echo "-- $1"; shift; for s in "$@"; do open_screen "$DUO" "$s"; close_app; done; }

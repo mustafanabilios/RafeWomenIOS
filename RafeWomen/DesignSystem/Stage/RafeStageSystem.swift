@@ -16,10 +16,11 @@ import SwiftUI
 ///    the fold. The system may still choose another place, so no screen may
 ///    rely on where it lands.
 ///  - Inside the sheet the stage is always one page.
-///  - The system sometimes opens a sheet at its own width in spite of being
-///    told, and then lies across the fold (seen on the plans page). Telling
-///    SwiftUI again changes nothing, so the sheet watches its own width and
-///    asks its controller directly.
+///  - A heavy sheet can open before SwiftUI has passed its width on, and
+///    then lies across the fold at 653 points. Seen on the plans page, the
+///    first time it opens after installing: the controller had been told
+///    nothing at all. Telling SwiftUI again changes nothing, so the sheet
+///    watches its own width and tells the controller itself.
 private struct RafeSheetSide: ViewModifier {
     @Environment(\.rafeStage) private var stage
     @State private var width: CGFloat = 0
