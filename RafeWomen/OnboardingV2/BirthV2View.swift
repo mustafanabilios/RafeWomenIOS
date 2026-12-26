@@ -74,7 +74,8 @@ struct BirthV2View: View {
     }
 // MARK portrait chips (tap = jump back, data preserved)
     private var portrait: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 7)], spacing: 7) {
+        // Wide enough for the longest of them (years, height, weight) on one line.
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 7)], spacing: 7) {
             chip(data.name.trimmingCharacters(in: .whitespaces).isEmpty
                  ? "Add name" : data.name, .you)
             chip(stageLabel, .season)
