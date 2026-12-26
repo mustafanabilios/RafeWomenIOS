@@ -52,25 +52,34 @@ struct OnboardingStepPage<Content: View, Footer: View>: View {
                     hidesAbove = now[2]
                 }
             }
-            .overlay(alignment: .bottom) { fade(to: .bottom, shows: hidesMore) }
-            .overlay(alignment: .top) { fade(to: .top, shows: hidesAbove) }
+            .mask { whatShows }
             footer
         }
         .frame(maxHeight: stage.isVeryTall ? 760 : .infinity)
         .frame(maxHeight: .infinity)
     }
 
+    /// The question itself fades where there is more of it, so any page color
+    /// or glow behind it stays whole. It reaches past the sides, and past the
+    /// top and bottom when nothing scrolls, for shadows and drifting petals.
+    private var whatShows: some View {
+        VStack(spacing: 0) {
+            fade(to: .top, shows: hidesAbove)
+            Color.black
+            fade(to: .bottom, shows: hidesMore)
+        }
+        .padding(.horizontal, -80)
+        .padding(.vertical, isTall ? 0 : -160)
+    }
+
     /// There is more this way.
     private func fade(to edge: UnitPoint, shows: Bool) -> some View {
         LinearGradient(
-            colors: [Color.rafeLinen.opacity(0), Color.rafeLinen],
+            colors: [.black, .black.opacity(shows ? 0 : 1)],
             startPoint: edge == .bottom ? .top : .bottom, endPoint: edge
         )
         .frame(height: 30)
-        .opacity(shows ? 1 : 0)
         .animation(.rafeFade, value: shows)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 

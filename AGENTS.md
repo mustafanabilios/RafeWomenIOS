@@ -56,6 +56,8 @@ Rules that keep it whole:
   `.rafeCenteredContent()` if not.
 - Something that covers the phone but should leave her day in view (water, history):
   `.rafeOverSecondPage()`.
+- The color behind a second page of a tab gets `.rafeUnderTheRail()`, so it reaches the far edge
+  behind the side bar instead of ending in a line beside it.
 - A page that isn't a scroll view must fit 640 points, the closed Duo's height. If it might not,
   let the question scroll and pin the button, like `OnboardingStepPage`.
 - Bottom padding for the floating bar: `stage.bottomClearance(160)`. Top of a page:

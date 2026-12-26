@@ -87,8 +87,23 @@ private struct RafeSecondPagePlacement: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .background {
+                if stage.isBook, besideRail { Color.rafeLinen.rafeUnderTheRail() }
+            }
             .padding(.leading, stage.firstPageWidth(besideRail: besideRail) ?? 0)
             .padding(.trailing, stage.isBook && besideRail ? stage.railReserve : 0)
+    }
+}
+
+/// The paper of a second page: it reaches the top, the bottom and the far
+/// edge, behind the side bar, so the page never ends in a line beside it.
+private struct RafeUnderTheRail: ViewModifier {
+    @Environment(\.rafeStage) private var stage
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.trailing, -stage.railReserve)
+            .ignoresSafeArea(edges: [.vertical, .trailing])
     }
 }
 
@@ -106,6 +121,10 @@ private struct RafeBookContent: ViewModifier {
 }
 
 extension View {
+    func rafeUnderTheRail() -> some View {
+        modifier(RafeUnderTheRail())
+    }
+
     func rafeBookContent() -> some View {
         modifier(RafeBookContent())
     }
@@ -132,10 +151,11 @@ struct RafeShellBars<Bar: View>: ViewModifier {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !stage.usesRail {
                     bar(.horizontal)
+                        .frame(maxWidth: 600)
                         .padding(.bottom, 6)
                 }
             }
-            .frame(maxWidth: stage.isBook ? .infinity : 600)
+            .frame(maxWidth: stage.shellWidth)
             .frame(maxWidth: .infinity)
             .overlay {
                 if stage.usesRail {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rafe's App Store pictures for iPhone Duo and iPad, in the same look as the iPhone set.
 
-    python3 release/store-shots/build.py <captures folder> <version>
+    python3 release/store-shots/build.py <captures folder> <version> [another folder to write to]
 
 Every picture shows the real app: the captures come from the "Rafe Screens
 Check" workflow (full-size PNGs in its artifacts), never from a mockup. A
@@ -66,9 +66,13 @@ def page(slide, picture, ratio, css):
         "duo-open": dict(w=.700 * width, top=.247 * height, r=4.2 * u, b=1.25 * u),
         "duo-closed": dict(w=.690 * width, top=.262 * height, r=6.4 * u, b=1.7 * u),
         "ipad": dict(w=.800 * width, top=.232 * height, r=3.0 * u, b=2.2 * u),
-        "ipad-wide": dict(w=.700 * width, top=.262 * height, r=3.0 * u, b=2.0 * u),
+        # Off the bottom edge: a sheet of paper that goes on.
+        "ipad-wide": dict(w=.845 * width, top=.206 * height, r=2.6 * u, b=1.9 * u),
     }[kind]
-    head = {"duo-open": 7.1, "duo-closed": 8.4, "ipad": 7.4, "ipad-wide": 6.6}[kind] * u
+    head = {"duo-open": 7.1, "duo-closed": 8.4, "ipad": 7.4, "ipad-wide": 6.4}[kind] * u
+    # Beside the wide iPad there is only a narrow margin, so they are smaller.
+    flowers = (flower(1.0, .896 * height, 6.2 * u, -6) + flower(94.2, .884 * height, 5.6 * u, 8) if kind == "ipad-wide"
+               else flower(1.6, .896 * height, 10 * u, -6) + flower(92.6, .884 * height, 8 * u, 8))
     fold = '<i class="fold"></i>' if kind == "duo-open" else ""
     return f"""<!doctype html><meta charset=utf-8><style>{css}
 html,body{{margin:0;width:{width}px;height:{height}px;overflow:hidden}}
@@ -87,7 +91,7 @@ h1 em{{font:500 {head * 1.09:.1f}px/1.02 CormorantI;font-style:italic;letter-spa
 .flower{{position:absolute}}
 </style><div class=eyebrow>{html.escape(slide["eyebrow"])}</div>
 <h1>{html.escape(slide["head"])}{" " if slide.get("one_line") else ""}<em>{html.escape(slide["turn"])}</em></h1>
-{VINE}{flower(1.6, .896 * height, 10 * u, -6)}{flower(92.6, .884 * height, 8 * u, 8)}
+{VINE}{flowers}
 <div class=device><img src="{picture}">{fold}</div>"""
 
 
@@ -97,7 +101,7 @@ def main():
     css = (font("Playfair", "PlayfairDisplay.ttf", "font-weight:400 900")
            + font("CormorantI", "CormorantGaramond-Italic.ttf", "font-weight:300 700;font-style:italic")
            + font("Inter", "Inter.ttf", "font-weight:100 900"))
-    root = os.path.normpath(os.path.join(HERE, "..", version))
+    root = os.path.normpath(sys.argv[3] if len(sys.argv) > 3 else os.path.join(HERE, "..", version))
     missing = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch()

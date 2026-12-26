@@ -97,6 +97,11 @@ struct RafeStage: Equatable, Sendable {
         usesRail && systemColumn == nil ? Self.ownRailWidth : 0
     }
 
+    /// How wide the shell may be. A window only a little wider than one page
+    /// (an open Duo or an iPad mini held upright) is filled to its edges: the
+    /// words keep their 600 points, the sky behind them does not stop short.
+    var shellWidth: CGFloat { isBook || window.width < 800 ? .infinity : 600 }
+
     /// Keeps the side bar below the Duo's status bar and camera.
     var railTopClearance: CGFloat {
         systemColumn == nil ? 24 : Self.systemColumnTop

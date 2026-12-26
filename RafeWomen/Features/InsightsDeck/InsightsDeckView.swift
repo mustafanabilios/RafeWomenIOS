@@ -135,24 +135,24 @@ struct InsightsDeckView: View {
                 HStack(spacing: 0) {
                     browseLayer(metrics: metrics, safeAreaTopInset: safeAreaTopInset)
                         .frame(width: deckWidth)
-                        .overlay(alignment: .trailing) {
-                            // The next card fades out before the fold.
-                            if stage.isBook {
-                                LinearGradient(
-                                    colors: [InsightsDeckPalette.page.opacity(0), InsightsDeckPalette.page],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                                .frame(width: 32)
-                                .allowsHitTesting(false)
-                            }
-                        }
-                    if stage.isBook {
-                        readingPage(size: CGSize(
-                            width: max(proxy.size.width - deckWidth - stage.railReserve, 1),
-                            height: proxy.size.height
-                        ))
+                    Spacer(minLength: 0)
+                }
+
+                if stage.usesRail {
+                    InsightsOpenStateBoundary(state: openState) { state in
+                        deckEdge(deckWidth: deckWidth)
+                            .opacity(1 - DeckLayout.clamp01(state.openProgress))
                     }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+
+                if stage.isBook {
+                    readingPage(size: CGSize(
+                        width: max(proxy.size.width - deckWidth - stage.railReserve, 1),
+                        height: proxy.size.height
+                    ))
+                    .padding(.leading, deckWidth)
                 }
 
                 if let openedCard, let detailPresentation {
@@ -598,6 +598,29 @@ struct InsightsDeckView: View {
 
     // MARK: - The second page
 
+    /// Where the deck ends. The next card fades out before the fold, and no
+    /// card ever slides behind the tabs, the clock or the camera.
+    private func deckEdge(deckWidth: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            LinearGradient(
+                colors: [InsightsDeckPalette.page.opacity(0), InsightsDeckPalette.page],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: 32)
+            .frame(width: deckWidth, alignment: .trailing)
+            InsightsDeckPalette.page
+                .padding(.leading, deckWidth)
+                .ignoresSafeArea(edges: [.vertical, .trailing])
+            if stage.systemColumn == .leading {
+                InsightsDeckPalette.page
+                    .frame(width: stage.railColumnWidth)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .ignoresSafeArea()
+            }
+        }
+    }
+
     /// With two pages, the card in the middle of the deck is always open on
     /// the page beside it: the same content its sheet holds on a phone.
     @ViewBuilder
@@ -631,17 +654,21 @@ struct InsightsDeckView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollEdgeEffectStyle(.soft, for: .bottom)
+            // The card's color, over the whole page: up to the top edge, and
+            // behind the side bar.
             .background(alignment: .top) {
-                LinearGradient(
-                    colors: [InsightsDeckPalette.sheetTint(for: card), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 240)
+                ZStack(alignment: .top) {
+                    InsightsDeckPalette.page
+                    LinearGradient(
+                        colors: [InsightsDeckPalette.sheetTint(for: card), .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 264)
+                }
+                .rafeUnderTheRail()
                 .accessibilityHidden(true)
             }
-            // The deck's neighbours must not show through the words.
-            .background(InsightsDeckPalette.page.ignoresSafeArea(edges: .vertical))
             .id(card)
             .transition(.opacity)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.28), value: card)

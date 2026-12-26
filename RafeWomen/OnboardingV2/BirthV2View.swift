@@ -89,6 +89,7 @@ struct BirthV2View: View {
                 .foregroundStyle(Color.rafeSub)
              + Text(" ✎").font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.rafeAccent))
+                .lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(Capsule().fill(Color.rafeSurf))
                 .overlay(Capsule().strokeBorder(Color.rafeTrack, lineWidth: 1.2))
@@ -178,9 +179,11 @@ struct BirthV2View: View {
             }
             .scaleEffect(flying ? 0.5 : 1).opacity(flying ? 0 : 1)
             HStack(spacing: 10) {
-                macro("\(Int(Double(data.target) * 0.25 / 4)) g", "Protein", Color.rafeBrand, 0)
-                macro("\(Int(Double(data.target) * 0.45 / 4)) g", "Carbs", Color.rafeButter, 1)
-                macro("\(Int(Double(data.target) * 0.30 / 9)) g", "Fat", Color.rafePeri, 2)
+                // The same three numbers Home counts toward.
+                let target = DailyTargetService.target(for: data)
+                macro("\(Int(target.proteinTargetGrams.rounded())) g", "Protein", Color.rafeBrand, 0)
+                macro("\(Int(target.carbohydrateTargetGrams.rounded())) g", "Carbs", Color.rafeButter, 1)
+                macro("\(Int(target.fatTargetGrams.rounded())) g", "Fat", Color.rafePeri, 2)
             }
         }
         .padding(24)

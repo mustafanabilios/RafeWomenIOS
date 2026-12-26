@@ -65,6 +65,8 @@ struct GardenRestingView: View {
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) { waysBack }
             }
+            // On an iPad the words and the way back stay together.
+            .frame(maxHeight: room.isVeryTall ? 760 : .infinity)
         }
         .overlay(alignment: .topTrailing) {
             if let onClose {

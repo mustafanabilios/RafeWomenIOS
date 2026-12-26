@@ -45,8 +45,12 @@ struct DeckMetrics: Equatable {
     /// The full-detent drag zone at the top of the sheet, in points.
     static let handleZoneHeight: CGFloat = 104
 
-    /// The header's bottom edge. A closed card never rises above it.
+    /// The header's bottom edge on a tall phone, where the card stands clear
+    /// of it by itself.
     static let headerBottom: CGFloat = 64
+    /// Where the header's two lines really end, and a little air. A card that
+    /// has to fit the page stops here, so it never covers the second line.
+    static let headerClearance: CGFloat = 82
     /// The page dots under the card, when no bar floats over the page.
     static let dotsRoom: CGFloat = 44
 
@@ -62,9 +66,16 @@ struct DeckMetrics: Equatable {
 
     /// Where the closed card's middle sits.
     private var centerY: CGFloat {
-        bottomIsFree
-            ? max((Self.headerBottom + canvas.height - Self.dotsRoom) / 2, 1)
-            : canvas.height * (Self.windowY + Self.windowHeight / 2)
+        guard bottomIsFree else { return canvas.height * (Self.windowY + Self.windowHeight / 2) }
+        let middle = (Self.headerClearance + canvas.height - Self.dotsRoom) / 2
+        // On an iPad held upright the card stays up beside its story.
+        let underHeader = Self.headerClearance + 16 + naturalCardHeight / 2
+        return max(min(middle, underHeader), 1)
+    }
+    /// The line the closed card may not cross.
+    private var ceiling: CGFloat {
+        let standsClear = !bottomIsFree && centerY - naturalCardHeight / 2 >= Self.headerBottom
+        return standsClear ? Self.headerBottom : Self.headerClearance
     }
     /// The card as it is really drawn: the 390 x 728 poster at card width.
     private var naturalCardHeight: CGFloat {
@@ -73,7 +84,7 @@ struct DeckMetrics: Equatable {
     /// 1 on every tall phone. On a page that is short for its width the
     /// closed card shrinks to stay under the header.
     var fit: CGFloat {
-        let room = max((centerY - Self.headerBottom) * 2, 1)
+        let room = max((centerY - ceiling) * 2, 1)
         return min(1, room / max(naturalCardHeight, 1))
     }
 

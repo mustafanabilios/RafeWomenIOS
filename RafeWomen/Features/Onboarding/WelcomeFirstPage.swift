@@ -347,7 +347,10 @@ struct WelcomeFirstPageView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let archW = min(252, geo.size.width * 0.64)
+            // On a short screen (a closed iPhone Duo, an iPhone SE) the flower
+            // is smaller, so both ways in are in sight without scrolling.
+            let isTight = room.isShort && !room.isBook
+            let archW = min(252, geo.size.width * 0.64) * (isTight ? 0.58 : 1)
             ZStack {
                 fullBleedBackground                       // paint FIRST, full-bleed
                 // One page: the flower, then the choices. A book: one each.
@@ -356,21 +359,21 @@ struct WelcomeFirstPageView: View {
                         VStack(spacing: 0) {
                             BloomingPlate(stage: stage, bloomToken: bloomToken, reduce: reduce)
                                 .frame(width: archW, height: archW * D.h / D.w)
-                                .padding(.top, 8)
-                            wordmark.padding(.top, 16)
+                                .padding(.top, isTight ? 0 : 8)
+                            wordmark.padding(.top, isTight ? 10 : 16)
                             Text("Your calm nutrition companion through every season of you.")
                                 .font(.rafeSerif(19, .regular).italic())
                                 .foregroundStyle(Color.rafeInk.opacity(0.84))
                                 .multilineTextAlignment(.center)
                                 .frame(maxWidth: 300)
-                                .padding(.top, 12)
+                                .padding(.top, isTight ? 8 : 12)
                                 .reveal(appeared, 1.3, reduce)
                             if !room.isBook { choices }
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, 4)
-                        .padding(.top, 16)
-                        .padding(.bottom, 24)
+                        .padding(.top, isTight ? 8 : 16)
+                        .padding(.bottom, isTight ? 8 : 24)
                         .frame(minHeight: geo.size.height)
                     }
                     .scrollClipDisabled()                // the stage selector bleeds to the screen edge

@@ -59,6 +59,8 @@ struct SheetGrammar<Options: View>: View {
             .frame(maxWidth: .infinity)
         }
         .rafeSheetSurface()
+        // The handle above is Rafe's own; the system would add a second one.
+        .presentationDragIndicator(.hidden)
     }
 
     private func confirm(_ line: String) {

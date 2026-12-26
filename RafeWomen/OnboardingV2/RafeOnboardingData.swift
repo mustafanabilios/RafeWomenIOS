@@ -81,6 +81,18 @@ final class RafeOnboardingData: ObservableObject {
         else { return nil }
         return (d % 28) + 1
     }
+    /// The phase of that day, by the same rules Home and Insights use.
+    var estimatedCyclePhaseName: String? {
+        guard let day = estimatedCycleDay,
+              let start = Calendar.current.date(byAdding: .day, value: 1 - day, to: .now),
+              let phase = CycleEngine.snapshot(
+                  now: .now,
+                  logs: [PeriodLogRecord(id: UUID(), startDate: start, endDate: nil)],
+                  settings: CycleSettingsRecord()
+              ).phase
+        else { return nil }
+        return LifeStageClinicalConfig.Cycle.phaseDisplayName[phase]
+    }
     func fruit(for week: Int) -> String {
         let table = [(4,"poppy seed"),(8,"raspberry"),(12,"lime"),(16,"avocado"),
                      (20,"banana"),(24,"ear of corn"),(28,"eggplant"),

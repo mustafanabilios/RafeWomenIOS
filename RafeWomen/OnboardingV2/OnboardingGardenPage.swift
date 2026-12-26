@@ -7,6 +7,7 @@ struct OnboardingGardenPage: View {
     let season: RafeOnboardingData.Stage?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var bloomToken = 0
 
     private var plate: WelcomeStage {
@@ -39,9 +40,10 @@ struct OnboardingGardenPage: View {
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            RadialGradient(
-                colors: [plate.palette.wash.opacity(0.55), .clear],
-                center: .center, startRadius: 0, endRadius: 420
+            // Gone before the page's edge, so it never ends in a line at the fold.
+            EllipticalGradient(
+                colors: [plate.palette.wash.opacity(scheme == .dark ? 0.16 : 0.55), .clear],
+                center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5
             )
             .ignoresSafeArea()
             .accessibilityHidden(true)

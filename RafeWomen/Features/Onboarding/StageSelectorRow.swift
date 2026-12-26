@@ -39,6 +39,7 @@ struct StageSelectorRow: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             fittingRow
+            closeRow
             scrollingRow
         }
         .frame(height: 46)
@@ -53,6 +54,16 @@ struct StageSelectorRow: View {
             ForEach(stages) { pill($0) }
         }
         .padding(.horizontal, pageInset)
+        .frame(maxHeight: .infinity)
+    }
+
+    /// The same words, a little closer together: all four seasons in view on
+    /// a page that is a few points too narrow.
+    private var closeRow: some View {
+        HStack(spacing: 5) {
+            ForEach(stages) { pill($0, isClose: true) }
+        }
+        .padding(.horizontal, min(pageInset, 18))
         .frame(maxHeight: .infinity)
     }
 
@@ -99,10 +110,10 @@ struct StageSelectorRow: View {
         scheme == .dark ? Color.rafeInk : s.palette.accent
     }
 
-    private func pill(_ s: WelcomeStage) -> some View {
+    private func pill(_ s: WelcomeStage, isClose: Bool = false) -> some View {
         let on = s == selection
         return Button { selection = s } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: isClose ? 5 : 6) {
                 StageGlyph(stage: s, color: on ? accentText(s) : Color.rafeSub)
                     .frame(width: 13, height: 13)
                 Text(s.title).font(.rafeSans(11, .bold))
@@ -110,7 +121,7 @@ struct StageSelectorRow: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(on ? accentText(s) : Color.rafeSub)
-            .padding(.horizontal, 13)
+            .padding(.horizontal, isClose ? 9 : 13)
             .frame(minHeight: 44)
             .background(Capsule().fill(on ? s.palette.accent.opacity(0.14) : Color.rafeSurf.opacity(0.7)))
             .overlay(Capsule().strokeBorder(on ? s.palette.accent : Color.rafeHairline, lineWidth: 1))

@@ -110,6 +110,7 @@ struct MealBreakdownView: View {
                         .font(.rafeBody.weight(.medium))
                         .foregroundStyle(RafeColor.textPrimary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
 
                     if let portion = item.portionDescription, !portion.isEmpty {
                         Text(portion)

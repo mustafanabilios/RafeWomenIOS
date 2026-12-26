@@ -224,7 +224,7 @@ struct SeasonV2View: View {
                         .labelsHidden().tint(Color.rafeBrand)
                     dots
                     if let day = data.estimatedCycleDay {
-                        Text("Estimated today: day \(day) · luteal care")
+                        Text("Estimated today: day \(day)\(data.estimatedCyclePhaseName.map { " · " + $0.lowercased() } ?? "")")
                             .font(.themeSerif(size: 13, weight: .semibold).italic())
                             .foregroundStyle(Color.rafeAccent)
                     }

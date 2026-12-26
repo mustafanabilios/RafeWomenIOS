@@ -17,6 +17,9 @@ struct RafeSheetScaffold<Header: View, Card: View, Actions: View>: View {
         return min(max(sheetBottom - top, 0), kb.height)
     }
     private var floats: Bool { stage.window.width >= 600 }
+    /// The bar is the whole width of the sheet, except beside the Duo's
+    /// column, where its shadow would draw a box around it.
+    private var castsShadow: Bool { kb.height > 0 && stage.systemColumn == nil }
 
     var body: some View {
         let measures = floats
@@ -40,7 +43,7 @@ struct RafeSheetScaffold<Header: View, Card: View, Actions: View>: View {
                                    startPoint: .top, endPoint: .bottom)
                         .ignoresSafeArea(edges: .bottom)
                 )
-                .shadow(color: Color.rafeInk.opacity(kb.height > 0 ? 0.12 : 0),
+                .shadow(color: Color.rafeInk.opacity(castsShadow ? 0.12 : 0),
                         radius: 8, y: 4)
         }
         .padding(.bottom, lift)

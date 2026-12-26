@@ -153,7 +153,7 @@ struct RafeStageTests {
     /// page, with nothing behind the title and nothing cut off.
     @Test func theInsightsCardFitsEveryPage() {
         let pages: [(CGFloat, CGFloat, Bool)] = [
-            (382, 644, true), (475.5, 635, true), (600, 835, false),
+            (382, 644, true), (475.5, 635, true), (669, 835, false),
             (557, 790, true), (369, 1166, true), (468, 1332, true), (375, 647, false),
         ]
         for (width, height, bottomIsFree) in pages {
@@ -163,7 +163,39 @@ struct RafeStageTests {
             #expect(deck.cardCenter.y + drawn / 2 <= height)
             #expect(deck.cardWidth <= width)
             #expect(deck.dotsTop < height)
+            // Every one of these cards has to fit, so it stops under both of
+            // the header's lines (the title and the sentence below it).
+            #expect(deck.cardCenter.y - drawn / 2 >= DeckMetrics.headerClearance - 1)
         }
+    }
+
+    /// An ordinary iPhone keeps the card exactly where and as big as it was.
+    @Test func theInsightsCardIsUnchangedOnAnOrdinaryPhone() {
+        for (width, height) in [(402.0, 778.0), (390.0, 763.0), (430.0, 839.0), (375.0, 728.0)] {
+            let deck = DeckMetrics(canvas: CGSize(width: width, height: height))
+            #expect(deck.fit == 1)
+            #expect(abs(deck.cardCenter.y - height * 0.4645) < 0.01)
+        }
+    }
+
+    @Test func aWindowALittleWiderThanAPageIsFilledToItsEdges() {
+        #expect(duoUpright.shellWidth == .infinity)
+        #expect(duoOpen.shellWidth == .infinity)
+        #expect(iPadMiniPortrait.shellWidth == .infinity)
+        let bookOff = RafeStage(window: CGSize(width: 1032, height: 1376), allowsBook: false)
+        #expect(bookOff.shellWidth == 600)
+    }
+
+    /// The start says the same phase as Home. It used to say luteal every day.
+    @Test func theStartNamesTheRightPhase() {
+        let data = RafeOnboardingData()
+        for (day, name) in [(2, "Menstrual"), (9, "Follicular"), (15, "Mid-cycle"), (24, "Luteal")] {
+            data.cycleStart = Calendar.current.date(byAdding: .day, value: 1 - day, to: .now)
+            #expect(data.estimatedCycleDay == day)
+            #expect(data.estimatedCyclePhaseName == name)
+        }
+        data.cycleStart = nil
+        #expect(data.estimatedCyclePhaseName == nil)
     }
 
     @Test func nothingIsAssumedBeforeTheFirstMeasurement() {

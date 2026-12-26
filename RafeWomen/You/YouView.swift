@@ -537,7 +537,7 @@ struct YouView: View {
     private var weightPill: some View {
         let kilograms = weightStore.currentKilograms ?? data.weight
         return VStack(spacing: 2) {
-            Text("\(kilograms.formatted(.number.precision(.fractionLength(1)))) kg")
+            Text(WeightDisplayUnit.preferred.formatted(kilograms: kilograms))
                 .font(.themeSerif(size: 20, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(Color.rafeBrand)
@@ -568,8 +568,9 @@ struct YouView: View {
     }
 
     private func signedWeightDelta(_ value: Double) -> String {
-        let amount = value.formatted(.number.precision(.fractionLength(1)))
-        return "\(value > 0 ? "+" : "")\(amount)"
+        let shown = WeightDisplayUnit.preferred.value(fromKilograms: value)
+        let amount = shown.formatted(.number.precision(.fractionLength(1)))
+        return "\(shown > 0 ? "+" : "")\(amount)"
     }
 
     private var profileSnapshot: WomanProfileSnapshot? {
@@ -588,6 +589,14 @@ struct YouView: View {
 
     private var dailyTargetCalories: Int {
         Int(DailyTargetService.target(for: dailyTargetSnapshot).estimatedCalories.rounded())
+    }
+
+    /// The same three numbers Home counts toward.
+    private var dailyMacrosLine: String {
+        let target = DailyTargetService.target(for: dailyTargetSnapshot)
+        return "kcal/day · P \(Int(target.proteinTargetGrams.rounded()))g"
+            + " · C \(Int(target.carbohydrateTargetGrams.rounded()))g"
+            + " · F \(Int(target.fatTargetGrams.rounded()))g"
     }
 
     private var targetCard: some View {
@@ -611,7 +620,7 @@ struct YouView: View {
                     .font(.system(size: 34, weight: .heavy, design: .serif))
                     .foregroundStyle(Color.rafeBrand)
                     .contentTransition(reduceMotion ? .identity : .numericText(value: Double(dailyTargetCalories)))
-                Text("kcal/day · P \(Int(Double(dailyTargetCalories) * 0.25 / 4))g · C \(Int(Double(dailyTargetCalories) * 0.45 / 4))g · F \(Int(Double(dailyTargetCalories) * 0.30 / 9))g")
+                Text(dailyMacrosLine)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
             }

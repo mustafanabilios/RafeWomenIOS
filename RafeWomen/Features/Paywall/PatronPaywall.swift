@@ -463,12 +463,14 @@ struct PatronPaywallView: View {
     private var segControl: some View {
         ZStack(alignment: .leading) {
             Capsule().fill(Color.rafeOat)
-            Capsule()
-                .fill(Color.rafeBrand)
-                .padding(4)
-                .frame(width: 168)
-                .offset(x: mode == 1 ? 168 : 0)
-                .animation(.spring(response: 0.45, dampingFraction: 0.8), value: mode)
+            GeometryReader { bar in
+                Capsule()
+                    .fill(Color.rafeBrand)
+                    .padding(4)
+                    .frame(width: bar.size.width / 2)
+                    .offset(x: mode == 1 ? bar.size.width / 2 : 0)
+                    .animation(.spring(response: 0.45, dampingFraction: 0.8), value: mode)
+            }
             HStack(spacing: 0) {
                 segButton("Free keeps", 0)
                 segButton("Pro keeps forever", 1)
