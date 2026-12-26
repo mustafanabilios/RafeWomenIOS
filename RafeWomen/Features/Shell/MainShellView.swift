@@ -292,7 +292,7 @@ struct MainShellView: View {
         switch screen {
         case .stage: homeDayOffset = 2
         case .water: NotificationCenter.default.post(name: .rafeOpenWaterExperience, object: nil)
-        case .add, .typing, .review: isAddMealPresented = true
+        case .add, .typing, .review, .saving: isAddMealPresented = true
         case .insights, .garden, .macros, .weight, .rhythm: selection = .insights
         case .you, .levels: selection = .profile
         case .logWeight:

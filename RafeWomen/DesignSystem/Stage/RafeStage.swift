@@ -153,10 +153,14 @@ struct RafeStage: Equatable, Sendable {
     }
     static let shortWindow: CGFloat = 760
 
-    /// Shorter than any iPhone Rafe is drawn for: both of the Duo's screens,
-    /// held like a phone or a book. Pages that must be answered draw a
-    /// little tighter here, so the question is never below the fold.
+    /// The Duo's two screens, held like a phone or a book, and the iPhone SE.
+    /// Pages that must be answered draw a little tighter here, so the
+    /// question is never below the bottom edge.
     var isShort: Bool { window.height > 0 && window.height < Self.shortWindow }
+
+    /// Taller than any iPhone: an iPad. A question and its button stay
+    /// together in the middle instead of at two ends of the screen.
+    var isVeryTall: Bool { window.height > 1000 }
     static let halfSheetHeight: CGFloat = 440
 
     /// The same room, seen from inside a sheet: always one page, no side bar.

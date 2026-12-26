@@ -18,7 +18,7 @@ OUT="$PWD/ci/out"
 DERIVED="$PWD/ci/derived"
 # The Insights deck draws the most and is what a small machine chokes on, so it
 # comes last.
-SCREENS="${SCREENS:-home stage water history target add typing review you logWeight levels plans resting onboarding season aboutYou naming yourDays yourTarget planSeed planReveal insights garden macros weight rhythm}"
+SCREENS="${SCREENS:-home stage water history target add typing review saving you logWeight levels plans resting onboarding season aboutYou naming yourDays yourTarget planSeed planReveal insights garden macros weight rhythm}"
 DEVICES="${DEVICES:-duo closed ipad phone}"
 TESTS="${TESTS:-yes}"
 SET="$(echo "$DEVICES" | tr ' ' '-')"
@@ -120,7 +120,7 @@ dress() { # udid
 }
 # The simulator's own system falls over now and then on these small machines,
 # and a Duo comes back from that closed. Start it again as it was.
-POSE=""   # how the Duo is held
+POSE=""   # how the Duo is held: open or closed, and which way up
 ROOM=""   # the window Rafe must measure in that pose
 TURNED=""  # an iPad on its side
 RESTARTS=0
@@ -131,7 +131,7 @@ restart() { # udid
   xcrun simctl boot "$1" 2>/dev/null || true
   limit 600 "$SIMCTL" bootstatus "$1" -b > /dev/null || true
   dress "$1"
-  [ -n "$POSE" ] && fold "$POSE"
+  [ -n "$POSE" ] && fold $POSE
   [ -n "$TURNED" ] && turn "$1"
   return 0
 }
@@ -196,7 +196,7 @@ if [ -n "$DUO" ]; then
     # Its first use compiles it, which takes minutes.
     limit 900 env -i PATH="$PATH" HOME="$FOLD_DIR" TMPDIR="${TMPDIR:-/tmp}" DEVELOPER_DIR="$(xcode-select -p)" "$FOLD_DIR/foldctl/foldctl" --help > /dev/null 2>&1
     echo "foldctl ready $(date +%H:%M:%S)"
-    fold() { limit 90 env -i PATH="$PATH" HOME="$FOLD_DIR" TMPDIR="${TMPDIR:-/tmp}" DEVELOPER_DIR="$(xcode-select -p)" "$FOLD_DIR/foldctl/foldctl" "$DUO" --hinge "$1" && sleep 3; }
+    fold() { limit 90 env -i PATH="$PATH" HOME="$FOLD_DIR" TMPDIR="${TMPDIR:-/tmp}" DEVELOPER_DIR="$(xcode-select -p)" "$FOLD_DIR/foldctl/foldctl" "$DUO" --hinge "$1" --orientation "${2:-portrait}" && sleep 3; }
   else
     fold() { return 1; }
   fi
@@ -204,6 +204,14 @@ if [ -n "$DUO" ]; then
     POSE=open; ROOM=951x669
     fold open || restart "$DUO"
     for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-open-$s" 3; done
+    limit 60 "$SIMCTL" ui "$DUO" appearance dark
+    for s in home add season you; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-dark-$s" 3; done
+    limit 60 "$SIMCTL" ui "$DUO" appearance light
+    # Turned upright, the open screen is one tall page.
+    POSE="open landscape-left"; ROOM=669x951
+    if fold $POSE; then
+      for s in home add review you season yourDays insights; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-upright-$s" 3; done
+    else echo "could not turn the Duo upright"; fi
   fi
   POSE=closed; ROOM=466x678
   if [[ " $DEVICES " != *" closed "* ]]; then :
@@ -240,6 +248,16 @@ if [[ " $DEVICES " == *" phone "* ]]; then
   say "iPhone"
   ready "$PHONE"
   for s in $SCREENS; do open_screen "$PHONE" "$s"; photograph "$PHONE" "phone-$s"; done
+  # The smallest iPhone this Xcode still has.
+  SMALL=$(make_sim "Rafe small iPhone" "^iPhone (SE \(3rd|1[23] mini)" "$RUNTIME")
+  if [ -n "$SMALL" ]; then
+    xcrun simctl shutdown "$PHONE" || true
+    ready "$SMALL"
+    for s in home add typing review target logWeight onboarding season aboutYou yourDays yourTarget planSeed planReveal; do
+      open_screen "$SMALL" "$s"; photograph "$SMALL" "small-$s"
+    done
+    xcrun simctl shutdown "$SMALL" || true
+  else echo "this Xcode has no small iPhone"; fi
 fi
 
 if [ "$TESTS" = yes ]; then

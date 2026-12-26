@@ -157,7 +157,8 @@ if arguments.first == "--plain" {
 for path in arguments {
     let name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
     guard var image = load(path) else { print("## \(name): cannot be read"); continue }
-    let scale: CGFloat = name.hasPrefix("ipad") ? 2 : 3
+    // iPads and the iPhone SE draw two pixels a point, the others three.
+    let scale: CGFloat = name.hasPrefix("ipad") || image.width == 750 ? 2 : 3
     let seen = light(image)
     var found = lines(in: image, scale: scale)
     var turn = ""

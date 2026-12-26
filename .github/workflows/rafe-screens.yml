@@ -7,7 +7,7 @@ name: Rafe Screens Check
 #
 # Runs on the version branch itself (1.0.9, 1.0.10, ...), only when the commit
 # message asks for it:
-#   [check]                              everything, one after the other
+#   [check]                              everything, two at a time
 #   [check duo] [check closed] [check ipad] [check phone]   just that one (closed = the closed Duo)
 #   [check iphones]                      everything but the iPad
 # Every other push costs nothing. All pictures, errors and test results end up
@@ -26,8 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       # Macs of this kind are scarce and GitHub drops a job that waits too
-      # long for one. So they line up here instead of all waiting at once.
-      max-parallel: 1
+      # long for one. So two go at a time and the others line up here.
+      max-parallel: 2
       matrix:
         set: >-
           ${{ fromJSON(

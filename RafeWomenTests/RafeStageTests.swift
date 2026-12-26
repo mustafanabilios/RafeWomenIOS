@@ -66,6 +66,8 @@ struct RafeStageTests {
         #expect(duoClosed.isShort)
         #expect(!iPhone.isShort)
         #expect(!iPad13Portrait.isShort)
+        #expect(iPad13Portrait.isVeryTall)
+        #expect(!iPhone.isVeryTall)
         #expect(duoOpen.topClearance > 0)
     }
 

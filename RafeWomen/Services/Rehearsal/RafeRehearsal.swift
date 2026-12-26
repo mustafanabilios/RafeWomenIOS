@@ -23,7 +23,7 @@ enum RafeRehearsal {
 
     enum Screen: String, CaseIterable {
         case onboarding, season, aboutYou, naming, yourDays, yourTarget, planSeed, planReveal
-        case home, stage, water, history, target, add, typing, review
+        case home, stage, water, history, target, add, typing, review, saving
         case insights, garden, macros, weight, rhythm
         case you, logWeight, levels, plans, resting
 

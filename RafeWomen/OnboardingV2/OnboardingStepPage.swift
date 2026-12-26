@@ -12,8 +12,10 @@ struct OnboardingStepPage<Content: View, Footer: View>: View {
     private let content: Content
     private let footer: Footer
 
+    @Environment(\.rafeStage) private var stage
     @State private var isTall = false
     @State private var hidesMore = false
+    @State private var hidesAbove = false
 
     /// - Parameter revealsGrowth: When an answer opens something below it,
     ///   bring that into view.
@@ -43,22 +45,32 @@ struct OnboardingStepPage<Content: View, Footer: View>: View {
                 .scrollClipDisabled(!isTall)
                 .onScrollGeometryChange(for: [Bool].self) { scroll in
                     let extra = scroll.contentSize.height - scroll.containerSize.height
-                    return [extra > 1, extra - scroll.contentOffset.y > 6]
+                    return [extra > 1, extra - scroll.contentOffset.y > 6, extra > 1 && scroll.contentOffset.y > 6]
                 } action: { _, now in
                     isTall = now[0]
                     hidesMore = now[1]
+                    hidesAbove = now[2]
                 }
             }
-            .overlay(alignment: .bottom) {
-                LinearGradient(colors: [Color.rafeLinen.opacity(0), Color.rafeLinen], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 30)
-                    .opacity(hidesMore ? 1 : 0)
-                    .animation(.rafeFade, value: hidesMore)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            .overlay(alignment: .bottom) { fade(to: .bottom, shows: hidesMore) }
+            .overlay(alignment: .top) { fade(to: .top, shows: hidesAbove) }
             footer
         }
+        .frame(maxHeight: stage.isVeryTall ? 760 : .infinity)
+        .frame(maxHeight: .infinity)
+    }
+
+    /// There is more this way.
+    private func fade(to edge: UnitPoint, shows: Bool) -> some View {
+        LinearGradient(
+            colors: [Color.rafeLinen.opacity(0), Color.rafeLinen],
+            startPoint: edge == .bottom ? .top : .bottom, endPoint: edge
+        )
+        .frame(height: 30)
+        .opacity(shows ? 1 : 0)
+        .animation(.rafeFade, value: shows)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

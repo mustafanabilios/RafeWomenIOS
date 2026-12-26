@@ -195,6 +195,14 @@ struct MealReviewView: View {
             .padding(.horizontal, RafeSpacing.l)
             .padding(.bottom, RafeSpacing.m)
         }
+        #if DEBUG
+        .task {
+            // The check saves a meal too, to see the day take it in.
+            guard RafeRehearsal.screen == .saving else { return }
+            try? await Task.sleep(for: .seconds(1))
+            save()
+        }
+        #endif
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RafeColor.background.ignoresSafeArea())
         .onChange(of: multiplier) { _, _ in
