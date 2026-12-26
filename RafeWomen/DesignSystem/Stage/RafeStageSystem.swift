@@ -17,8 +17,9 @@ import SwiftUI
 ///    rely on where it lands.
 ///  - Inside the sheet the stage is always one page.
 ///  - The system sometimes opens a sheet at its own width in spite of being
-///    told (seen on the plans page, one opening in four). Asking again with a
-///    width a point narrower makes it listen, so the sheet watches itself.
+///    told, and then lies across the fold (seen on the plans page). Telling
+///    SwiftUI again changes nothing, so the sheet watches its own width and
+///    asks its controller directly.
 private struct RafeSheetSide: ViewModifier {
     @Environment(\.rafeStage) private var stage
     @State private var width: CGFloat = 0
@@ -35,13 +36,20 @@ private struct RafeSheetSide: ViewModifier {
                 .environment(\.rafeStage, stage.insideSheet)
                 .presentationPlacement(stage.hasRoomForTwo ? .trailing : .automatic)
                 .presentationSizing(RafePageSizing(
-                    width: stage.sheetPageWidth.map { $0 - CGFloat(askedAgain) },
+                    width: stage.sheetPageWidth,
                     tallest: stage.window.height,
                     fillsHeight: stage.systemColumn != nil
                 ))
                 .onGeometryChange(for: CGFloat.self) { proxy in
                     proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
                 } action: { width = $0 }
+                .background {
+                    RafeSheetWidthKeeper(
+                        size: CGSize(width: stage.sheetPageWidth ?? 0, height: stage.window.height),
+                        attempt: askedAgain
+                    )
+                    .accessibilityHidden(true)
+                }
                 .task(id: isTooWide ? askedAgain : -1) {
                     guard isTooWide, askedAgain < 4 else { return }
                     // Longer than the sheet takes to settle.
@@ -50,13 +58,56 @@ private struct RafeSheetSide: ViewModifier {
                     askedAgain += 1
                 }
                 #if DEBUG
-                .onChange(of: width, initial: true) { _, now in
-                    RafeRehearsal.sheet = (Int(now), askedAgain, isTooWide)
+                .onChange(of: [width, CGFloat(askedAgain)], initial: true) {
+                    RafeRehearsal.sheet = (Int(width), askedAgain, isTooWide)
                 }
                 #endif
         } else {
             content
                 .environment(\.rafeStage, stage.insideSheet)
+        }
+    }
+}
+
+/// Gives the sheet around it the width of its page, once per attempt.
+private struct RafeSheetWidthKeeper: UIViewRepresentable {
+    let size: CGSize
+    let attempt: Int
+
+    final class Memory { var attempt = 0 }
+
+    func makeCoordinator() -> Memory { Memory() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        guard attempt > context.coordinator.attempt, size.width > 0 else { return }
+        context.coordinator.attempt = attempt
+        let size = size
+        // Not in the middle of SwiftUI's own update.
+        DispatchQueue.main.async { Self.keep(size, around: view) }
+    }
+
+    private static func keep(_ size: CGSize, around view: UIView) {
+        var next: UIResponder? = view
+        while let responder = next, !(responder is UIViewController) { next = responder.next }
+        guard var controller = next as? UIViewController else { return }
+        while let parent = controller.parent { controller = parent }
+        guard let sheet = controller.sheetPresentationController else { return }
+        #if DEBUG
+        RafeRehearsal.sheetTrouble.append(
+            "wanted \(Int(controller.preferredContentSize.width))x\(Int(controller.preferredContentSize.height))"
+                + " follows \(sheet.widthFollowsPreferredContentSizeWhenEdgeAttached)"
+                + " was \(Int(controller.view.bounds.width))"
+        )
+        #endif
+        sheet.animateChanges {
+            sheet.widthFollowsPreferredContentSizeWhenEdgeAttached = true
+            controller.preferredContentSize = size
         }
     }
 }

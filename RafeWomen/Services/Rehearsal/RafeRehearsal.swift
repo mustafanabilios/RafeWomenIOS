@@ -200,6 +200,8 @@ enum RafeRehearsal {
 
     /// The last sheet that opened, as the system really drew it.
     @MainActor static var sheet: (width: Int, askedAgain: Int, isTooWide: Bool)?
+    /// What the system had in mind each time a sheet had to be told again.
+    @MainActor static var sheetTrouble: [String] = []
 
     /// Tells the check that the screen is up, and which room Rafe measured:
     /// two pages or one, where the side bar is, how wide a page is.
@@ -218,6 +220,7 @@ enum RafeRehearsal {
         if extra > 1 { words.append("THE PAGE IS \(extra) POINTS TOO TALL") }
         if let sheet {
             words.append("a sheet \(sheet.width) wide, asked again \(sheet.askedAgain) times")
+            words += sheetTrouble
             if sheet.isTooWide { words.append("THE SHEET IS TOO WIDE") }
         }
         try? words.joined(separator: " | ").write(

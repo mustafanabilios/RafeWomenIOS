@@ -7,6 +7,7 @@
 #
 #   SCREENS   which screens, in order (see RafeRehearsal.Screen)
 #   DEVICES   any of: duo (the open iPhone Duo) closed (the closed one) ipad phone
+#             or sheets: only how wide sheets open on the open Duo
 #   TESTS     yes or no: run the unit tests too
 #
 # On GitHub each device is a job of its own.
@@ -70,7 +71,7 @@ SIMCTL="$(xcrun -f simctl)"
 # The picture reader's second pair of eyes, fetched while Rafe is built.
 (HOMEBREW_NO_AUTO_UPDATE=1 limit 600 brew install tesseract > /dev/null 2>&1 &)
 DUO=""; IPAD=""
-if [[ " $DEVICES " == *" duo "* || " $DEVICES " == *" closed "* ]]; then DUO=$(make_sim "Rafe Duo" "^iPhone Duo" "$DUO_RUNTIME"); echo "duo: $DUO"; fi
+if [[ " $DEVICES " == *" duo "* || " $DEVICES " == *" closed "* || " $DEVICES " == *" sheets "* ]]; then DUO=$(make_sim "Rafe Duo" "^iPhone Duo" "$DUO_RUNTIME"); echo "duo: $DUO"; fi
 if [[ " $DEVICES " == *" ipad "* ]]; then IPAD=$(make_sim "Rafe iPad" "^iPad Pro 13" "$RUNTIME"); echo "ipad: $IPAD"; fi
 
 say "Build"
@@ -199,6 +200,21 @@ if [ -n "$DUO" ]; then
     fold() { limit 90 env -i PATH="$PATH" HOME="$FOLD_DIR" TMPDIR="${TMPDIR:-/tmp}" DEVELOPER_DIR="$(xcode-select -p)" "$FOLD_DIR/foldctl/foldctl" "$DUO" --hinge "$1" --orientation "${2:-portrait}" && sleep 3; }
   else
     fold() { return 1; }
+  fi
+  if [[ " $DEVICES " == *" sheets "* ]]; then
+    # The plans page came out too wide the first time it opened after the
+    # simulator had restarted and a meal had been saved. Which of the two?
+    POSE=open; ROOM=951x669
+    fold open || restart "$DUO"
+    again() { echo "-- $1"; shift; for s in "$@"; do open_screen "$DUO" "$s"; close_app; done; }
+    again "first ever" plans plans
+    again "after saving a meal" saving plans plans
+    restart "$DUO"; again "first after a restart" plans plans
+    restart "$DUO"; again "after a restart and a saved meal" saving plans plans
+    restart "$DUO"; again "after a restart and Levels" levels plans plans
+    restart "$DUO"; again "every other sheet, first after a restart" target add review logWeight
+    open_screen "$DUO" plans; photograph "$DUO" "duo-open-plans" 3
+    RESTARTS=0
   fi
   if [[ " $DEVICES " == *" duo "* ]]; then
     POSE=open; ROOM=951x669
