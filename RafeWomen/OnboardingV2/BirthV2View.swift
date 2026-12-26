@@ -75,8 +75,9 @@ struct BirthV2View: View {
     }
 // MARK portrait chips (tap = jump back, data preserved)
     private var portrait: some View {
-        // Wide enough for the longest of them (years, height, weight) on one line.
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 7)], spacing: 7) {
+        // Each as wide as its words, one after the other: two rows on a phone,
+        // and the last line of the page stays clear of the button.
+        FlowLayout(spacing: 7) {
             chip(data.name.trimmingCharacters(in: .whitespaces).isEmpty
                  ? "Add name" : data.name, .you)
             chip(stageLabel, .season)
@@ -92,6 +93,7 @@ struct BirthV2View: View {
              + Text(" ✎").font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.rafeAccent))
                 .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: 240)      // a very long name is cut, not the page
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(Capsule().fill(Color.rafeSurf))
                 .overlay(Capsule().strokeBorder(Color.rafeTrack, lineWidth: 1.2))
