@@ -321,14 +321,15 @@ enum TalkToLogTests {
             analyzer: FakeAnalyzer(results: ["kept": analysis(name: "kept", kcal: 120)]),
             saver: { _ in }
         )
-        let silenceTransport = FakeTransport(messages: [setupComplete])
         let silenceSession = TalkToLogSession(
             store: silenceStore,
-            // The session looks for silence every 250 ms on its own. With a
-            // timeout shorter than the connection takes, it ended itself
-            // before there was a food to keep, on any slow machine.
+            // Longer than connecting takes: the session also looks for silence
+            // by itself, every 250 ms.
             config: .init(companionVoice: false, maximumDuration: 30, silenceTimeout: 2),
-            transportFactory: { _ in silenceTransport },
+            // One line each. The session tries two models and hangs up on the
+            // slower one; sharing a line hung up on both, which is a dropped
+            // connection and not silence.
+            transportFactory: { _ in FakeTransport(messages: [Self.setupComplete]) },
             audio: FakeAudio(captureOnStart: false),
             gate: FakeGateHost(state: .open),
             requestMicrophone: { true }
