@@ -26,6 +26,7 @@ struct MealReviewView: View {
     var onSave: () -> Void
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.rafeStage) private var stage
     @ObservedObject private var gk = Gatekeeper.shared
 
     init(initialDraft: MealDraft, onSave: @escaping () -> Void) {
@@ -104,7 +105,7 @@ struct MealReviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: RafeSpacing.l) {
+                VStack(alignment: .leading, spacing: stage.sectionGap) {
                     RafeSectionHeader(
                         title: "Review your meal",
                         subtitle: "Everything below is editable — you know your meal best."
@@ -158,7 +159,7 @@ struct MealReviewView: View {
                     )
                 }
                 .padding(.horizontal, RafeSpacing.l)
-                .padding(.top, RafeSpacing.m)
+                .padding(.top, stage.sectionGap - RafeSpacing.xs)
                 .padding(.bottom, RafeSpacing.l)
             }
 

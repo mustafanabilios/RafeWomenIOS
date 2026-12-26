@@ -158,6 +158,12 @@ struct RafeStage: Equatable, Sendable {
     /// question is never below the bottom edge.
     var isShort: Bool { window.height > 0 && window.height < Self.shortWindow }
 
+    /// The space between the sections of a long page: a little less on the
+    /// Duo's two short screens, so the answer she came for (the total under
+    /// her foods) is not cut in half by the bottom edge. Every other screen
+    /// keeps the usual space.
+    var sectionGap: CGFloat { isShort && systemColumn != nil ? RafeSpacing.m : RafeSpacing.l }
+
     /// Taller than any iPhone: an iPad. A question and its button stay
     /// together in the middle instead of at two ends of the screen.
     var isVeryTall: Bool { window.height > 1000 }

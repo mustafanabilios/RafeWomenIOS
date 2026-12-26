@@ -66,6 +66,11 @@ struct RafeStageTests {
         #expect(duoClosed.isShort)
         #expect(!iPhone.isShort)
         #expect(!iPad13Portrait.isShort)
+        // Tighter on the Duo's screens, in a sheet too, and nowhere else.
+        #expect(duoOpen.insideSheet.sectionGap == 16)
+        #expect(duoClosed.insideSheet.sectionGap == 16)
+        #expect(iPhone.insideSheet.sectionGap == 24)
+        #expect(iPad13Portrait.insideSheet.sectionGap == 24)
         #expect(iPad13Portrait.isVeryTall)
         #expect(!iPhone.isVeryTall)
         #expect(duoOpen.topClearance > 0)
