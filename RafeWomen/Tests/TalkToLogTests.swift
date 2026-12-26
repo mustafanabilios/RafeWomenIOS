@@ -324,7 +324,10 @@ enum TalkToLogTests {
         let silenceTransport = FakeTransport(messages: [setupComplete])
         let silenceSession = TalkToLogSession(
             store: silenceStore,
-            config: .init(companionVoice: false, maximumDuration: 30, silenceTimeout: 0.05),
+            // The session looks for silence every 250 ms on its own. With a
+            // timeout shorter than the connection takes, it ended itself
+            // before there was a food to keep, on any slow machine.
+            config: .init(companionVoice: false, maximumDuration: 30, silenceTimeout: 2),
             transportFactory: { _ in silenceTransport },
             audio: FakeAudio(captureOnStart: false),
             gate: FakeGateHost(state: .open),
@@ -334,7 +337,7 @@ enum TalkToLogTests {
         _ = silenceStore.addItem(name: "kept", portion: nil)
         // An answer counts as activity, so the silence starts after it.
         _ = await waitUntil { silenceStore.items.first?.state == .ready(.model) }
-        try? await Task.sleep(nanoseconds: 200_000_000)
+        try? await Task.sleep(nanoseconds: 2_200_000_000)
         silenceSession.tick()
         expect(silenceStore.phase == .paused && silenceSession.lastEndReason == .silence,
                "session: silence with draft items pauses instead of ending")
