@@ -1347,6 +1347,12 @@ struct MealInputCard: View {
     @AppStorage("rafe.addmeal.headerHintShown") private var headerHintShown = false
     @State private var showHeaderHint = false
     @ObservedObject private var gk = Gatekeeper.shared
+    @Environment(\.rafeStage) private var stage
+
+    /// Typing on a short screen (a Duo, an iPhone SE): the box starts with two
+    /// lines and no example, so Camera, Barcode and Talk stay whole above the
+    /// keyboard. It still grows with her words.
+    private var isTight: Bool { stage.isShort && focus.wrappedValue }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1355,7 +1361,7 @@ struct MealInputCard: View {
                     TextField("Type a meal naturally…", text: $text, axis: .vertical)
                         .font(.title3.weight(.medium))
                         .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(3...6)
+                        .lineLimit((isTight ? 2 : 3)...6)
                         .submitLabel(.go)
                         .focused(focus)
                         .padding(.leading, 18)
@@ -1398,7 +1404,7 @@ struct MealInputCard: View {
                     .accessibilityHidden(!showHeaderHint)
                     .allowsHitTesting(false)
             }
-            .frame(minHeight: 124, alignment: .top)
+            .frame(minHeight: isTight ? 76 : 124, alignment: .top)
             .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: loadingText != nil)
 
             if let rootPanel {
@@ -1408,7 +1414,7 @@ struct MealInputCard: View {
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
 
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if !isTight, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(AddMealPresentationModel.exampleLine(for: mealType))
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)

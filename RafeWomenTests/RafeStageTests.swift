@@ -70,6 +70,7 @@ struct RafeStageTests {
         #expect(duoOpen.insideSheet.sectionGap == 16)
         #expect(duoClosed.insideSheet.sectionGap == 16)
         #expect(iPhone.insideSheet.sectionGap == 24)
+        #expect(stage(375, 667, top: 20).insideSheet.sectionGap == 16)
         #expect(iPad13Portrait.insideSheet.sectionGap == 24)
         #expect(iPad13Portrait.isVeryTall)
         #expect(!iPhone.isVeryTall)
@@ -196,6 +197,25 @@ struct RafeStageTests {
         }
         data.cycleStart = nil
         #expect(data.estimatedCyclePhaseName == nil)
+    }
+
+    /// With the keyboard up there is little room left. A page that asked for
+    /// more was centered over it, and its title slid out at the top.
+    @MainActor
+    @Test func addMealNeverAsksForMoreThanTheRoomAboveTheKeyboard() {
+        let keyboard = KeyboardMetrics.shared
+        keyboard.height = 300
+        defer { keyboard.height = 0 }
+        let page = RafeSheetScaffold {
+            Color.clear.frame(height: 100)
+        } card: {
+            Color.clear.frame(height: 400)
+        } actions: {
+            Color.clear.frame(height: 60)
+        }
+        let room = CGSize(width: 375, height: 360)
+        let asked = UIHostingController(rootView: page).sizeThatFits(in: room)
+        #expect(asked.height <= room.height + 0.5)
     }
 
     @Test func nothingIsAssumedBeforeTheFirstMeasurement() {

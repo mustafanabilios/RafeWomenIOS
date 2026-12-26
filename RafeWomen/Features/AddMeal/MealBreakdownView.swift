@@ -34,6 +34,11 @@ struct MealBreakdownView: View {
 
     @State private var appeared = false
     @State private var displayedTotal: Double = 0
+    @Environment(\.rafeStage) private var stage
+
+    /// On a short screen the foods sit a little closer, so the total and its
+    /// protein, carbs and fat are in sight above Save.
+    private var isTight: Bool { stage.isShort }
 
     var body: some View {
         VStack(alignment: .leading, spacing: RafeSpacing.m) {
@@ -84,9 +89,11 @@ struct MealBreakdownView: View {
                 Text("What's inside")
                     .font(.rafeCardTitle)
                     .foregroundStyle(RafeColor.textPrimary)
-                Text("Estimated per item — review and edit below")
-                    .font(.rafeFootnote)
-                    .foregroundStyle(RafeColor.textSecondary)
+                if !isTight {
+                    Text("Estimated per item — review and edit below")
+                        .font(.rafeFootnote)
+                        .foregroundStyle(RafeColor.textSecondary)
+                }
             }
 
             Spacer(minLength: 0)
@@ -138,7 +145,7 @@ struct MealBreakdownView: View {
                         .foregroundStyle(RafeColor.textSecondary)
                 }
             }
-            .padding(.vertical, RafeSpacing.s)
+            .padding(.vertical, isTight ? RafeSpacing.xs : RafeSpacing.s)
             .opacity(appeared ? 1 : 0)
             .offset(y: appeared ? 0 : 14)
             .animation(
@@ -147,7 +154,7 @@ struct MealBreakdownView: View {
             )
 
             if !isLast {
-                Color.clear.frame(height: RafeSpacing.xs)
+                Color.clear.frame(height: isTight ? RafeSpacing.xs / 2 : RafeSpacing.xs)
             }
         }
     }
@@ -178,8 +185,8 @@ struct MealBreakdownView: View {
                     .foregroundStyle(RafeColor.textSecondary)
             }
         }
-        .padding(.top, RafeSpacing.m)
-        .padding(.bottom, RafeSpacing.xs)
+        .padding(.top, isTight ? RafeSpacing.s : RafeSpacing.m)
+        .padding(.bottom, isTight ? 0 : RafeSpacing.xs)
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 14)
         .animation(

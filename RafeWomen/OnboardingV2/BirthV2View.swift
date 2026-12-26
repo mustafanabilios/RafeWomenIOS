@@ -6,6 +6,7 @@ struct BirthV2View: View {
     var onJump: (OnboardingStep) -> Void
     @EnvironmentObject private var data: RafeOnboardingData
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.rafeStage) private var room
     @State private var shown = 0
     @State private var draw = false
     @State private var appeared = false
@@ -158,51 +159,82 @@ struct BirthV2View: View {
         }
     }
 // MARK ceremony box
+    /// The day's number, and what it is made of: below it, or beside it on a
+    /// short screen, where the button would cover the last of them.
     private var stageBox: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                Circle().stroke(Color.rafeTrack, lineWidth: 11).frame(width: 140, height: 140)
-                Circle()
-                    .trim(from: 0, to: draw ? 1 : 0)
-                    .stroke(
-                        AngularGradient(colors: [Color.rafeRing1, Color.rafeRing2, Color.rafeRing1],
-                                        center: .center),
-                        style: StrokeStyle(lineWidth: 11, lineCap: .round))
-                    .frame(width: 140, height: 140)
-                    .rotationEffect(.degrees(-90))
-                VStack(spacing: 2) {
-                    Text("\(shown)")
-                        .font(.system(size: 34, weight: .heavy, design: .serif))
-                        .foregroundStyle(Color.rafeStroke)
-                    Text("KCAL / DAY").font(.system(size: 9, weight: .semibold))
-                        .tracking(2).foregroundStyle(Color.rafeSub.opacity(0.7))
+        Group {
+            if room.isShort {
+                HStack(spacing: 16) {
+                    ring(size: 116, number: 28)
+                    VStack(spacing: 8) { macros(asLines: true) }
                 }
-            }
-            .scaleEffect(flying ? 0.5 : 1).opacity(flying ? 0 : 1)
-            HStack(spacing: 10) {
-                // The same three numbers Home counts toward.
-                let target = DailyTargetService.target(for: data)
-                macro("\(Int(target.proteinTargetGrams.rounded())) g", "Protein", Color.rafeBrand, 0)
-                macro("\(Int(target.carbohydrateTargetGrams.rounded())) g", "Carbs", Color.rafeButter, 1)
-                macro("\(Int(target.fatTargetGrams.rounded())) g", "Fat", Color.rafePeri, 2)
+                .padding(16)
+            } else {
+                VStack(spacing: 12) {
+                    ring(size: 140, number: 34)
+                    HStack(spacing: 10) { macros(asLines: false) }
+                }
+                .padding(24)
             }
         }
-        .padding(24)
         .frame(maxWidth: .infinity)
         .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.rafeOat))
     }
-    private func macro(_ value: String, _ name: String, _ dot: Color, _ i: Int) -> some View {
-        VStack(spacing: 3) {
-            Text(value).font(.themeSerif(size: 20, weight: .bold))
-                .foregroundStyle(Color.rafeStroke)
-            HStack(spacing: 5) {
-                Circle().fill(dot).frame(width: 8, height: 8)
-                Text(name).font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.rafeSub)
+    private func ring(size: CGFloat, number: CGFloat) -> some View {
+        ZStack {
+            Circle().stroke(Color.rafeTrack, lineWidth: 11).frame(width: size, height: size)
+            Circle()
+                .trim(from: 0, to: draw ? 1 : 0)
+                .stroke(
+                    AngularGradient(colors: [Color.rafeRing1, Color.rafeRing2, Color.rafeRing1],
+                                    center: .center),
+                    style: StrokeStyle(lineWidth: 11, lineCap: .round))
+                .frame(width: size, height: size)
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 2) {
+                Text("\(shown)")
+                    .font(.system(size: number, weight: .heavy, design: .serif))
+                    .foregroundStyle(Color.rafeStroke)
+                Text("KCAL / DAY").font(.system(size: 9, weight: .semibold))
+                    .tracking(2).foregroundStyle(Color.rafeSub.opacity(0.7))
             }
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.rafeSurf))
+        .scaleEffect(flying ? 0.5 : 1).opacity(flying ? 0 : 1)
+    }
+    /// The same three numbers Home counts toward.
+    @ViewBuilder
+    private func macros(asLines: Bool) -> some View {
+        let target = DailyTargetService.target(for: data)
+        macro("\(Int(target.proteinTargetGrams.rounded())) g", "Protein", Color.rafeBrand, 0, asLine: asLines)
+        macro("\(Int(target.carbohydrateTargetGrams.rounded())) g", "Carbs", Color.rafeButter, 1, asLine: asLines)
+        macro("\(Int(target.fatTargetGrams.rounded())) g", "Fat", Color.rafePeri, 2, asLine: asLines)
+    }
+    private func macro(_ value: String, _ name: String, _ dot: Color, _ i: Int, asLine: Bool) -> some View {
+        let amount = Text(value).font(.themeSerif(size: asLine ? 17 : 20, weight: .bold))
+            .foregroundStyle(Color.rafeStroke)
+        let label = HStack(spacing: 5) {
+            Circle().fill(dot).frame(width: 8, height: 8)
+            Text(name).font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.rafeSub)
+        }
+        return Group {
+            if asLine {
+                HStack(spacing: 6) {
+                    label
+                    Spacer(minLength: 0)
+                    amount
+                }
+                .padding(.horizontal, 12)
+            } else {
+                VStack(spacing: 3) {
+                    amount
+                    label
+                }
+            }
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity).padding(.vertical, asLine ? 6 : 14)
+        .background(RoundedRectangle(cornerRadius: asLine ? 14 : 18, style: .continuous).fill(Color.rafeSurf))
         .opacity(appeared ? 1 : 0)
         .rotation3DEffect(.degrees(appeared ? 0 : 35), axis: (x: 0, y: 1, z: 0))
         .animation(.rafeSpring.delay(0.12 * Double(i)), value: appeared)

@@ -108,7 +108,9 @@ struct MealReviewView: View {
                 VStack(alignment: .leading, spacing: stage.sectionGap) {
                     RafeSectionHeader(
                         title: "Review your meal",
-                        subtitle: "Everything below is editable — you know your meal best."
+                        subtitle: stage.isShort
+                            ? "Everything below is editable."
+                            : "Everything below is editable — you know your meal best."
                     )
 
                     if draft.analysisStatus == .analyzed {

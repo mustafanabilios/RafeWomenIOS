@@ -11,10 +11,15 @@ struct RafeSheetScaffold<Header: View, Card: View, Actions: View>: View {
     @ViewBuilder var card: Card
     @ViewBuilder var actions: Actions
 
-    /// How far the keyboard reaches into this sheet.
+    /// How far the keyboard reaches into this sheet, above the strip at the
+    /// bottom (the home indicator) that the sheet already stays clear of.
     private var lift: CGFloat {
-        guard floats, let top = kb.top, sheetBottom > 0 else { return kb.height }
-        return min(max(sheetBottom - top, 0), kb.height)
+        guard floats, let top = kb.top, sheetBottom > 0 else {
+            return max(kb.height - stage.insets.bottom, 0)
+        }
+        let reach = min(max(sheetBottom - top, 0), kb.height)
+        let endsAtTheBottom = sheetBottom >= stage.window.height - 1
+        return max(reach - (endsAtTheBottom ? stage.insets.bottom : 0), 0)
     }
     private var floats: Bool { stage.window.width >= 600 }
     /// The bar is the whole width of the sheet, except beside the Duo's
@@ -48,6 +53,10 @@ struct RafeSheetScaffold<Header: View, Card: View, Actions: View>: View {
         }
         .padding(.bottom, lift)
         .animation(follow, value: lift)
+        // Never asks for more than the room it has. Without this the page was
+        // taller than the space above the keyboard, so it was centered over it
+        // and the title and the close button slid out at the top.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(.keyboard)
         .onGeometryChange(for: CGFloat.self) { proxy in
             measures ? (proxy.frame(in: .global).maxY + proxy.safeAreaInsets.bottom).rounded() : 0
