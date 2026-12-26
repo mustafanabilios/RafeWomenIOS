@@ -198,8 +198,12 @@ enum RafeRehearsal {
         return draft
     }
 
+    /// The last sheet that opened, as the system really drew it.
+    @MainActor static var sheet: (width: Int, askedAgain: Int, isTooWide: Bool)?
+
     /// Tells the check that the screen is up, and which room Rafe measured:
     /// two pages or one, where the side bar is, how wide a page is.
+    @MainActor
     static func note(_ stage: RafeStage, page: CGSize) {
         guard isOn, let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let insets = stage.insets
@@ -212,6 +216,10 @@ enum RafeRehearsal {
             stage.usesRail ? "side bar" : "bottom bar",
         ]
         if extra > 1 { words.append("THE PAGE IS \(extra) POINTS TOO TALL") }
+        if let sheet {
+            words.append("a sheet \(sheet.width) wide, asked again \(sheet.askedAgain) times")
+            if sheet.isTooWide { words.append("THE SHEET IS TOO WIDE") }
+        }
         try? words.joined(separator: " | ").write(
             to: folder.appendingPathComponent("rehearsal.txt"), atomically: true, encoding: .utf8
         )

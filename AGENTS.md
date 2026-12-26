@@ -78,7 +78,7 @@ Rules that keep it whole:
    `[check phone]` runs only that one.
    The pictures are in the run's `screens` artifact. **Look at them.** The run's log also says in
    words what each picture shows, which room Rafe measured, and marks anything written
-   `ON THE FOLD` or a page that is `TOO TALL`; it names the line if Rafe stopped. Words are not design: they don't replace
+   `ON THE FOLD`, a page that is `TOO TALL` or a sheet that is `TOO WIDE`; it names the line if Rafe stopped. Words are not design: they don't replace
    looking. A push without `[check]` runs nothing. (The same check can be started by hand in Codemagic.)
 4. Then **Rafe iOS Release** for TestFlight, and `release/<version>/app-store.json` for the page.
 5. Store pictures for the Duo and iPad are made from those same captures:

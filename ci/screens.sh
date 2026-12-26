@@ -204,6 +204,10 @@ if [ -n "$DUO" ]; then
     POSE=open; ROOM=951x669
     fold open || restart "$DUO"
     for s in $SCREENS; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-open-$s" 3; done
+    # Sheets once opened wider than their page. No pictures: the note says
+    # how wide each one really came out, and whether it had to be told twice.
+    echo "sheets again:"
+    for s in plans target plans add plans logWeight plans review plans plans; do open_screen "$DUO" "$s"; close_app; done
     limit 60 "$SIMCTL" ui "$DUO" appearance dark
     for s in home add season you; do open_screen "$DUO" "$s"; photograph "$DUO" "duo-dark-$s" 3; done
     limit 60 "$SIMCTL" ui "$DUO" appearance light

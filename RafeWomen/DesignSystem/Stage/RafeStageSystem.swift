@@ -16,8 +16,18 @@ import SwiftUI
 ///    the fold. The system may still choose another place, so no screen may
 ///    rely on where it lands.
 ///  - Inside the sheet the stage is always one page.
+///  - The system sometimes opens a sheet at its own width in spite of being
+///    told (seen on the plans page, one opening in four). Asking again with a
+///    width a point narrower makes it listen, so the sheet watches itself.
 private struct RafeSheetSide: ViewModifier {
     @Environment(\.rafeStage) private var stage
+    @State private var width: CGFloat = 0
+    @State private var askedAgain = 0
+
+    private var isTooWide: Bool {
+        guard let page = stage.sheetPageWidth else { return false }
+        return width > page + 24
+    }
 
     func body(content: Content) -> some View {
         if #available(iOS 27.0, *) {
@@ -25,10 +35,25 @@ private struct RafeSheetSide: ViewModifier {
                 .environment(\.rafeStage, stage.insideSheet)
                 .presentationPlacement(stage.hasRoomForTwo ? .trailing : .automatic)
                 .presentationSizing(RafePageSizing(
-                    width: stage.sheetPageWidth,
+                    width: stage.sheetPageWidth.map { $0 - CGFloat(askedAgain) },
                     tallest: stage.window.height,
                     fillsHeight: stage.systemColumn != nil
                 ))
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
+                } action: { width = $0 }
+                .task(id: isTooWide ? askedAgain : -1) {
+                    guard isTooWide, askedAgain < 4 else { return }
+                    // Longer than the sheet takes to settle.
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard !Task.isCancelled, isTooWide else { return }
+                    askedAgain += 1
+                }
+                #if DEBUG
+                .onChange(of: width, initial: true) { _, now in
+                    RafeRehearsal.sheet = (Int(now), askedAgain, isTooWide)
+                }
+                #endif
         } else {
             content
                 .environment(\.rafeStage, stage.insideSheet)
