@@ -916,6 +916,74 @@ def send_plans(version):
     return 0
 
 
+def resend_plans(version):
+    """Take the plans of "send_plans" back from App Review, give them the texts in "plan_texts", send them again.
+
+        python3 release/asc_release.py replans 1.0.9
+
+    Only touches a submission that holds one of these plans and no app version, and only while it
+    waits. Can be run again after a stop halfway: what is already done is skipped.
+    """
+    app_id = os.environ.get("APP_STORE_APPLE_ID", "")
+    api = Api()
+    cfg = json.load(open(os.path.join(ROOT, version, "app-store.json"), encoding="utf-8"))
+    for product, texts in (cfg.get("plan_texts") or {}).items():
+        if product not in (cfg.get("send_plans") or []):
+            log(f"ERROR: {product} isn't in send_plans")
+            return 1
+        plan = find_plan(api, app_id, product)
+        if not plan:
+            log(f"ERROR: {product} isn't in App Store Connect")
+            return 1
+
+        def draft_state():
+            return [v["attributes"].get("state") for v in api.get_all(f"/subscriptions/{plan['id']}/versions")]
+
+        def different():
+            return [(l, texts[l["attributes"]["locale"]]) for l in
+                    api.get_all(f"/subscriptions/{plan['id']}/subscriptionLocalizations")
+                    if l["attributes"].get("locale") in texts
+                    and l["attributes"].get("description") != texts[l["attributes"]["locale"]]]
+
+        if not different():
+            log(f"{product}: the texts are already right")
+            continue
+        if "WAITING_FOR_REVIEW" in draft_state():
+            alone = []
+            for sub in api.get_all(f"/reviewSubmissions?filter[app]={app_id}&filter[platform]=IOS"
+                                   f"&filter[state]=WAITING_FOR_REVIEW"):
+                items = api.call("GET", f"/reviewSubmissions/{sub['id']}/items?include=appStoreVersion").get("data", [])
+                if len(items) == 1 and not (items[0].get("relationships", {}).get("appStoreVersion") or {}).get("data"):
+                    alone.append(sub)
+            if len(alone) != 1:
+                log(f"ERROR: {len(alone)} submissions could be the one with {product}. Nothing was changed.")
+                return 1
+            api.call("PATCH", f"/reviewSubmissions/{alone[0]['id']}", {"data": {
+                "type": "reviewSubmissions", "id": alone[0]["id"], "attributes": {"canceled": True}}})
+            log(f"{product}: taken back from review")
+            for _ in range(60):
+                time.sleep(10)
+                if "WAITING_FOR_REVIEW" not in draft_state() and "READY_FOR_REVIEW" not in draft_state():
+                    break
+        states = draft_state()
+        log(f"{product}: {', '.join(states)}")
+        if not any(x in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED") for x in states):
+            log(f"ERROR: {product} can't be edited yet. Run this again later.")
+            return 1
+        for l, text in different():
+            body = {"data": {"type": "subscriptionLocalizations", "id": l["id"], "attributes": {"description": text}}}
+            try:
+                api.call("PATCH", f"/subscriptionLocalizations/{l['id']}", body)
+            except RuntimeError as err:
+                log(f"  Trying the newer way ({str(err)[:200]})")
+                api.call("PATCH", API.replace("/v1", "/v2") + f"/subscriptionLocalizations/{l['id']}", body)
+            log(f"{product} {l['attributes'].get('locale')}: {l['attributes'].get('description')!r} is now {text!r}")
+        if different():
+            log(f"ERROR: Apple still shows the old text for {product}. Not sent.")
+            return 1
+    return send_plans(version)
+
+
 def look(version):
     """Only reads: where the app stands at Apple. Changes nothing.
 
@@ -970,7 +1038,10 @@ def look(version):
                 usd = api.call("GET", f"/subscriptions/{s['id']}/prices?filter[territory]=USA&include=subscriptionPricePoint")
                 log(f"Plan {s['attributes'].get('productId')}: {s['attributes'].get('state')}, $"
                     + ", ".join(x["attributes"].get("customerPrice", "") for x in usd.get("included", [])
-                                if x["type"] == "subscriptionPricePoints"))
+                                if x["type"] == "subscriptionPricePoints")
+                    + "".join(f", en-US {l['attributes'].get('description')!r}" for l in
+                              api.get_all(f"/subscriptions/{s['id']}/subscriptionLocalizations")
+                              if l["attributes"].get("locale") == "en-US"))
 
     def waiting_plans():
         cfg = json.load(open(os.path.join(ROOT, version, "app-store.json"), encoding="utf-8"))
@@ -1001,6 +1072,8 @@ def main():
         return
     if sys.argv[1] == "page":
         sys.exit(submit_version(sys.argv[2].strip(), send=False))
+    if sys.argv[1] == "replans":
+        sys.exit(resend_plans(sys.argv[2].strip()))
     if sys.argv[1] == "plans":
         sys.exit(send_plans(sys.argv[2].strip()))
     if sys.argv[1] == "look":

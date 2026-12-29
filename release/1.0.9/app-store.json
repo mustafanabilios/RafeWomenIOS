@@ -4,6 +4,11 @@
   "send_plans": [
     "rafe.yearly.trial"
   ],
+  "plan_texts": {
+    "rafe.yearly.trial": {
+      "en-US": "The whole garden, all seasons."
+    }
+  },
   "submit_for_review": false,
   "prepare_page": false,
   "release_type": "MANUAL",
