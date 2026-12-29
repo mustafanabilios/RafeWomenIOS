@@ -5,6 +5,7 @@ name: Rafe App Review
 #   [review look]   reads where the app stands at Apple, changes nothing
 #   [review page]   fills in the page from release/<version>/app-store.json: text, pictures, build. Sends nothing
 #   [review send]   the same, then sends the version to App Review. Only when Mustafa asks for it
+#   [review plans]  sends the subscription plans in "send_plans" on their own. Only when Mustafa asks for it
 #
 # After approval nothing is released by itself while release_type is MANUAL.
 # Repository secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY (see rafe-testflight.yml).
@@ -40,6 +41,9 @@ jobs:
       - name: Send to App Review
         if: contains(github.event.head_commit.message, '[review send]')
         run: python3 release/asc_release.py submit "${GITHUB_REF_NAME}"
+      - name: Send the plans to App Review
+        if: contains(github.event.head_commit.message, '[review plans]')
+        run: python3 release/asc_release.py plans "${GITHUB_REF_NAME}"
       - name: Where the app stands at Apple
         if: always()
         run: python3 release/asc_release.py look "${GITHUB_REF_NAME}"

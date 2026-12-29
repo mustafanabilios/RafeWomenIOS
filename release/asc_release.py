@@ -862,6 +862,60 @@ def describe_plan(api, plan):
         part(title, work)
 
 
+def send_plans(version):
+    """Send the plans named by "send_plans" in release/<version>/app-store.json to App Review.
+
+        python3 release/asc_release.py plans 1.0.9
+
+    They go in a submission of their own, so a version that is already waiting keeps its place.
+    Apple allows one submission with a version and one without at the same time. Returns an exit code.
+    """
+    app_id = os.environ.get("APP_STORE_APPLE_ID", "")
+    api = Api()
+    cfg = json.load(open(os.path.join(ROOT, version, "app-store.json"), encoding="utf-8"))
+    ready = []
+    for product in cfg.get("send_plans") or []:
+        plan = find_plan(api, app_id, product)
+        if not plan:
+            log(f"ERROR: {product} isn't in App Store Connect")
+            return 1
+        state = plan["attributes"].get("state")
+        if state in ("WAITING_FOR_REVIEW", "IN_REVIEW", "PENDING_BINARY_APPROVAL", "APPROVED"):
+            log(f"{product} is already {state}")
+            continue
+        draft = next((v for v in api.get_all(f"/subscriptions/{plan['id']}/versions")
+                      if v["attributes"].get("state") in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED")), None)
+        if not draft:
+            log(f"ERROR: {product} ({state}) has nothing that can be sent")
+            return 1
+        ready.append((product, draft))
+    if not ready:
+        log("No plan to send")
+        return 0
+
+    drafts = api.get_all(f"/reviewSubmissions?filter[app]={app_id}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW")
+    for d in drafts:
+        if api.call("GET", f"/reviewSubmissions/{d['id']}/items").get("data"):
+            log("ERROR: another draft with items of its own is open in App Store Connect. Not sent.")
+            return 1
+    sub = drafts[0] if drafts else api.call("POST", "/reviewSubmissions", {"data": {
+        "type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+        "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})["data"]
+    for product, draft in ready:
+        try:
+            api.call("POST", "/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+                "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sub["id"]}},
+                "subscriptionVersion": {"data": {"type": "subscriptionVersions", "id": draft["id"]}}}}})
+        except RuntimeError as err:
+            log(f"ERROR: Apple won't take {product} yet. Nothing was sent.")
+            explain_refusal(api, err)
+            return 1
+    api.call("PATCH", f"/reviewSubmissions/{sub['id']}", {"data": {
+        "type": "reviewSubmissions", "id": sub["id"], "attributes": {"submitted": True}}})
+    log(f"Sent to App Review: {', '.join(p for p, _ in ready)}")
+    return 0
+
+
 def look(version):
     """Only reads: where the app stands at Apple. Changes nothing.
 
@@ -913,7 +967,10 @@ def look(version):
     def plans():
         for g in api.get_all(f"/apps/{app_id}/subscriptionGroups"):
             for s in api.get_all(f"/subscriptionGroups/{g['id']}/subscriptions"):
-                log(f"Plan {s['attributes'].get('productId')}: {s['attributes'].get('state')}")
+                usd = api.call("GET", f"/subscriptions/{s['id']}/prices?filter[territory]=USA&include=subscriptionPricePoint")
+                log(f"Plan {s['attributes'].get('productId')}: {s['attributes'].get('state')}, $"
+                    + ", ".join(x["attributes"].get("customerPrice", "") for x in usd.get("included", [])
+                                if x["type"] == "subscriptionPricePoints"))
 
     def waiting_plans():
         cfg = json.load(open(os.path.join(ROOT, version, "app-store.json"), encoding="utf-8"))
@@ -944,6 +1001,8 @@ def main():
         return
     if sys.argv[1] == "page":
         sys.exit(submit_version(sys.argv[2].strip(), send=False))
+    if sys.argv[1] == "plans":
+        sys.exit(send_plans(sys.argv[2].strip()))
     if sys.argv[1] == "look":
         look(sys.argv[2].strip())
         return
