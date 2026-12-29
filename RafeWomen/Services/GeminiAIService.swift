@@ -692,14 +692,17 @@ struct GeminiAIService: AIService {
     line; never list a dish and its ingredients both. Ignore anything she says she
     left out.
     n: the food, short, in the language she wrote in (English for a photo).
-    q: the amount eaten, starting with a number: grams ("150 g"), ml for drinks, or a
-    household unit ("2 eggs", "1 cup"). If she gave an amount, use exactly that. If
-    not, a usual home or restaurant portion.
+    q: the amount eaten. Always start with digits, also for words like "half" or
+    Arabic duals: "150 g", "330 ml", "2 pieces", "0.5 cup". Don't repeat the food's
+    name in it. If she gave an amount, use exactly that. If not, a usual home or
+    restaurant portion.
     k, p, c, f: kcal and grams of protein, carbohydrate and fat of that amount of that
     food as eaten, from food composition tables. Each food has its own values; k is
     close to 4p + 4c + 9f except for alcohol.
-    name: the whole meal in a few words, in her language. note: at most 12 words, in
-    English, warm, never judging. conf: 0 to 1, how sure you are.
+    name: the whole meal in a few words, in her language.
+    note: the one guess that moves the total most, so she can check it, in English, at
+    most 12 words: "I took the rice as half a cup, cooked." No praise, no advice.
+    conf: 0 to 1, how sure you are.
     """
 
     // MARK: - Compact response schema

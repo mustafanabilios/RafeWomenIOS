@@ -93,6 +93,17 @@ def judge(meal, answer):
     return wrong
 
 
+def speed(key, times=12):
+    """How long each text model takes, to decide who is asked first and how long the head start is."""
+    for model in MODELS:
+        took = []
+        for n in range(times):
+            answer, said, seconds, _ = ask(key, model, MEALS[n % len(MEALS)][0])
+            took.append(seconds if answer else 99)
+        took.sort()
+        print(f"{model}: " + " ".join(f"{t:.1f}" for t in took), flush=True)
+
+
 def main():
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
@@ -119,6 +130,8 @@ def main():
         missed += bool(wrong)
         for w in wrong:
             print(f"  LOOK: {w}")
+    if "--speed" in sys.argv:
+        speed(key)
     times.sort()
     middle = times[len(times) // 2] if times else 0
     print(f"\n{len(plan)} meals, {broken} without an answer, {missed} to look at; "
