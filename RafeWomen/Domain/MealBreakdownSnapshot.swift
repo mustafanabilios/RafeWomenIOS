@@ -72,7 +72,7 @@ enum MealBreakdownMath {
             return MealBreakdownLeaf(
                 id: item.id,
                 name: item.name.trimmingCharacters(in: .whitespacesAndNewlines),
-                portion: (portion?.isEmpty == false) ? portion : nil,
+                portion: portion.flatMap { $0.isEmpty ? nil : scale == 1 ? $0 : FoodAmount($0).times(scale).text },
                 calories: max(0, Int((item.calories * scale).rounded())),
                 isAdjustment: false
             )

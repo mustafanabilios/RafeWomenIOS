@@ -42,6 +42,10 @@ struct MealDraft: Hashable {
     var analysisIsModelGenerated: Bool = false
     var analysisFinalSource: String? = nil
     var analysisRefreshToken: UUID? = nil
+    /// Nobody could be asked: the numbers come from Rafe's own short food list.
+    var isRoughGuess = false
+    /// Her words, kept only with a rough guess so she can ask again from here.
+    var wordsToAskAgain: String? = nil
 
     /// Sensible slot guess so the picker rarely needs adjusting.
     static func guessedMealType(for date: Date = .now) -> MealType {
@@ -109,6 +113,7 @@ struct MealDraft: Hashable {
         analysisConfidence = analysis.confidence
         analysisRefinementID = analysis.refinementID
         analysisIsModelGenerated = analysis.isModelGenerated ?? false
+        isRoughGuess = analysis.isRoughGuess ?? false
         self.imageLocalIdentifier = imageLocalIdentifier
     }
 

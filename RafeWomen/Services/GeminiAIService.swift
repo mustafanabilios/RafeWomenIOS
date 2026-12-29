@@ -18,15 +18,22 @@ struct GeminiAIService: AIService {
     static let keyName = "GEMINI_API_KEY"
     private static let layer3Logger = Logger(subsystem: "com.mustafanabil.rafe", category: "analysis.layer3")
 
+    // The steadiest first. Measured on 29 Dec 2026 while Google was busy: 3.1
+    // flash-lite answered in about a second, 3.5 flash-lite in one or in seven to
+    // nine, 3.5 flash in sixteen or not at all, and all three gave the same numbers.
+    // The first is asked a second time because a slow answer is bad luck, not a
+    // slow model. release/meals_check.py measures it again.
     private static let textModels = [
+        "gemini-3.1-flash-lite",
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
         "gemini-3.5-flash"
     ]
-    // Strongest vision first; gemini-2.5-flash removed (404 for new users).
+    // Strongest eyes first, but only with a short head start.
     private static let imageModels = [
         "gemini-3.5-flash",
-        "gemini-3.5-flash-lite"
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite"
     ]
     private static let excludedModelFragments = [
         "-tts", "-transcribe", "omni", "computer-use", "robotics", "lyria",
@@ -128,8 +135,8 @@ struct GeminiAIService: AIService {
         let headStart: TimeInterval
         let deadline: TimeInterval
 
-        static let text = Patience(headStart: 2.5, deadline: 14)
-        static let photo = Patience(headStart: 6, deadline: 28)
+        static let text = Patience(headStart: 2, deadline: 14)
+        static let photo = Patience(headStart: 4, deadline: 28)
         static let background = Patience(headStart: 8, deadline: 30)
     }
 
@@ -829,7 +836,7 @@ struct GeminiAIService: AIService {
             let stated = grams("k")
             return FoodItem(
                 name: name,
-                portionDescription: amount.isEmpty ? nil : amount,
+                portionDescription: amount.isEmpty ? nil : FoodAmount(amount).text,
                 calories: stated > 0 ? stated : 4 * protein + 4 * carbs + 9 * fat,
                 proteinGrams: protein,
                 carbohydrateGrams: carbs,

@@ -23,7 +23,7 @@ enum RafeRehearsal {
 
     enum Screen: String, CaseIterable {
         case onboarding, season, aboutYou, naming, yourDays, yourTarget, planSeed, planReveal
-        case home, stage, water, history, target, add, typing, review, saving
+        case home, stage, water, history, target, add, typing, review, adjust, rough, saving
         case insights, garden, macros, weight, rhythm
         case you, logWeight, levels, plans, resting
 
@@ -196,6 +196,15 @@ enum RafeRehearsal {
         draft.fiberGrams = 8
         draft.analysisStatus = .analyzed
         return draft
+    }
+
+    /// The same plate when nobody could be asked.
+    static var roughDraft: MealDraft {
+        var rough = draft
+        rough.isRoughGuess = true
+        rough.wordsToAskAgain = "salmon, roasted vegetables and half a cup of brown rice"
+        rough.analysisSummary = "Counted from Rafe's own short food list, so check it before you save."
+        return rough
     }
 
     /// The last sheet that opened, as the system really drew it.

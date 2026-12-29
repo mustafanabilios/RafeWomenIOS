@@ -40,6 +40,8 @@ struct CameraCaptureView: View {
     @State private var isTorchOn = false
     @State private var showAIConsent = false
     @State private var pendingAnalysisData: Data?
+    /// Kept until it is understood, so a bad line never costs her the photo.
+    @State private var lastPhoto: Data?
     @State private var capturePulse = 0
     @State private var showStageLine = false
     @State private var showLongWait = false
@@ -76,6 +78,7 @@ struct CameraCaptureView: View {
             onShutter: capturePhoto,
             onDescribe: describeInstead,
             onRetake: retake,
+            onTryAgain: lastPhoto.map { photo in { analyze(data: photo) } },
             onOpenSettings: openSettings,
             onReviewDraft: onAnalyzed,
             onPhotoPicked: { image in
@@ -159,6 +162,7 @@ struct CameraCaptureView: View {
 
     private func analyze(data: Data) {
         session.stop()
+        lastPhoto = data
         guard AIConsent.granted else {
             pendingAnalysisData = data
             showAIConsent = true
@@ -174,8 +178,8 @@ struct CameraCaptureView: View {
         let startTime = Date()
         analyzeTask = Task {
             do {
-                let identifier = try? imageStorage.store(imageData: data)
                 let result = try await service.analyzeMealImage(data)
+                let identifier = try? imageStorage.store(imageData: data)
                 var draft = MealDraft(analysis: result, source: .camera)
                 draft.analysisFinalSource = finalSource(for: result)
                 draft.imageLocalIdentifier = identifier
@@ -259,6 +263,8 @@ private struct ScannerScreenChrome: View {
     var onShutter: () -> Void
     var onDescribe: () -> Void
     var onRetake: () -> Void
+    /// The photo she already took, once more. Nil when there is none.
+    var onTryAgain: (() -> Void)?
     var onOpenSettings: () -> Void
     var onReviewDraft: (MealDraft) -> Void
     var onPhotoPicked: (UIImage) -> Void
@@ -296,6 +302,7 @@ private struct ScannerScreenChrome: View {
                 CameraFailedCard(
                     message: message,
                     onRetake: onRetake,
+                    onTryAgain: onTryAgain,
                     onDescribe: onDescribe
                 )
                 .transition(cardTransition)
@@ -611,6 +618,7 @@ struct CameraEstimateCard: View {
 struct CameraFailedCard: View {
     var message: String
     var onRetake: () -> Void
+    var onTryAgain: (() -> Void)?
     var onDescribe: () -> Void
 
     var body: some View {
@@ -631,9 +639,17 @@ struct CameraFailedCard: View {
             }
             HStack(spacing: 10) {
                 RafePrimaryButton(title: "Try again", iconName: "arrow.clockwise") {
-                    onRetake()
+                    if let onTryAgain { onTryAgain() } else { onRetake() }
                 }
                 RafeSecondaryButton(title: "Describe instead", action: onDescribe)
+            }
+            if onTryAgain != nil {
+                Button("Take another photo", action: onRetake)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
             }
         }
         .padding(16)

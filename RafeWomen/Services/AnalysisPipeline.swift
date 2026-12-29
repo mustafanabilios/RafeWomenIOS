@@ -19,6 +19,8 @@ struct AnalysisOptions: Sendable, Equatable {
     var skipsCacheAndPantry: Bool = false
 
     static let standard = AnalysisOptions()
+    /// "Try again" under a rough guess: a real answer or none.
+    static let askAgain = AnalysisOptions(returnsOfflineFallback: false)
     /// Talk has its own gate and spends it once on save.
     static let talkToLog = AnalysisOptions(countsTowardWeeklyLimit: false, returnsOfflineFallback: false)
     /// Re-analyze: never answer from the cache or the pantry, always ask the model.
@@ -135,6 +137,63 @@ enum MealImageNormalizer {
             context.cgContext.setFillColor(UIColor.white.cgColor)
             context.cgContext.fill(CGRect(origin: .zero, size: size))
             image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
+
+/// No estimate this time. Says so in her words and keeps the reason for us.
+struct AnalysisUnavailable: LocalizedError {
+    enum Reason: String, Sendable {
+        /// No connection at all.
+        case offline
+        /// Asked, but no answer in time.
+        case slow
+        /// Google is overloaded or our share is used up.
+        case busy
+        /// The key or the request was turned down: asking again won't help.
+        case refused
+        /// An answer came that could not be read.
+        case unreadable
+    }
+
+    let reason: Reason
+    var httpStatus: Int?
+
+    var errorDescription: String? {
+        switch reason {
+        case .offline:
+            "You're offline right now. Nothing is lost: try again when you're connected, or enter it yourself."
+        case .slow, .busy, .refused, .unreadable:
+            "Rafe couldn't get an estimate just now. Nothing is lost: try again, or enter it yourself."
+        }
+    }
+
+    /// The most telling reason among everything that went wrong.
+    init(_ error: any Error) {
+        if let already = error as? AnalysisUnavailable {
+            self = already
+            return
+        }
+        let race = error as? HedgedRaceFailure
+        let errors = race?.errors ?? [error]
+        let statuses = errors.compactMap { ($0 as? Layer3FailureDetails)?.httpStatus }
+        let network = errors.compactMap { failure -> URLError? in
+            (failure as? GeminiAIService.GeminiTransportFailure)?.underlying as? URLError ?? failure as? URLError
+        }
+        let unplugged: Set<URLError.Code> = [
+            .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .cannotFindHost, .dnsLookupFailed
+        ]
+        httpStatus = statuses.first
+        if network.contains(where: { unplugged.contains($0.code) }) {
+            reason = .offline
+        } else if statuses.contains(where: { $0 == 429 || $0 >= 500 }) {
+            reason = .busy
+        } else if statuses.contains(where: { [400, 401, 403, 404].contains($0) }) {
+            reason = .refused
+        } else if statuses.contains(200) {
+            reason = .unreadable
+        } else {
+            reason = error is GeminiAIService.AnalysisError ? .refused : .slow
         }
     }
 }
@@ -274,7 +333,7 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
 
     private let model: ServiceBox
     private static let logger = Logger(subsystem: "com.mustafanabil.rafe", category: "analysis")
-    private static let offlineNote = "offline estimate — Rafe will refine when the line breathes."
+    private static let roughNote = "Counted from Rafe's own short food list, so check it before you save."
 
     init(modelService: AIService) {
         model = ServiceBox(modelService)
@@ -352,12 +411,20 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             route.cacheHit = true
             route.finalSource = "cache"
             route.imgModel = cached.modelName
-            if let requestID = cached.refinementID {
+            var answer = cached
+            // Kept from before each food had its own amount: she gets it at once,
+            // and the better answer follows on the review page.
+            if answer.refinementID == nil, options == .standard, input.textValue != nil,
+               answer.items.allSatisfy({ $0.portionDescription == nil }) {
+                answer.refinementID = UUID()
+            }
+            if let requestID = answer.refinementID {
                 scheduleRefinement(input, key: key, id: requestID)
             }
             Self.log(cache: Date().timeIntervalSince(cacheStart), local: 0, net: 0,
                      total: Date().timeIntervalSince(totalStart))
-            return cached
+            Self.report(input, route: "cache", since: totalStart, items: answer.items.count)
+            return answer
         }
         let cacheTime = Date().timeIntervalSince(cacheStart)
 
@@ -371,6 +438,7 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             let result = Self.reconcile(local.analysis)
             Self.log(cache: cacheTime, local: Date().timeIntervalSince(localStart), net: 0,
                      total: Date().timeIntervalSince(totalStart))
+            Self.report(input, route: "local", since: totalStart, items: result.items.count)
             return result
         }
         let localTime = Date().timeIntervalSince(localStart)
@@ -409,10 +477,6 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                 route.imgBytes = imageData.count
                 route.imgModel = result.modelName ?? fallbackModel
                 route.thinkingOff = true
-                if model.service is GeminiAIService,
-                   (result.modelName ?? fallbackModel) != fallbackModel {
-                    route.escalated = true
-                }
                 if model.service is GeminiAIService, let confidence = result.confidence, confidence < 0.5 {
                     let requestID = UUID()
                     result.refinementID = requestID
@@ -424,6 +488,8 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             if let key { MealCache.store(result, for: key) }
             Self.log(cache: cacheTime, local: localTime, net: Date().timeIntervalSince(netStart),
                      total: Date().timeIntervalSince(totalStart))
+            Self.report(input, route: "model", since: totalStart, items: result.items.count,
+                        model: result.modelName)
             return result
         } catch {
             if let modelReservation {
@@ -450,47 +516,80 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                 Self.logLayer3Invocation(modelRoute)
             }
 
-            let requestID = UUID()
+            // She closed the page or stopped it. That is not a failure.
+            if error is CancellationError || Task.isCancelled { throw error }
+            let unavailable = AnalysisUnavailable(error)
+
             if case .image(let imageData) = input {
                 route.imgBytes = imageData.count
                 route.imgModel = (error as? Layer3FailureDetails)?.modelName ?? fallbackModel
                 route.thinkingOff = true
                 route.escalated = model.service is GeminiAIService
             }
-            guard options.returnsOfflineFallback else {
+            // Rafe's own food list can still give a rough guess, but only when it knows
+            // at least half of her words. Never a number out of thin air, and never for
+            // a photo: she is told, and can try again.
+            guard options.returnsOfflineFallback,
+                  let text = input.textValue,
+                  let match = LocalPantryDB.match(text, minimumCoverage: 0.5, confidence: 0.4,
+                                                  note: Self.roughNote) else {
                 route.finalSource = "error"
                 Self.log(cache: cacheTime, local: localTime, net: Date().timeIntervalSince(netStart),
                          total: Date().timeIntervalSince(totalStart))
-                throw error
+                Self.report(input, route: "failed", since: totalStart, items: 0, failure: unavailable)
+                throw unavailable
             }
-            let localFallback = input.textValue.flatMap {
-                LocalPantryDB.match($0, minimumCoverage: 0, confidence: 0.4, note: Self.offlineNote)?.analysis
-            }
-            var fallback = Self.reconcile(localFallback ?? Self.heuristic(for: input))
-            fallback.confidence = 0.4
-            fallback.summary = Self.offlineNote
-            fallback.isModelGenerated = false
-            fallback.refinementID = requestID
+            let requestID = UUID()
+            var rough = Self.reconcile(match.analysis)
+            rough.confidence = 0.4
+            rough.summary = Self.roughNote
+            rough.isModelGenerated = false
+            rough.isRoughGuess = true
+            rough.refinementID = requestID
             route.finalSource = "fallback"
-            if let key { scheduleRefinement(input, key: key, id: requestID) }
+            if unavailable.reason != .refused, let key {
+                scheduleRefinement(input, key: key, id: requestID, waits: [2, 8, 20])
+            }
             Self.log(cache: cacheTime, local: localTime, net: Date().timeIntervalSince(netStart),
                      total: Date().timeIntervalSince(totalStart))
-            return fallback
+            Self.report(input, route: "rough", since: totalStart, items: rough.items.count, failure: unavailable)
+            return rough
         }
+    }
+
+    /// How an estimate came about, so a dead key or a slow line shows the same
+    /// day. Never a word of what she ate.
+    private static func report(
+        _ input: Input, route: String, since start: Date, items: Int,
+        model: String? = nil, failure: AnalysisUnavailable? = nil
+    ) {
+        var properties: [String: Any] = [
+            "input": input.textValue == nil ? "photo" : "text",
+            "route": route,
+            "ms": Int(Date().timeIntervalSince(start) * 1000),
+            "foods": items,
+        ]
+        if let model { properties["model"] = model }
+        if let failure {
+            properties["reason"] = failure.reason.rawValue
+            if let status = failure.httpStatus { properties["http_status"] = status }
+        }
+        RafeAnalytics.capture("meal_analyzed", properties)
     }
 
     private static func firstModel(service: AIService) -> String {
         guard service is GeminiAIService else { return "MockAIService" }
-        return "gemini-3.5-flash-lite"
+        return "gemini"
     }
 
     private static func localOnlyFallback(for input: Input) -> MealAnalysisResult {
         let localFallback = input.textValue.flatMap {
-            LocalPantryDB.match($0, minimumCoverage: 0, confidence: 0.4, note: Self.offlineNote)?.analysis
+            LocalPantryDB.match($0, minimumCoverage: 0, confidence: 0.4, note: Self.roughNote)?.analysis
         }
         var fallback = Self.reconcile(localFallback ?? Self.heuristic(for: input))
         fallback.confidence = 0.4
-        fallback.summary = Self.offlineNote
+        fallback.summary = Self.roughNote
+        fallback.isRoughGuess = true
         fallback.isModelGenerated = false
         return fallback
     }
@@ -530,7 +629,9 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         }
     }
 
-    private func scheduleRefinement(_ input: Input, key: String?, id: UUID) {
+    /// Asks again behind her back, once or after each of `waits`, and lets the
+    /// open review page know when a better answer is there.
+    private func scheduleRefinement(_ input: Input, key: String?, id: UUID, waits: [TimeInterval] = [0]) {
         guard AIConsent.granted,
               model.service is GeminiAIService,
               AnalysisRefinementStore.shared.begin(id) else { return }
@@ -540,15 +641,18 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                 AnalysisRefinementStore.shared.finish(id)
                 return
             }
-            do {
-                let refined = Self.reconcile(try await Self.request(input, using: serviceBox.service, backgroundRefine: true))
-                if let key { MealCache.store(refined, for: key) }
-                let update = AnalysisRefinement(id: id, analysis: refined)
-                AnalysisRefinementStore.shared.publish(update)
-            } catch {
-                AnalysisRefinementStore.shared.finish(id)
-                Self.logger.debug("analysis refinement failed")
+            for wait in waits {
+                do {
+                    if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+                    let refined = Self.reconcile(try await Self.request(input, using: serviceBox.service, backgroundRefine: true))
+                    if let key { MealCache.store(refined, for: key) }
+                    AnalysisRefinementStore.shared.publish(AnalysisRefinement(id: id, analysis: refined))
+                    return
+                } catch {
+                    Self.logger.debug("analysis refinement failed")
+                }
             }
+            AnalysisRefinementStore.shared.finish(id)
         }
     }
 
@@ -576,7 +680,7 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
                             carbohydrateGrams: baseC * factor, fatGrams: baseF * factor)
         return MealAnalysisResult(title: title, calories: item.calories, proteinGrams: item.proteinGrams,
                                   carbohydrateGrams: item.carbohydrateGrams, fatGrams: item.fatGrams,
-                                  summary: offlineNote, status: .analyzed, items: [item], confidence: 0.4,
+                                  summary: roughNote, status: .analyzed, items: [item], confidence: 0.4,
                                   isModelGenerated: false)
     }
 

@@ -37,6 +37,9 @@ struct MealAnalysisResult: Equatable, Sendable, Codable {
     var modelHTTPStatus: Int?
     var modelLatencyMilliseconds: Int?
     var layer3Attempts: [Layer3Attempt]?
+    /// True when nobody could be asked and the numbers come from Rafe's own
+    /// short food list. Shown as a guess, never as an estimate.
+    var isRoughGuess: Bool?
 
     init(
         title: String,

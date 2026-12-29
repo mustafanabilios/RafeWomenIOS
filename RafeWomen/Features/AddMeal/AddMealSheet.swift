@@ -347,7 +347,13 @@ struct AddMealSheet: View {
                 if RafeRehearsal.isOn {
                     // The keyboard only where it is what is being looked at.
                     didAutoFocus = RafeRehearsal.screen != .typing
-                    if RafeRehearsal.screen == .review || RafeRehearsal.screen == .saving, path.isEmpty { pushReview(RafeRehearsal.draft) }
+                    if path.isEmpty {
+                        switch RafeRehearsal.screen {
+                        case .review, .adjust, .saving: pushReview(RafeRehearsal.draft)
+                        case .rough: pushReview(RafeRehearsal.roughDraft)
+                        default: break
+                        }
+                    }
                 }
                 #endif
                 if !opensCamera { focusComposerOnce() }
@@ -434,6 +440,10 @@ struct AddMealSheet: View {
         .rafePageSheet(isPresented: $showAIConsent) {
             AIConsentSheet(onAllow: { analyze() })
         }
+        .onReceive(NotificationCenter.default.publisher(for: .rafeAnalysisRefined)
+            .receive(on: DispatchQueue.main)) { notification in
+                if let published = notification.object as? AnalysisRefinement { improveChatResult(published) }
+            }
         .onReceive(NotificationCenter.default.publisher(for: .rafeMealsChanged)) { _ in
             DispatchQueue.main.async {
                 rebuildRootIndex()
@@ -734,6 +744,7 @@ struct AddMealSheet: View {
 
                 var draft = MealDraft(analysis: result, source: barcodeCode == nil ? .text : .barcode)
                 draft.mealType = slot
+                if draft.isRoughGuess { draft.wordsToAskAgain = text }
                 if let barcodeCode {
                     draft.barcodeCode = barcodeCode
                     let itemGrams = result.items.compactMap { item in
@@ -1070,7 +1081,8 @@ struct AddMealSheet: View {
                             isInputFocused = false
                             pushReview(chatResult)
                         },
-                        onLog: logChatResult
+                        onLog: logChatResult,
+                        onAskAgain: chatResult.wordsToAskAgain.map { words in { askChatAgain(words) } }
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -1121,6 +1133,29 @@ struct AddMealSheet: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .animation(.smooth(duration: 0.2), value: errorText)
+    }
+
+    /// "Try again" under a rough guess: the same words once more.
+    private func askChatAgain(_ words: String) {
+        guard !isAnalyzing else { return }
+        chatMessage = nil
+        chatMessageIcon = nil
+        chatResult = nil
+        query = words
+        analyze()
+    }
+
+    /// The better answer that came after the card was already up. The review
+    /// page takes its own when it is open.
+    private func improveChatResult(_ published: AnalysisRefinement) {
+        guard layout == .test, path.isEmpty, chatBloom == nil,
+              let shown = chatResult, shown.analysisRefinementID == published.id else { return }
+        let update = AnalysisRefinementStore.shared.take(published.id) ?? published
+        var better = MealDraft(analysis: update.analysis, source: shown.source,
+                               imageLocalIdentifier: shown.imageLocalIdentifier)
+        better.mealType = shown.mealType
+        better.entryDate = shown.entryDate
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.3)) { chatResult = better }
     }
 
     private func stopChatAnalysis() {

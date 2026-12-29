@@ -93,8 +93,8 @@
     }
   },
   "testflight": {
-    "what_to_test": "",
-    "all_groups": false
+    "all_groups": false,
+    "what_to_test": "Rafe 1.0.10, round 1: how a meal gets in. 1) Type a meal with two or three foods (try: two eggs, half a pita and labneh). Each food should have its own amount and its own calories. 2) In the review, tap a food: minus, plus, and the bin. The total and protein, carbs and fat must follow. Take one out, then Put it back. 3) Move the serving size: the amounts beside the foods must follow too. 4) Analyze a few meals in a row and notice how long you wait. 5) Turn on Airplane mode and analyze: Rafe should say it couldn't get an estimate, or show A rough guess with Try again. Turn it off and press Try again. 6) A photo in Airplane mode: Try again must use the same photo. 7) After updating, What's New shows once."
   },
   "display_type": "APP_IPHONE_67",
   "screenshot_sets": {

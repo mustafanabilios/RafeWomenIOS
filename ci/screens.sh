@@ -19,7 +19,7 @@ OUT="$PWD/ci/out"
 DERIVED="$PWD/ci/derived"
 # The Insights deck draws the most and is what a small machine chokes on, so it
 # comes last.
-SCREENS="${SCREENS:-home stage water history target add typing review saving you logWeight levels plans resting onboarding season aboutYou naming yourDays yourTarget planSeed planReveal insights garden macros weight rhythm}"
+SCREENS="${SCREENS:-home stage water history target add typing review adjust rough saving you logWeight levels plans resting onboarding season aboutYou naming yourDays yourTarget planSeed planReveal insights garden macros weight rhythm}"
 DEVICES="${DEVICES:-duo closed ipad phone}"
 TESTS="${TESTS:-yes}"
 SET="$(echo "$DEVICES" | tr ' ' '-')"
@@ -274,7 +274,7 @@ if [[ " $DEVICES " == *" phone "* ]]; then
   if [ -n "$SMALL" ]; then
     xcrun simctl shutdown "$PHONE" || true
     ready "$SMALL"
-    for s in home add typing review target logWeight onboarding season aboutYou yourDays yourTarget planSeed planReveal; do
+    for s in home add typing review adjust rough target logWeight onboarding season aboutYou yourDays yourTarget planSeed planReveal; do
       open_screen "$SMALL" "$s"; photograph "$SMALL" "small-$s"
     done
     xcrun simctl shutdown "$SMALL" || true

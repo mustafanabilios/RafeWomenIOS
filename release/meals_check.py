@@ -21,7 +21,8 @@ SWIFT = open(os.path.join(HERE, "..", "RafeWomen", "Services", "GeminiAIService.
 PROMPT = textwrap.dedent(re.search(r'basePrompt = """\n(.*?)\n    """', SWIFT, re.S).group(1))
 SCHEMA = json.loads(re.search(r'schemaJSON = #"""\n(.*?)\n    """#', SWIFT, re.S).group(1))
 MAX_TOKENS = int(re.search(r'"maxOutputTokens": (\d+)', SWIFT).group(1))
-MODELS = re.findall(r'"(gemini-[^"]+)"', re.search(r"textModels = \[(.*?)\]", SWIFT, re.S).group(1))
+MODELS = list(dict.fromkeys(
+    re.findall(r'"(gemini-[^"]+)"', re.search(r"textModels = \[(.*?)\]", SWIFT, re.S).group(1))))
 
 # text, kcal range, foods range, and per food: a word in its name -> {number: (low, high)}
 MEALS = [
@@ -143,7 +144,8 @@ def main():
     print(f"\n{len(plan)} meals, {broken} without an answer, {missed} to look at; "
           f"half within {middle:.1f} s, slowest {times[-1] if times else 0:.1f} s")
     # One odd estimate is life. A build that reads meals badly is not.
-    if broken > 2 or missed > 3:
+    # The models behind the first may be busy: the app then takes whoever answers.
+    if broken > 5 or missed > 3:
         sys.exit("::error::Rafe reads meals badly with this prompt. Not building.")
 
 

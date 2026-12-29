@@ -248,6 +248,8 @@ struct AddMealAnswerCard: View {
     let isToday: Bool
     var onEdit: () -> Void
     var onLog: () -> Void
+    /// Set with a rough guess: her words once more.
+    var onAskAgain: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -257,7 +259,7 @@ struct AddMealAnswerCard: View {
                     .foregroundStyle(Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Text("Rafe’s estimate")
+                Text(draft.isRoughGuess ? "a rough guess" : "Rafe’s estimate")
                     .font(.themeSerif(size: 13, weight: .medium, italic: true))
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -305,6 +307,26 @@ struct AddMealAnswerCard: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
+            }
+
+            if draft.isRoughGuess {
+                HStack(spacing: 10) {
+                    Text("Rafe couldn't reach its analyst, so this is counted from its own short food list.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.onPetal)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let onAskAgain {
+                        Button("Try again", action: onAskAgain)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.petal.opacity(0.45)))
             }
 
             if let stageNote {

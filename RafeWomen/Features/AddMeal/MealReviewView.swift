@@ -19,6 +19,13 @@ struct MealReviewView: View {
     @State private var base: ServingBase
     @State private var multiplier: Double
     @State private var servingEntranceActive = false
+    /// Each food as it was before she touched its amount.
+    @State private var originals: [FoodItem.ID: FoodItem] = [:]
+    /// The food she just took out, and where it stood.
+    @State private var takenOut: (food: FoodItem, index: Int)?
+    @State private var askTask: Task<Void, Never>?
+    @State private var isAskingAgain = false
+    @State private var stillNoAnswer = false
     #if DEBUG
     @State private var showRoutingTrace = false
     @State private var routingTraceText = ""
@@ -71,6 +78,9 @@ struct MealReviewView: View {
     private var scaledItems: [FoodItem] {
         draft.items.map { item in
             var scaled = item
+            if multiplier != 1, let portion = item.portionDescription, !portion.isEmpty {
+                scaled.portionDescription = FoodAmount(portion).times(multiplier).text
+            }
             scaled.calories = Double(ServingMath.scaled(Int(item.calories.rounded()), multiplier))
             scaled.proteinGrams = Double(ServingMath.scaled(Int(item.proteinGrams.rounded()), multiplier))
             scaled.carbohydrateGrams = Double(ServingMath.scaled(Int(item.carbohydrateGrams.rounded()), multiplier))
@@ -113,7 +123,9 @@ struct MealReviewView: View {
                             : "Everything below is editable — you know your meal best."
                     )
 
-                    if draft.analysisStatus == .analyzed {
+                    if draft.isRoughGuess {
+                        roughCard
+                    } else if draft.analysisStatus == .analyzed {
                         statusCard
                     } else {
                         statusRow
@@ -136,7 +148,11 @@ struct MealReviewView: View {
                             totalCalories: Double(scaledCalories),
                             proteinGrams: Double(scaledProtein),
                             carbohydrateGrams: Double(scaledCarbohydrates),
-                            fatGrams: Double(scaledFat)
+                            fatGrams: Double(scaledFat),
+                            onStep: step,
+                            onTakeOut: takeOut,
+                            takenOut: takenOut?.food.name,
+                            onPutBack: putBack
                         )
                         .id(draft.analysisRefreshToken)
                         .transition(.opacity)
@@ -226,6 +242,7 @@ struct MealReviewView: View {
                 applyRefinement(update)
             }
         .onAppear { consumePendingRefinement() }
+        .onDisappear { askTask?.cancel() }
         .glimpsedOnHome(draftForCurrentServing, from: .review)
         #if DEBUG
         .alert("Routing trace", isPresented: $showRoutingTrace) {
@@ -246,8 +263,14 @@ struct MealReviewView: View {
 
     private func applyRefinement(_ update: AnalysisRefinement) {
         guard update.id == draft.analysisRefinementID, !draft.userEditedAfterAnalysis else { return }
-        let analysis = update.analysis
+        show(update.analysis)
+    }
+
+    /// Rafe's answer in place of what is on the page.
+    private func show(_ analysis: MealAnalysisResult) {
         base = ServingBase(analysis: analysis)
+        originals = [:]
+        takenOut = nil
         var refreshed = draft
         refreshed.title = analysis.title
         refreshed.calories = analysis.calories
@@ -260,6 +283,9 @@ struct MealReviewView: View {
         refreshed.analysisIsModelGenerated = analysis.isModelGenerated ?? false
         refreshed.analysisStatus = analysis.status
         refreshed.analysisRefinementID = nil
+        refreshed.isRoughGuess = false
+        refreshed.wordsToAskAgain = nil
+        refreshed.userEditedAfterAnalysis = false
         refreshed.analysisRefreshToken = UUID()
 
         var previousItems = draft.items
@@ -273,6 +299,82 @@ struct MealReviewView: View {
         withAnimation(.smooth(duration: 0.25)) {
             draft = refreshed
             synchronizeDraftNumbers()
+        }
+    }
+
+    // MARK: - One food at a time
+
+    private func step(_ id: FoodItem.ID, more: Bool) {
+        guard let index = draft.items.firstIndex(where: { $0.id == id }) else { return }
+        let food = draft.items[index]
+        let amount = FoodAmount(food.portionDescription)
+        guard let next = more ? amount.more : amount.less else { return }
+        let original = originals[id] ?? food
+        originals[id] = original
+        var foods = draft.items
+        foods[index] = PlateMath.food(original, at: next)
+        takenOut = nil
+        RafeFeedback.haptic(.selection)
+        replaceFoods(with: foods)
+    }
+
+    private func takeOut(_ id: FoodItem.ID) {
+        guard draft.items.count > 1, let index = draft.items.firstIndex(where: { $0.id == id }) else { return }
+        var foods = draft.items
+        takenOut = (foods.remove(at: index), index)
+        RafeFeedback.haptic(.light(0.8))
+        replaceFoods(with: foods)
+    }
+
+    private func putBack() {
+        guard let (food, index) = takenOut else { return }
+        var foods = draft.items
+        foods.insert(food, at: min(index, foods.count))
+        takenOut = nil
+        RafeFeedback.haptic(.light(0.8))
+        replaceFoods(with: foods)
+    }
+
+    /// The foods changed, so the meal's totals follow, at one serving.
+    private func replaceFoods(with foods: [FoodItem]) {
+        let before = draft.items
+        func follow(_ current: Int, _ part: (FoodItem) -> Double) -> Int {
+            PlateMath.total(current, before: before.map(part), after: foods.map(part))
+        }
+        base.calories = follow(base.calories, \.calories)
+        base.protein = follow(base.protein, \.proteinGrams)
+        base.carbohydrates = follow(base.carbohydrates, \.carbohydrateGrams)
+        base.fat = follow(base.fat, \.fatGrams)
+        if let fiber = base.fiber {
+            base.fiber = follow(fiber) { $0.fiberGrams ?? 0 }
+        }
+        let joined = { (list: [FoodItem]) in list.map(\.name).joined(separator: " + ") }
+        withAnimation(.snappy(duration: 0.25)) {
+            // A title that only lists the foods goes on listing them.
+            if draft.title == joined(before) { draft.title = joined(foods) }
+            draft.items = foods
+            synchronizeDraftNumbers()
+        }
+    }
+
+    // MARK: - Asking again
+
+    private func askAgain() {
+        guard !isAskingAgain, let words = draft.wordsToAskAgain else { return }
+        isAskingAgain = true
+        stillNoAnswer = false
+        askTask = Task {
+            do {
+                let analysis = try await AIServiceFactory.makePipeline().analyzeMealText(words, options: .askAgain)
+                guard !Task.isCancelled else { return }
+                RafeFeedback.haptic(.success)
+                show(analysis)
+            } catch {
+                guard !Task.isCancelled else { return }
+                RafeFeedback.haptic(.warning)
+                withAnimation(.smooth(duration: 0.25)) { stillNoAnswer = true }
+            }
+            isAskingAgain = false
         }
     }
 
@@ -361,6 +463,53 @@ struct MealReviewView: View {
             showRoutingTrace = true
         }
         #endif
+    }
+
+    /// Nobody answered. She sees that this is a guess, and one tap asks again.
+    private var roughCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "questionmark.circle")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.onPetal)
+                    .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("A rough guess for now")
+                        .font(.rafeBody.weight(.semibold))
+                    Text(stillNoAnswer
+                         ? "Still no answer. Change the amounts below, or try once more in a moment."
+                         : "Rafe couldn't reach its analyst. \(draft.analysisSummary ?? "")")
+                        .font(.rafeFootnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(Theme.onPetal)
+                Spacer(minLength: 0)
+            }
+            if draft.wordsToAskAgain != nil {
+                Button(action: askAgain) {
+                    HStack(spacing: 8) {
+                        if isAskingAgain {
+                            ProgressView().tint(Theme.onPrimary)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        Text(isAskingAgain ? "Asking…" : "Try again")
+                    }
+                    .font(.rafeBody.weight(.semibold))
+                    .foregroundStyle(Theme.onPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Capsule().fill(Theme.primaryFill))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.rafePress)
+                .disabled(isAskingAgain)
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Theme.petal.opacity(0.45))
+        )
     }
 
     private var fields: some View {

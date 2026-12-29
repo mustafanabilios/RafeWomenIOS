@@ -8,46 +8,44 @@ struct WhatsNewHighlight: Identifiable {
 }
 
 enum WhatsNewContent {
-    static let catalogID = "2026-12-10-v1.0.2"
+    /// One per version with news. She sees a sheet once, not once per build.
+    static let catalogID = "v1.0.10"
 
-    static var presentationID: String {
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "15"
-        return "\(catalogID)-\(build)"
-    }
+    static var presentationID: String { catalogID }
 
-    static let title = "Fresh from the garden"
-    static let subtitle = "A smarter scanner, and a few kind touches."
+    static let title = "Your plate, food by food"
+    static let subtitle = "Adding a meal is quicker, and easier to put right."
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
-            id: "barcode-portion",
-            symbol: "barcode.viewfinder",
-            title: "Scan it, see your portion",
-            detail: "Scan a barcode and the calories for your real portion come first: one serving, 100 g or your own amount. One tap adds it to your meal."
+            id: "one-food",
+            symbol: "plusminus",
+            title: "Change one food, not the whole meal",
+            detail: "Tap a food in the review: a little less, a little more, or take it off the plate. The total follows."
         ),
         WhatsNewHighlight(
-            id: "nutrition-label",
-            symbol: "text.viewfinder",
-            title: "Snap any nutrition label",
-            detail: "No match for the barcode? Switch to Nutrition label and photograph the table. Rafe reads it on your iPhone and remembers it by its code."
+            id: "own-numbers",
+            symbol: "list.bullet",
+            title: "Every food has its own numbers",
+            detail: "Its amount, calories, protein, carbs and fat. Rafe also tells you what it had to guess, so you know what to check."
         ),
         WhatsNewHighlight(
-            id: "fair-scans",
-            symbol: "gift",
-            title: "Fair free scans",
-            detail: "A free scan is used only when you add the food or open it to adjust, never just for opening the scanner."
+            id: "sooner",
+            symbol: "bolt",
+            title: "Answers come sooner",
+            detail: "When one line is slow, Rafe asks another at the same time. If nobody answers, it says so, keeps your words or photo, and you can try again."
         ),
         WhatsNewHighlight(
-            id: "garden-marks",
-            symbol: "camera.macro",
-            title: "Garden numbers you can read",
-            detail: "Blooming, light and rest days each have their own small mark in Insights, clear in every theme."
+            id: "two-pages",
+            symbol: "book",
+            title: "On iPad and iPhone Duo",
+            detail: "Rafe opens like a book: your day on one page, your meals on the other."
         ),
         WhatsNewHighlight(
-            id: "kind-word",
-            symbol: "heart",
-            title: "A kind word",
-            detail: "Leave Rafe a review from You in one tap. Every review is read, every single one."
+            id: "touches",
+            symbol: "leaf",
+            title: "Small fixes and touches",
+            detail: "Amounts follow the serving size, and photos are no longer lost when an estimate doesn't finish."
         )
     ]
 }
