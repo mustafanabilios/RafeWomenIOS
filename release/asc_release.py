@@ -821,6 +821,13 @@ def look(version):
             sets = api.get_all(f"/appStoreVersionLocalizations/{l['id']}/appScreenshotSets?include=appScreenshots")
             has = ", ".join(f"{s['attributes'].get('screenshotDisplayType')} "
                             f"{len((s.get('relationships', {}).get('appScreenshots', {}).get('data')) or [])}" for s in sets)
+            for s in sets:
+                if s["attributes"].get("screenshotDisplayType") != "APP_IPHONE_67":
+                    for p in api.get_all(f"/appScreenshotSets/{s['id']}/appScreenshots"):
+                        i = p["attributes"].get("imageAsset") or {}
+                        log(f"  {l['attributes'].get('locale')} {s['attributes'].get('screenshotDisplayType')}: "
+                            f"{p['attributes'].get('fileName')} {i.get('width')}x{i.get('height')} "
+                            f"{(p['attributes'].get('sourceFileChecksum') or '')[:8]}")
             news = (l["attributes"].get("whatsNew") or "").split("\n")
             log(f"{version} {l['attributes'].get('locale')}: {has or 'no pictures of its own'}; "
                 f"What's New: {news[0]} ({sum(x.startswith('•') for x in news)} points)")
