@@ -93,7 +93,7 @@
     }
   },
   "testflight": {
-    "what_to_test": "Rafe 1.0.9: iPhone Duo and iPad. 1) iPhone: nothing should look different. Check Home, Insights, You, Add meal. 2) iPhone Duo closed: the tabs and + stand on the side. 3) Open it: two pages, nothing across the fold, a few leaves unroll. Fold and unfold in the middle of typing a meal: your words must stay. 4) Review a meal on the open Duo: change the portion and watch Home's ring. 5) iPad: upright, on its side, and next to another app. 6) Camera, barcode and label on an open Duo and on iPad: the picture must be upright."
+    "what_to_test": "Rafe 1.0.9: iPhone Duo and iPad. 1) iPhone: Home, Insights and You look as before. In Add meal, with the keyboard up, the title and the close button stay in place. On You, your weight is in your own unit (kg or lb). 2) iPhone Duo closed: the tabs and + stand on the side. 3) Open it: two pages, nothing across the fold, a few leaves unroll. Fold and unfold in the middle of typing a meal: your words must stay. 4) Review a meal on the open Duo: change the portion and watch Home's ring. 5) iPad: upright, on its side, and next to another app. 6) Camera, barcode and label on an open Duo and on iPad: the picture must be upright."
   },
   "display_type": "APP_IPHONE_67",
   "screenshot_sets": {

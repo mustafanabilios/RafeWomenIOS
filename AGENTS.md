@@ -82,7 +82,9 @@ Rules that keep it whole:
    words what each picture shows, which room Rafe measured, and marks anything written
    `ON THE FOLD`, a page that is `TOO TALL` or a sheet that is `TOO WIDE`; it names the line if Rafe stopped. Words are not design: they don't replace
    looking. A push without `[check]` runs nothing. (The same check can be started by hand in Codemagic.)
-4. Then **Rafe iOS Release** for TestFlight, and `release/<version>/app-store.json` for the page.
+4. Then TestFlight: **Rafe iOS Release** in Codemagic, or a push whose message has `[testflight]`
+   (`.github/workflows/rafe-testflight.yml`, only while the repo is public). Neither sends anything to
+   App Review by itself. `release/<version>/app-store.json` holds the page.
 5. Store pictures for the Duo and iPad are made from those same captures:
    `python3 release/store-shots/build.py <captures> <version>`.
 
@@ -93,7 +95,7 @@ on one page, with no App Store update. It wears off three days after the flag is
 
 ## Xcode
 
-Pinned in `codemagic.yaml` and `.github/workflows/rafe-screens.yml`, always the same number. Moving to a new one is a change of its own: raise the number, run the
+Pinned in `codemagic.yaml` and in both files in `.github/workflows` that use a Mac, always the same number. Moving to a new one is a change of its own: raise the number, run the
 screens check, look at the pictures, then merge.
 
 ## Once and for all

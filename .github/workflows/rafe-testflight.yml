@@ -1,0 +1,143 @@
+name: Rafe TestFlight
+
+# Builds the signed app and uploads it to TestFlight. The same steps as
+# "Rafe iOS Release" in codemagic.yaml, for when Codemagic's minutes are used up.
+#
+# Runs on a version branch (1.0.9, 1.0.10, ...), only when the commit message
+# has [testflight]. It never sends anything to App Review: at most, when
+# release/<version>/app-store.json says so, it fills in the page of that version.
+#
+# Repository secrets it needs (Settings > Secrets and variables > Actions):
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY   the App Store Connect key (Daily Numbers uses it too)
+#   DIST_P12_B64, P12_PASSWORD                   the Apple Distribution certificate, the same two as in barq
+
+on:
+  push:
+    branches: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+# One at a time, so two builds never ask for the same number.
+concurrency:
+  group: rafe-testflight
+  cancel-in-progress: false
+
+jobs:
+  ready:
+    if: contains(github.event.head_commit.message, '[testflight]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The five secrets are here
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          DIST_P12_B64: ${{ secrets.DIST_P12_B64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+        run: |
+          missing=""
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY DIST_P12_B64 P12_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing"
+            exit 1
+          fi
+          echo "All five are here"
+
+  testflight:
+    needs: ready
+    runs-on: xcode-27
+    timeout-minutes: 100
+    env:
+      # The same Xcode as codemagic.yaml and rafe-screens.yml. Change all three together.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      XCODE_PROJECT: RafeWomen.xcodeproj
+      XCODE_SCHEME: RafeWomen
+      APP_STORE_APPLE_ID: "6821346711"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Xcode 27.2 and the tools
+        run: |
+          xcodebuild -version
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --quiet codemagic-cli-tools
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+
+      - name: Set up code signing
+        env:
+          DIST_P12_B64: ${{ secrets.DIST_P12_B64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          P12="$RUNNER_TEMP/dist.p12"
+          trap 'rm -f "$P12"' EXIT
+          printf '%s' "$DIST_P12_B64" | base64 --decode > "$P12"
+          keychain initialize
+          keychain add-certificates --certificate "$P12" --certificate-password @env:P12_PASSWORD
+          CERT_SERIAL=$(security find-certificate -a -c "Distribution" -p | openssl x509 -noout -serial | cut -d= -f2)
+          export CERT_SERIAL
+          python3 release/signing_profiles.py
+          xcode-project use-profiles
+
+      - name: Resolve Swift packages
+        run: xcodebuild -resolvePackageDependencies -project "$XCODE_PROJECT" -scheme "$XCODE_SCHEME"
+
+      - name: Set build number
+        env:
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          # Unlike Codemagic there is no other number to fall back on, so a
+          # wrong answer from Apple stops here.
+          TF=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID")
+          AS=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          NEXT=$(( ${TF:-0} > ${AS:-0} ? ${TF:-0} + 1 : ${AS:-0} + 1 ))
+          echo "Next build number: $NEXT"
+          sed -i '' -E "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $NEXT;/g" "$XCODE_PROJECT/project.pbxproj"
+          grep -E 'CURRENT_PROJECT_VERSION|MARKETING_VERSION' "$XCODE_PROJECT/project.pbxproj" | sort | uniq -c
+
+      - name: Build IPA
+        run: |
+          if ! xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"; then
+            echo "================ THE REAL ERRORS ================"
+            grep -hE "error: |Stack dump|Please submit a bug report" /tmp/xcodebuild_logs/*.log | sort -u | head -80 || true
+            exit 65
+          fi
+
+      - name: Upload to TestFlight
+        env:
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          PBX="$XCODE_PROJECT/project.pbxproj"
+          VERSION=$(grep -m1 -oE 'MARKETING_VERSION = [0-9.]+' "$PBX" | awk '{print $3}')
+          BUILD=$(grep -m1 -oE 'CURRENT_PROJECT_VERSION = "?[0-9]+' "$PBX" | grep -oE '[0-9]+$')
+          if grep -q '"submit_for_review": *true' "release/$VERSION/app-store.json"; then
+            echo "::error::submit_for_review is on. This workflow only uploads to TestFlight."
+            exit 1
+          fi
+          python3 release/asc_release.py "$VERSION" || echo "Page not prepared; TestFlight only"
+          FLAGS=(--path build/ios/ipa/*.ipa)
+          if [ -f release/out/beta-build-localizations.json ]; then
+            FLAGS+=(--beta-build-localizations @file:release/out/beta-build-localizations.json)
+          fi
+          app-store-connect publish "${FLAGS[@]}"
+          python3 release/asc_release.py attach "$VERSION" "$BUILD"
+          echo "Rafe $VERSION ($BUILD) is on TestFlight" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Put the keychain away
+        if: always()
+        run: keychain use-login || true
