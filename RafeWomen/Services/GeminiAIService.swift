@@ -112,19 +112,25 @@ struct GeminiAIService: AIService {
 
     var isBusyHour: Bool { Self.isBusyHourActive }
 
-    private let session: URLSession
-    private let refinementSession: URLSession
-
-    init(timeout: TimeInterval = 4) {
+    /// One connection for the whole app, warmed when Add meal opens. A session
+    /// for each screen would start cold every time and never be freed.
+    private static let sharedSession: URLSession = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = timeout
-        config.timeoutIntervalForResource = timeout
-        self.session = URLSession(configuration: config)
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 40
+        return URLSession(configuration: config)
+    }()
+    private var session: URLSession { Self.sharedSession }
 
-        let refinementConfig = URLSessionConfiguration.default
-        refinementConfig.timeoutIntervalForRequest = 15
-        refinementConfig.timeoutIntervalForResource = 15
-        self.refinementSession = URLSession(configuration: refinementConfig)
+    /// How patient an analysis is. The next model is asked as well when the
+    /// ones before it stay silent for `headStart`; the first good answer wins.
+    private struct Patience {
+        let headStart: TimeInterval
+        let deadline: TimeInterval
+
+        static let text = Patience(headStart: 2.5, deadline: 14)
+        static let photo = Patience(headStart: 6, deadline: 28)
+        static let background = Patience(headStart: 8, deadline: 30)
     }
 
     // MARK: - AIService
@@ -143,14 +149,14 @@ struct GeminiAIService: AIService {
         let prompt = Self.basePrompt + "\n\nMeal description:\n\"" + text + "\""
         return try await performFast(prompt: prompt, imageData: nil, mimeType: nil,
                                      models: Self.usableModels(Self.textModels, image: false),
-                                     timeout: 4, trace: .text)
+                                     patience: .text, trace: .text)
     }
 
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
         return try await performFast(prompt: Self.basePrompt, imageData: imageData,
                                      mimeType: "image/jpeg",
                                      models: Self.usableModels(Self.imageModels, image: true),
-                                     timeout: 12,
+                                     patience: .photo,
                                      trace: .text)
     }
 
@@ -158,23 +164,23 @@ struct GeminiAIService: AIService {
         let prompt = Self.basePrompt + "\n\nMeal description:\n\"" + text + "\""
         return try await performFast(prompt: prompt, imageData: nil, mimeType: nil,
                                      models: Self.usableModels(Self.textModels, image: false),
-                                     timeout: 10, trace: .backgroundRefine)
+                                     patience: .background, trace: .backgroundRefine)
     }
 
     func refineMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
         return try await performFast(prompt: Self.basePrompt, imageData: imageData,
                                      mimeType: "image/jpeg",
-                                     models: ["gemini-3.5-flash"], timeout: 15, trace: .backgroundRefine)
+                                     models: ["gemini-3.5-flash"], patience: .background, trace: .backgroundRefine)
     }
 
-    // MARK: - Fast ladder
+    // MARK: - Asking the models
 
     private func performFast(
         prompt: String,
         imageData: Data?,
         mimeType: String?,
         models: [String],
-        timeout: TimeInterval,
+        patience: Patience,
         trace: DiagnosticTrace
     ) async throws -> MealAnalysisResult {
         Self.beginAttemptLog()
@@ -187,108 +193,59 @@ struct GeminiAIService: AIService {
             parts.append(["inlineData": ["mimeType": mimeType, "data": imageData.base64EncodedString()]])
         }
         var generationConfig: [String: Any] = [
-            "maxOutputTokens": imageData == nil ? 600 : 1024,
+            // Room for eight foods with their own numbers. A reply that is cut
+            // off can't be read at all.
+            "maxOutputTokens": 1600,
             "temperature": 0.2,
             "responseMimeType": "application/json",
             "responseSchema": Self.responseSchema
         ]
-        // Gemini 3.x thinking models use thinking tokens INSIDE maxOutputTokens.
-        // Silence thinking for image requests (and keep text light). If the model
-        // rejects this field, the existing ThinkingNotSupported fallback retries
-        // without it.
-        let isGemini3 = models.first?.hasPrefix("gemini-3") == true
-        if isGemini3 {
+        // Thinking tokens count inside maxOutputTokens and cost time. A model
+        // that doesn't know the setting is asked again without it.
+        if models.first?.hasPrefix("gemini-3") == true {
             generationConfig["thinkingConfig"] = ["thinkingLevel": "minimal"]
         }
-        // NOTE: thinking is set to minimal for Gemini 3.x models; if a model
-        // rejects it, the existing ThinkingNotSupported fallback retries without it.
         let body: [String: Any] = [
             "contents": [["parts": parts]],
             "generationConfig": generationConfig
         ]
+        let hasImage = imageData != nil
 
-        var lastModelNotFound: ModelNotFound?
-        var transientRetryUsed = false
-        var failedModels: [String] = []
-
-        for model in models {
-            do {
-                return try await sendFastOnce(model: model, apiKey: apiKey, body: body,
-                                              requestTimeout: timeout, trace: trace)
-            } catch let missing as ModelNotFound {
-                failedModels.append("\(model): 404")
-                lastModelNotFound = missing
-                continue
-            } catch is ThinkingNotSupported {
-                var fallbackBody = body
-                var config = (body["generationConfig"] as? [String: Any]) ?? [:]
-                config.removeValue(forKey: "thinkingConfig")
-                fallbackBody["generationConfig"] = config
-                do {
-                    return try await sendOnce(model: model, apiKey: apiKey, body: fallbackBody,
-                                              requestTimeout: timeout, trace: trace)
-                } catch {
-                    failedModels.append("\(model): thinking retry failed")
-                    continue
-                }
-            } catch let httpFailure as GeminiHTTPFailure {
-                // Config fallback: on 400 with an image, retry once without schema.
-                if imageData != nil, httpFailure.httpStatus == 400 {
-                    var schemaLess = body
-                    var config = (body["generationConfig"] as? [String: Any]) ?? [:]
-                    config.removeValue(forKey: "responseSchema")
-                    config.removeValue(forKey: "responseMimeType")
-                    schemaLess["generationConfig"] = config
-                    do {
-                        return try await sendOnce(model: model, apiKey: apiKey, body: schemaLess,
-                                                  requestTimeout: timeout, trace: trace)
-                    } catch {
-                        failedModels.append("\(model): 400 schema-less retry failed")
-                        continue
-                    }
-                }
-                failedModels.append("\(model): \(httpFailure.httpStatus ?? 0)")
-                continue
-            } catch let transport as GeminiTransportFailure {
-                failedModels.append("\(model): transport")
-                #if DEBUG
-                print("[Gemini image] \(model) transport: \(transport.underlying.localizedDescription)")
-                #endif
-                continue
-            } catch {
-                guard !transientRetryUsed, Self.isTransientNetworkFailure(error) else {
-                    failedModels.append("\(model): \(error)")
-                    continue
-                }
-                transientRetryUsed = true
-                try await Task.sleep(for: .milliseconds(800))
-                do {
-                    return try await sendFastOnce(model: model, apiKey: apiKey, body: body,
-                                                  requestTimeout: timeout, trace: trace)
-                } catch let missing as ModelNotFound {
-                    failedModels.append("\(model): 404 (retry)")
-                    lastModelNotFound = missing
-                    continue
-                } catch {
-                    failedModels.append("\(model): retry failed")
-                    continue
-                }
-            }
+        return try await HedgedRace.run(
+            models, headStart: patience.headStart, deadline: patience.deadline
+        ) { model in
+            try await ask(model: model, apiKey: apiKey, body: body, hasImage: hasImage,
+                          requestTimeout: patience.deadline, trace: trace)
         }
-
-        if let lastModelNotFound { throw lastModelNotFound }
-        throw AnalysisError.requestFailed("No configured Gemini model was available. Tried: \(failedModels.joined(separator: ", "))")
     }
 
-    private func sendFastOnce(
+    /// One model, asked again only to drop a setting it refused.
+    private func ask(
         model: String,
         apiKey: String,
         body: [String: Any],
+        hasImage: Bool,
         requestTimeout: TimeInterval,
         trace: DiagnosticTrace
     ) async throws -> MealAnalysisResult {
-        try await sendOnce(model: model, apiKey: apiKey, body: body,
-                           requestTimeout: requestTimeout, trace: trace)
+        func without(_ keys: [String]) -> [String: Any] {
+            var plainer = body
+            var config = (body["generationConfig"] as? [String: Any]) ?? [:]
+            keys.forEach { config.removeValue(forKey: $0) }
+            plainer["generationConfig"] = config
+            return plainer
+        }
+        do {
+            return try await sendOnce(model: model, apiKey: apiKey, body: body,
+                                      requestTimeout: requestTimeout, trace: trace)
+        } catch is ThinkingNotSupported {
+            return try await sendOnce(model: model, apiKey: apiKey, body: without(["thinkingConfig"]),
+                                      requestTimeout: requestTimeout, trace: trace)
+        } catch let refused as GeminiHTTPFailure where hasImage && refused.httpStatus == 400 {
+            return try await sendOnce(model: model, apiKey: apiKey,
+                                      body: without(["responseSchema", "responseMimeType"]),
+                                      requestTimeout: requestTimeout, trace: trace)
+        }
     }
 
     static func isTransientNetworkFailure(_ error: Error) -> Bool {
@@ -462,9 +419,8 @@ struct GeminiAIService: AIService {
         let startedAt = Date()
         let data: Data
         let response: URLResponse
-        let activeSession = requestTimeout > 4 ? refinementSession : session
         do {
-            (data, response) = try await activeSession.data(for: request)
+            (data, response) = try await session.data(for: request)
         } catch {
             let elapsed = Int(Date().timeIntervalSince(startedAt) * 1000)
             Self.logLayer3Invocation(model: model, status: "none", milliseconds: elapsed)
@@ -727,39 +683,58 @@ struct GeminiAIService: AIService {
 
     // MARK: - Prompt
 
+    // release/meals_check.py reads the prompt and the schema from here and tries
+    // them on real meals before every TestFlight build.
     private static let basePrompt = """
-    You are Rafe's nutrition estimator. Input: free-text meal (Arabic/English) or a
-    food photo. Output ONLY JSON per schema. Estimate home/restaurant portions as
-    implied by the words. items: components with n=name, s=integer share of total
-    kcal, summing to 100. note: <=12 words, warm, never judgmental. conf: 0..1.
+    You are Rafe's nutrition estimator. Input: a meal in free text (any language,
+    often Arabic dialect or English) or a food photo. Output ONLY JSON per schema.
+    items: one line per food she would name herself, at most 8. A cooked dish is one
+    line; never list a dish and its ingredients both. Ignore anything she says she
+    left out.
+    n: the food, short, in the language she wrote in (English for a photo).
+    q: the amount eaten, starting with a number: grams ("150 g"), ml for drinks, or a
+    household unit ("2 eggs", "1 cup"). If she gave an amount, use exactly that. If
+    not, a usual home or restaurant portion.
+    k, p, c, f: kcal and grams of protein, carbohydrate and fat of that amount of that
+    food as eaten, from food composition tables. Each food has its own values; k is
+    close to 4p + 4c + 9f except for alcohol.
+    name: the whole meal in a few words, in her language. note: at most 12 words, in
+    English, warm, never judging. conf: 0 to 1, how sure you are.
     """
 
     // MARK: - Compact response schema
 
-    private static let responseSchema: [String: Any] = [
-        "type": "OBJECT",
-        "properties": [
-            "name": ["type": "STRING"],
-            "kcal": ["type": "NUMBER"],
-            "p": ["type": "NUMBER"],
-            "c": ["type": "NUMBER"],
-            "f": ["type": "NUMBER"],
-            "conf": ["type": "NUMBER"],
-            "note": ["type": "STRING"],
-            "items": [
-                "type": "ARRAY",
-                "items": [
-                    "type": "OBJECT",
-                    "properties": [
-                        "n": ["type": "STRING"],
-                        "s": ["type": "INTEGER"]
-                    ],
-                    "required": ["n", "s"]
-                ]
-            ]
-        ],
-        "required": ["name", "kcal", "p", "c", "f", "conf", "items"]
-    ]
+    private static let schemaJSON = #"""
+    {
+      "type": "OBJECT",
+      "properties": {
+        "items": {
+          "type": "ARRAY",
+          "items": {
+            "type": "OBJECT",
+            "properties": {
+              "n": {"type": "STRING"},
+              "q": {"type": "STRING"},
+              "k": {"type": "NUMBER"},
+              "p": {"type": "NUMBER"},
+              "c": {"type": "NUMBER"},
+              "f": {"type": "NUMBER"}
+            },
+            "required": ["n", "q", "k", "p", "c", "f"],
+            "propertyOrdering": ["n", "q", "k", "p", "c", "f"]
+          }
+        },
+        "name": {"type": "STRING"},
+        "note": {"type": "STRING"},
+        "conf": {"type": "NUMBER"}
+      },
+      "required": ["items", "name", "conf"],
+      "propertyOrdering": ["items", "name", "note", "conf"]
+    }
+    """#
+
+    private static let responseSchema: [String: Any] =
+        (try? JSONSerialization.jsonObject(with: Data(schemaJSON.utf8))) as? [String: Any] ?? [:]
 
     // MARK: - Response parsing
 
@@ -817,31 +792,47 @@ struct GeminiAIService: AIService {
               let rawItems = payload["items"] as? [[String: Any]] else {
             throw AnalysisError.requestFailed("The analyzer returned something unreadable. Try again.")
         }
-        let shares: [(n: String, s: Int)] = rawItems.compactMap { raw in
-            guard let name = raw["n"] as? String, !name.isEmpty else { return nil }
-            return (n: name, s: Int(number(raw["s"]).rounded()))
-        }
-        guard !shares.isEmpty else {
+        let items = foods(from: rawItems)
+        guard !items.isEmpty else {
             throw AnalysisError.requestFailed("The analyzer returned an unclear estimate. Try rephrasing the meal.")
         }
 
-        let expanded = AnalysisPipeline.expand(
-            items: shares,
-            totals: (kcal: number(payload["kcal"]), p: number(payload["p"]),
-                     c: number(payload["c"]), f: number(payload["f"]))
-        )
         return MealAnalysisResult(
             title: (payload["name"] as? String) ?? "A meal",
-            calories: expanded.reduce(0) { $0 + $1.calories },
-            proteinGrams: expanded.reduce(0) { $0 + $1.proteinGrams },
-            carbohydrateGrams: expanded.reduce(0) { $0 + $1.carbohydrateGrams },
-            fatGrams: expanded.reduce(0) { $0 + $1.fatGrams },
+            calories: items.reduce(0) { $0 + $1.calories },
+            proteinGrams: items.reduce(0) { $0 + $1.proteinGrams },
+            carbohydrateGrams: items.reduce(0) { $0 + $1.carbohydrateGrams },
+            fatGrams: items.reduce(0) { $0 + $1.fatGrams },
             summary: (payload["note"] as? String) ?? "Estimated gently — review and adjust what feels right.",
             status: .analyzed,
-            items: expanded,
+            items: items,
             confidence: number(payload["conf"], fallback: 0.6),
             isModelGenerated: true
         )
+    }
+
+    /// Each food with its own amount and its own numbers, in whole grams so
+    /// what she reads always adds up to the total.
+    static func foods(from rawItems: [[String: Any]]) -> [FoodItem] {
+        rawItems.prefix(12).compactMap { raw in
+            let name = (raw["n"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !name.isEmpty else { return nil }
+            let amount = (raw["q"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            func grams(_ key: String) -> Double {
+                let value = number(raw[key])
+                return value.isFinite ? max(0, value).rounded() : 0
+            }
+            let protein = grams("p"), carbs = grams("c"), fat = grams("f")
+            let stated = grams("k")
+            return FoodItem(
+                name: name,
+                portionDescription: amount.isEmpty ? nil : amount,
+                calories: stated > 0 ? stated : 4 * protein + 4 * carbs + 9 * fat,
+                proteinGrams: protein,
+                carbohydrateGrams: carbs,
+                fatGrams: fat
+            )
+        }
     }
 
     /// Strips code fences, thinking preambles ("Here is…"), and any prose

@@ -28,7 +28,7 @@ jobs:
   ready:
     if: contains(github.event.head_commit.message, '[testflight]')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - name: The six secrets are here
         env:
@@ -61,6 +61,11 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/tools"
           "$RUNNER_TEMP/tools/bin/pip" install --quiet cryptography
           "$RUNNER_TEMP/tools/bin/python" release/gemini_key.py
+
+      - name: Rafe reads real meals well
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 -u release/meals_check.py
 
   testflight:
     needs: ready

@@ -1,0 +1,27 @@
+name: Rafe Meals Check
+
+# Asks Gemini about a few real meals with the prompt and schema in
+# GeminiAIService.swift and prints what came back. No Mac, about a minute,
+# well under a cent. Runs when the commit message asks for it: [meals]
+# The TestFlight recipe runs the same check before it asks for a Mac.
+
+on:
+  push:
+    branches: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  meals:
+    if: contains(github.event.head_commit.message, '[meals]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Real meals
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 -u release/meals_check.py
