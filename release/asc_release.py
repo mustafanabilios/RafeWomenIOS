@@ -769,9 +769,70 @@ def submit_version(version):
     return 0
 
 
+def look(version):
+    """Only reads: where the app stands at Apple. Changes nothing.
+
+        python3 release/asc_release.py look 1.0.9
+    """
+    app_id = os.environ.get("APP_STORE_APPLE_ID", "")
+    api = Api()
+
+    def part(title, work):
+        try:
+            work()
+        except Exception as err:
+            log(f"{title}: could not read: {str(err)[:300]}")
+
+    def versions():
+        for v in api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&limit=50"):
+            a = v["attributes"]
+            build = api.call("GET", f"/appStoreVersions/{v['id']}/build").get("data")
+            log(f"Version {a.get('versionString')}: {state_of(v)}, release {a.get('releaseType')}, "
+                f"build {build['attributes'].get('version') if build else 'none'}")
+
+    def pictures():
+        v = version_record(api, app_id, version)
+        if not v:
+            log(f"Version {version} has no page yet")
+            return
+        for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations"):
+            sets = api.get_all(f"/appStoreVersionLocalizations/{l['id']}/appScreenshotSets?include=appScreenshots")
+            has = ", ".join(f"{s['attributes'].get('screenshotDisplayType')} "
+                            f"{len((s.get('relationships', {}).get('appScreenshots', {}).get('data')) or [])}" for s in sets)
+            log(f"{version} {l['attributes'].get('locale')}: {has or 'no pictures of its own'}")
+
+    def reviews():
+        for s in api.get_all(f"/reviewSubmissions?filter[app]={app_id}&filter[platform]=IOS&limit=20"):
+            items = api.call("GET", f"/reviewSubmissions/{s['id']}/items?include=appStoreVersion").get("data", [])
+            log(f"Review {s['attributes'].get('state')}, sent {s['attributes'].get('submittedDate')}: "
+                + (", ".join(f"{i['attributes'].get('state')} {[k for k, r in i.get('relationships', {}).items() if (r or {}).get('data')]}"
+                             for i in items) or "empty"))
+
+    def plans():
+        for g in api.get_all(f"/apps/{app_id}/subscriptionGroups"):
+            for s in api.get_all(f"/subscriptionGroups/{g['id']}/subscriptions"):
+                log(f"Plan {s['attributes'].get('productId')}: {s['attributes'].get('state')}")
+
+    def builds():
+        for b in api.get_all(f"/builds?filter[app]={app_id}&filter[preReleaseVersion.version]={version}&limit=20"):
+            beta = api.call("GET", f"/builds/{b['id']}/buildBetaDetail").get("data") or {}
+            a = beta.get("attributes", {})
+            log(f"Build {b['attributes'].get('version')}: {b['attributes'].get('processingState')}, "
+                f"expired {b['attributes'].get('expired')}, own testers {a.get('internalBuildState')}, "
+                f"outside testers {a.get('externalBuildState')}")
+
+    for title, work in (("Versions", versions), ("App information", lambda: [
+            log(f"App information: {state_of(i)}") for i in api.get_all(f"/apps/{app_id}/appInfos")]),
+            ("Pictures", pictures), ("Reviews", reviews), ("Plans", plans), ("Builds", builds)):
+        part(title, work)
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
+        return
+    if sys.argv[1] == "look":
+        look(sys.argv[2].strip())
         return
     if sys.argv[1] == "submit":
         sys.exit(submit_version(sys.argv[2].strip()))

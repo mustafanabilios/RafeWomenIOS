@@ -1,0 +1,35 @@
+name: Rafe App Review
+
+# The App Store page of a version branch, without a Mac and without a new build.
+# Works only when the commit message asks for it:
+#   [review look]   reads where the app stands at Apple, changes nothing
+#
+# Repository secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY (see rafe-testflight.yml).
+
+on:
+  push:
+    branches: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rafe-review
+  cancel-in-progress: false
+
+jobs:
+  look:
+    if: contains(github.event.head_commit.message, '[review look]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Where the app stands at Apple
+        env:
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APP_STORE_APPLE_ID: "6821346711"
+        run: python3 release/asc_release.py look "${GITHUB_REF_NAME}"
