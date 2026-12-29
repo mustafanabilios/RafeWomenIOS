@@ -1,17 +1,160 @@
 {
   "duo": [
-    {"name": "opens", "kind": "duo-open", "size": [2853, 2007], "capture": "duo-open-home", "eyebrow": "Made for iPhone Duo", "head": "Open it.", "turn": "Your whole day blooms.", "one_line": true},
-    {"name": "answers", "kind": "duo-open", "size": [2853, 2007], "capture": "duo-open-review", "eyebrow": "Before you save", "head": "Change the portion.", "turn": "Watch your day answer.", "one_line": true},
-    {"name": "season", "kind": "duo-open", "size": [2853, 2007], "capture": "duo-open-stage", "eyebrow": "Cycle · Pregnancy · Breastfeeding", "head": "Your season here.", "turn": "Your meals beside it.", "one_line": true},
-    {"name": "insights", "kind": "duo-open", "size": [2853, 2007], "capture": "duo-open-insights", "eyebrow": "Insights", "head": "Turn a card.", "turn": "Its story is already open.", "one_line": true},
-    {"name": "closed", "kind": "duo-closed", "size": [1398, 2034], "capture": "duo-closed-home", "eyebrow": "Closed", "head": "All of Rafe,", "turn": "under one thumb."},
-    {"name": "closed-log", "kind": "duo-closed", "size": [1398, 2034], "capture": "duo-closed-add", "eyebrow": "Photo · Voice · Barcode", "head": "A meal logged", "turn": "in seconds."}
+    {
+      "name": "opens",
+      "kind": "duo-open",
+      "size": [
+        2853,
+        2007
+      ],
+      "capture": "duo-open-home",
+      "eyebrow": "Made for iPhone Duo",
+      "head": "Open it.",
+      "turn": "Your whole day blooms.",
+      "one_line": true
+    },
+    {
+      "name": "answers",
+      "kind": "duo-open",
+      "size": [
+        2853,
+        2007
+      ],
+      "capture": "duo-open-review",
+      "eyebrow": "Before you save",
+      "head": "Change the portion.",
+      "turn": "Watch your day answer.",
+      "one_line": true
+    },
+    {
+      "name": "season",
+      "kind": "duo-open",
+      "size": [
+        2853,
+        2007
+      ],
+      "capture": "duo-open-stage",
+      "eyebrow": "Cycle · Pregnancy · Breastfeeding",
+      "head": "Your season here.",
+      "turn": "Your meals beside it.",
+      "one_line": true
+    },
+    {
+      "name": "insights",
+      "kind": "duo-open",
+      "size": [
+        2853,
+        2007
+      ],
+      "capture": "duo-open-insights",
+      "eyebrow": "Insights",
+      "head": "Turn a card.",
+      "turn": "Its story is already open.",
+      "one_line": true
+    },
+    {
+      "name": "closed",
+      "kind": "duo-closed",
+      "size": [
+        1398,
+        2034
+      ],
+      "capture": "duo-closed-home",
+      "eyebrow": "Closed",
+      "head": "All of Rafe,",
+      "turn": "under one thumb."
+    },
+    {
+      "name": "closed-log",
+      "kind": "duo-closed",
+      "size": [
+        1398,
+        2034
+      ],
+      "capture": "duo-closed-add",
+      "eyebrow": "Photo · Voice · Barcode",
+      "head": "A meal logged",
+      "turn": "in seconds."
+    }
   ],
   "ipad": [
-    {"name": "insights", "kind": "ipad-wide", "size": [2752, 2064], "capture": "ipad-wide-insights", "eyebrow": "Now on iPad", "head": "Turn a card.", "turn": "Its story is already open.", "one_line": true},
-    {"name": "season", "kind": "ipad-wide", "size": [2752, 2064], "capture": "ipad-wide-season", "eyebrow": "Cycle · Pregnancy · Breastfeeding", "head": "Your season changes.", "turn": "Rafe changes too.", "one_line": true},
-    {"name": "answers", "kind": "ipad-wide", "size": [2752, 2064], "capture": "ipad-wide-review", "eyebrow": "Before you save", "head": "Change the portion.", "turn": "Watch your day answer.", "one_line": true},
-    {"name": "day", "kind": "ipad-wide", "size": [2752, 2064], "capture": "ipad-wide-home", "eyebrow": "Meals · Water · Protein, carbs & fat", "head": "Room for", "turn": "your whole day.", "one_line": true},
-    {"name": "you", "kind": "ipad-wide", "size": [2752, 2064], "capture": "ipad-wide-you", "eyebrow": "Private by design · No ads", "head": "Your garden,", "turn": "your numbers, your call.", "one_line": true}
+    {
+      "name": "day",
+      "kind": "ipad-wide",
+      "size": [
+        2752,
+        2064
+      ],
+      "capture": "ipad-wide-home",
+      "eyebrow": "Now on iPad",
+      "head": "Room for",
+      "turn": "your whole day.",
+      "one_line": true
+    },
+    {
+      "name": "season",
+      "kind": "ipad-wide",
+      "size": [
+        2752,
+        2064
+      ],
+      "capture": "ipad-wide-stage",
+      "eyebrow": "Cycle · Pregnancy · Breastfeeding",
+      "head": "Your season here.",
+      "turn": "Your meals beside it.",
+      "one_line": true
+    },
+    {
+      "name": "answers",
+      "kind": "ipad-wide",
+      "size": [
+        2752,
+        2064
+      ],
+      "capture": "ipad-wide-review",
+      "eyebrow": "Before you save",
+      "head": "Change the portion.",
+      "turn": "Watch your day answer.",
+      "one_line": true
+    },
+    {
+      "name": "log",
+      "kind": "ipad-wide",
+      "size": [
+        2752,
+        2064
+      ],
+      "capture": "ipad-wide-add",
+      "eyebrow": "Photo · Voice · Barcode",
+      "head": "A meal logged",
+      "turn": "in seconds.",
+      "one_line": true
+    },
+    {
+      "name": "insights",
+      "kind": "ipad-wide",
+      "size": [
+        2752,
+        2064
+      ],
+      "capture": "ipad-wide-insights",
+      "eyebrow": "Insights",
+      "head": "Turn a card.",
+      "turn": "Its story is already open.",
+      "one_line": true
+    },
+    {
+      "name": "you",
+      "kind": "ipad-wide",
+      "size": [
+        2752,
+        2064
+      ],
+      "capture": "ipad-wide-you",
+      "eyebrow": "Private by design · No ads",
+      "head": "Your garden,",
+      "turn": "your numbers, your call.",
+      "one_line": true
+    }
   ]
 }

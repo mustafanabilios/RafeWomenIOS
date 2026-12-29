@@ -178,8 +178,14 @@ def ensure_version(api, app_id, version, release_type):
         v = editable[0]
         if v["attributes"].get("versionString") != version:
             log(f"Renaming editable version {v['attributes'].get('versionString')} to {version}")
-            api.call("PATCH", f"/appStoreVersions/{v['id']}", {"data": {
-                "type": "appStoreVersions", "id": v["id"], "attributes": {"versionString": version}}})
+            new_name = {"data": {"type": "appStoreVersions", "id": v["id"], "attributes": {"versionString": version}}}
+            try:
+                api.call("PATCH", f"/appStoreVersions/{v['id']}", new_name)
+            except RuntimeError as err:
+                # The build of the old number may be what Apple objects to.
+                log(f"Not renamed yet ({str(err)[:200]}); taking the old build off the page first")
+                api.call("PATCH", f"/appStoreVersions/{v['id']}/relationships/build", {"data": None})
+                api.call("PATCH", f"/appStoreVersions/{v['id']}", new_name)
         return True, f"using editable version {version}"
     log(f"Creating App Store version {version}")
     api.call("POST", "/appStoreVersions", {"data": {
@@ -675,13 +681,15 @@ def remove_app_previews(api, app_id, version, cfg):
         log(f"{code}: preview video removed")
 
 
-def submit_version(version):
+def submit_version(version, send=True):
     """Send the prepared page of `version`, with the build already on TestFlight, to App Review.
 
         python3 release/asc_release.py submit 1.0.2
+        python3 release/asc_release.py page 1.0.2      everything but sending
 
-    No new build: it uses the latest processed build of that version. Re-applies the
-    page text from release/<version>/app-store.json first. Returns a process exit code.
+    No new build: it uses the build named by "build" in release/<version>/app-store.json,
+    else the one on the page, else the latest processed build of that version. Re-applies the
+    page text from the same file first. Returns a process exit code.
     """
     app_id = os.environ.get("APP_STORE_APPLE_ID", "")
     cfg = json.load(open(os.path.join(ROOT, version, "app-store.json"), encoding="utf-8"))
@@ -724,7 +732,17 @@ def submit_version(version):
 
     # The build: keep the one attached, else the newest processed build of this version.
     attached = (api.call("GET", f"/appStoreVersions/{v['id']}/build").get("data") or None)
-    if attached:
+    wanted = str(cfg.get("build") or "")
+    if wanted and (not attached or attached["attributes"].get("version") != wanted):
+        build = find_build(api, app_id, version, wanted)
+        if not build or build["attributes"].get("processingState") != "VALID" or build["attributes"].get("expired"):
+            log(f"ERROR: build {version} ({wanted}) isn't ready at Apple")
+            return 1
+        api.call("PATCH", f"/appStoreVersions/{v['id']}/relationships/build",
+                 {"data": {"type": "builds", "id": build["id"]}})
+        log(f"Build {wanted} attached"
+            + (f" in place of {attached['attributes'].get('version')}" if attached else ""))
+    elif attached:
         log(f"Build {attached['attributes'].get('version')} is attached")
     else:
         builds = api.get_all(f"/builds?filter[app]={app_id}&filter[preReleaseVersion.version]={version}"
@@ -735,6 +753,10 @@ def submit_version(version):
         api.call("PATCH", f"/appStoreVersions/{v['id']}/relationships/build",
                  {"data": {"type": "builds", "id": builds[0]["id"]}})
         log(f"Build {builds[0]['attributes'].get('version')} attached")
+
+    if not send:
+        log(f"The page of {version} is ready. Not sent.")
+        return 0
 
     # One review submission: reuse an open draft, else make one.
     subs = api.get_all(f"/reviewSubmissions?filter[app]={app_id}&filter[platform]=IOS"
@@ -799,7 +821,9 @@ def look(version):
             sets = api.get_all(f"/appStoreVersionLocalizations/{l['id']}/appScreenshotSets?include=appScreenshots")
             has = ", ".join(f"{s['attributes'].get('screenshotDisplayType')} "
                             f"{len((s.get('relationships', {}).get('appScreenshots', {}).get('data')) or [])}" for s in sets)
-            log(f"{version} {l['attributes'].get('locale')}: {has or 'no pictures of its own'}")
+            news = (l["attributes"].get("whatsNew") or "").split("\n")
+            log(f"{version} {l['attributes'].get('locale')}: {has or 'no pictures of its own'}; "
+                f"What's New: {news[0]} ({sum(x.startswith('•') for x in news)} points)")
 
     def reviews():
         for s in api.get_all(f"/reviewSubmissions?filter[app]={app_id}&filter[platform]=IOS&limit=20"):
@@ -831,6 +855,8 @@ def main():
     if len(sys.argv) < 2:
         print(__doc__)
         return
+    if sys.argv[1] == "page":
+        sys.exit(submit_version(sys.argv[2].strip(), send=False))
     if sys.argv[1] == "look":
         look(sys.argv[2].strip())
         return

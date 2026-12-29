@@ -3,7 +3,10 @@ name: Rafe App Review
 # The App Store page of a version branch, without a Mac and without a new build.
 # Works only when the commit message asks for it:
 #   [review look]   reads where the app stands at Apple, changes nothing
+#   [review page]   fills in the page from release/<version>/app-store.json: text, pictures, build. Sends nothing
+#   [review send]   the same, then sends the version to App Review. Only when Mustafa asks for it
 #
+# After approval nothing is released by itself while release_type is MANUAL.
 # Repository secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY (see rafe-testflight.yml).
 
 on:
@@ -18,18 +21,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  look:
-    if: contains(github.event.head_commit.message, '[review look]')
+  review:
+    if: contains(github.event.head_commit.message, '[review ')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+      APP_STORE_APPLE_ID: "6821346711"
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Fill in the page
+        if: contains(github.event.head_commit.message, '[review page]')
+        run: python3 release/asc_release.py page "${GITHUB_REF_NAME}"
+      - name: Send to App Review
+        if: contains(github.event.head_commit.message, '[review send]')
+        run: python3 release/asc_release.py submit "${GITHUB_REF_NAME}"
       - name: Where the app stands at Apple
-        env:
-          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          APP_STORE_APPLE_ID: "6821346711"
+        if: always()
         run: python3 release/asc_release.py look "${GITHUB_REF_NAME}"
