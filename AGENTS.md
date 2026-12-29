@@ -87,6 +87,7 @@ Rules that keep it whole:
    App Review by itself. `release/<version>/app-store.json` holds the page.
 5. The App Store page and App Review, without a Mac: a push whose message has `[review look]` (only reads),
    `[review page]` (fills in the page, sends nothing) or `[review send]` (sends it, only when Mustafa asks).
+   `[review plans]` sends the subscription plans in `"send_plans"` on their own, also only when he asks.
    `"build"` in `app-store.json` names the build to send (`.github/workflows/rafe-review.yml`).
 6. Store pictures for the Duo and iPad are made from those same captures:
    `python3 release/store-shots/build.py <captures> <version>`.
