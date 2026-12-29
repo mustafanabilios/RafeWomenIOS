@@ -85,7 +85,10 @@ Rules that keep it whole:
 4. Then TestFlight: **Rafe iOS Release** in Codemagic, or a push whose message has `[testflight]`
    (`.github/workflows/rafe-testflight.yml`, only while the repo is public). Neither sends anything to
    App Review by itself. `release/<version>/app-store.json` holds the page.
-5. Store pictures for the Duo and iPad are made from those same captures:
+5. The App Store page and App Review, without a Mac: a push whose message has `[review look]` (only reads),
+   `[review page]` (fills in the page, sends nothing) or `[review send]` (sends it, only when Mustafa asks).
+   `"build"` in `app-store.json` names the build to send (`.github/workflows/rafe-review.yml`).
+6. Store pictures for the Duo and iPad are made from those same captures:
    `python3 release/store-shots/build.py <captures> <version>`.
 
 ## If the two pages ever break
