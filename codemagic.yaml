@@ -11,6 +11,8 @@ workflows:
     integrations:
       app_store_connect: Codemagic
     environment:
+      groups:
+        - growth   # GEMINI_API_KEY, the key that analyses meals; never in the repo
       # Pinned on purpose. A new Xcode changes how Rafe looks and builds, so it
       # is a decision (try it with "Rafe Screens Check" first), not a surprise.
       xcode: 27.2
@@ -25,6 +27,11 @@ workflows:
         XCODE_SCHEME: "RafeWomen"
         APP_STORE_APPLE_ID: 6821346711
     scripts:
+      - name: Put the Gemini key in the app
+        script: |
+          python3 -m venv /tmp/keytools
+          /tmp/keytools/bin/pip install --quiet cryptography
+          /tmp/keytools/bin/python release/gemini_key.py
       - name: Set up code signing
         script: |
           keychain initialize

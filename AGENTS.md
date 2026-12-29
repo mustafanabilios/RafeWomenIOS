@@ -103,4 +103,6 @@ screens check, look at the pictures, then merge.
 - An app that has shipped on iPad can never drop it. The 13-inch iPad pictures are required.
 - From April 2027 Apple requires iPhone Duo pictures for apps built with the iOS 27.1 SDK or later.
 - Never open or print `RafeWomen/ENCRYPTED_KEYS.plist`. No keys in the repo.
+- The Gemini key is a build secret (`GEMINI_API_KEY`). `release/gemini_key.py` tries it and puts it in
+  the app during the build. Without a working key every meal silently becomes an offline estimate.
 - Nothing goes to `main`, and nothing is sent to Apple, unless Mustafa asks.
