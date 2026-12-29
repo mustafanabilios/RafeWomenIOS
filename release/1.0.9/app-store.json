@@ -1,6 +1,9 @@
 {
   "version": "1.0.9",
   "build": 51,
+  "send_plans": [
+    "rafe.yearly.trial"
+  ],
   "submit_for_review": false,
   "prepare_page": false,
   "release_type": "MANUAL",

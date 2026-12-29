@@ -806,6 +806,62 @@ def submit_version(version, send=True):
     return 0
 
 
+def find_plan(api, app_id, product):
+    for g in api.get_all(f"/apps/{app_id}/subscriptionGroups"):
+        for s in api.get_all(f"/subscriptionGroups/{g['id']}/subscriptions"):
+            if s["attributes"].get("productId") == product:
+                return s
+    return None
+
+
+def describe_plan(api, plan):
+    """Logs what App Review gets to see of a plan: texts, price, trial, picture, countries. Only reads."""
+    sid, a = plan["id"], plan["attributes"]
+    log(f"Plan {a.get('productId')}: {a.get('state')}, {a.get('name')!r}, every {a.get('subscriptionPeriod')}, "
+        f"level {a.get('groupLevel')}, family sharing {a.get('familySharable')}, note for review {bool(a.get('reviewNote'))}")
+
+    def part(title, work):
+        try:
+            log(f"  {title}: {work()}")
+        except Exception as err:
+            log(f"  {title}: could not read: {str(err)[:240]}")
+
+    def texts():
+        return "; ".join(f"{l['attributes'].get('locale')} {l['attributes'].get('name')!r} "
+                         f"{l['attributes'].get('description')!r} {l['attributes'].get('state')}"
+                         for l in api.get_all(f"/subscriptions/{sid}/subscriptionLocalizations")) or "none"
+
+    def price():
+        page = api.call("GET", f"/subscriptions/{sid}/prices?filter[territory]=USA&include=subscriptionPricePoint")
+        return ", ".join(f"${x['attributes'].get('customerPrice')}" for x in page.get("included", [])
+                         if x["type"] == "subscriptionPricePoints") or "none"
+
+    def trial():
+        offers = api.get_all(f"/subscriptions/{sid}/introductoryOffers?limit=200")
+        kinds = sorted({f"{o['attributes'].get('offerMode')} {o['attributes'].get('duration')}"
+                        f" from {o['attributes'].get('startDate')} to {o['attributes'].get('endDate')}" for o in offers})
+        return f"{len(offers)} countries: {', '.join(kinds) or 'none'}"
+
+    def picture():
+        d = api.call("GET", f"/subscriptions/{sid}/appStoreReviewScreenshot").get("data")
+        return f"{d['attributes'].get('fileName')} {(d['attributes'].get('assetDeliveryState') or {}).get('state')}" if d else "none"
+
+    def countries():
+        d = api.call("GET", f"/subscriptions/{sid}/subscriptionAvailability").get("data")
+        if not d:
+            return "none"
+        t = api.get_all(f"/subscriptionAvailabilities/{d['id']}/availableTerritories?limit=200")
+        return f"{len(t)}, new ones too {d['attributes'].get('availableInNewTerritories')}"
+
+    def versions():
+        return ", ".join(f"{v['id'][:8]} {v['attributes'].get('state')}"
+                         for v in api.get_all(f"/subscriptions/{sid}/versions")) or "none"
+
+    for title, work in (("Texts", texts), ("US price", price), ("Free trial", trial),
+                        ("Picture for review", picture), ("Countries", countries), ("Drafts", versions)):
+        part(title, work)
+
+
 def look(version):
     """Only reads: where the app stands at Apple. Changes nothing.
 
@@ -859,6 +915,15 @@ def look(version):
             for s in api.get_all(f"/subscriptionGroups/{g['id']}/subscriptions"):
                 log(f"Plan {s['attributes'].get('productId')}: {s['attributes'].get('state')}")
 
+    def waiting_plans():
+        cfg = json.load(open(os.path.join(ROOT, version, "app-store.json"), encoding="utf-8"))
+        for product in cfg.get("send_plans") or []:
+            plan = find_plan(api, app_id, product)
+            if plan:
+                describe_plan(api, plan)
+            else:
+                log(f"Plan {product}: not found")
+
     def builds():
         for b in api.get_all(f"/builds?filter[app]={app_id}&filter[preReleaseVersion.version]={version}&limit=20"):
             beta = api.call("GET", f"/builds/{b['id']}/buildBetaDetail").get("data") or {}
@@ -869,7 +934,7 @@ def look(version):
 
     for title, work in (("Versions", versions), ("App information", lambda: [
             log(f"App information: {state_of(i)}") for i in api.get_all(f"/apps/{app_id}/appInfos")]),
-            ("Pictures", pictures), ("Reviews", reviews), ("Plans", plans), ("Builds", builds)):
+            ("Pictures", pictures), ("Reviews", reviews), ("Plans", plans), ("Plans to send", waiting_plans), ("Builds", builds)):
         part(title, work)
 
 
