@@ -3,7 +3,7 @@ name: Rafe Meals Check
 # Asks Gemini about a few real meals with the prompt and schema in
 # GeminiAIService.swift and prints what came back. No Mac, about a minute,
 # well under a cent. Runs when the commit message asks for it: [meals]
-# With [speed] it also measures how long each model takes, twelve times each.
+# With [speed] it only measures how long each model takes, four times each, and why one refuses.
 # The TestFlight recipe runs the same check before it asks for a Mac.
 
 on:

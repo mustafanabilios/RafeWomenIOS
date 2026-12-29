@@ -55,7 +55,7 @@ def ask(key, model, text):
             reply = json.load(resp)
     except urllib.error.HTTPError as err:
         said = err.read().decode(errors="replace").replace(key, "***")
-        return None, f"{err.code} {said[:260]}", time.time() - start, 0
+        return None, f"{err.code} {said[:900]}", time.time() - start, 0
     except OSError as err:
         return None, str(err)[:200], time.time() - start, 0
     took = time.time() - start
@@ -93,21 +93,29 @@ def judge(meal, answer):
     return wrong
 
 
-def speed(key, times=12):
+def speed(key, times):
     """How long each text model takes, to decide who is asked first and how long the head start is."""
     for model in MODELS:
-        took = []
+        took, refusals = [], {}
         for n in range(times):
             answer, said, seconds, _ = ask(key, model, MEALS[n % len(MEALS)][0])
             took.append(seconds if answer else 99)
+            if not answer:
+                why = " ".join(str(said).split())
+                refusals[why] = refusals.get(why, 0) + 1
         took.sort()
         print(f"{model}: " + " ".join(f"{t:.1f}" for t in took), flush=True)
+        for why, count in refusals.items():
+            print(f"  {count} x {why[:700]}", flush=True)
 
 
 def main():
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         sys.exit("::error::GEMINI_API_KEY is missing from the build service's secrets")
+    if "--speed" in sys.argv:
+        speed(key, 4)
+        return
     missed, broken, times = 0, 0, []
     # Every meal on the model that answers first, two on each of the ones behind it.
     plan = [(MODELS[0], m) for m in MEALS] + [(model, m) for model in MODELS[1:] for m in MEALS[1:3]]
@@ -130,8 +138,6 @@ def main():
         missed += bool(wrong)
         for w in wrong:
             print(f"  LOOK: {w}")
-    if "--speed" in sys.argv:
-        speed(key)
     times.sort()
     middle = times[len(times) // 2] if times else 0
     print(f"\n{len(plan)} meals, {broken} without an answer, {missed} to look at; "
