@@ -100,5 +100,24 @@
   "screenshot_sets": {
     "APP_IPHONE_DUO": "screenshots-duo",
     "APP_IPAD_PRO_3GEN_129": "screenshots-ipad"
+  },
+  "screenshot_locales": {
+    "APP_IPAD_PRO_3GEN_129": [
+      "en-GB",
+      "en-AU",
+      "en-CA",
+      "ar-SA",
+      "de-DE",
+      "fr-FR",
+      "fr-CA",
+      "hi",
+      "it",
+      "ru"
+    ],
+    "APP_IPHONE_DUO": [
+      "en-GB",
+      "en-AU",
+      "en-CA"
+    ]
   }
 }

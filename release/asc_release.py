@@ -483,22 +483,37 @@ def sync_version_screenshots(api, app_id, version, primary, cfg):
                 if l["attributes"].get("locale") == primary), None)
     if not loc:
         return
-    sets = api.get_all(f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")
     problems = []
-    for display, files in wanted:
-        try:
-            found = next((x for x in sets if x["attributes"].get("screenshotDisplayType") == display), None)
-            set_id = found["id"] if found else api.call("POST", "/appScreenshotSets", {"data": {
-                "type": "appScreenshotSets", "attributes": {"screenshotDisplayType": display},
-                "relationships": {"appStoreVersionLocalization": {"data": {
-                    "type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]["id"]
-            ids = sync_screenshots(api, set_id, files, f"{primary} {display}")
-            if ids:
-                wait_processed(api, ids)
-                log(f"{primary}: {display}: {len(files)} screenshots uploaded")
-        except RuntimeError as err:
-            # One display must not cost the others theirs.
-            problems.append(f"{display}: {err}")
+
+    def put(loc, only=None):
+        code = loc["attributes"].get("locale")
+        sets = api.get_all(f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")
+        for display, files in wanted:
+            if only is not None and display not in only:
+                continue
+            try:
+                found = next((x for x in sets if x["attributes"].get("screenshotDisplayType") == display), None)
+                set_id = found["id"] if found else api.call("POST", "/appScreenshotSets", {"data": {
+                    "type": "appScreenshotSets", "attributes": {"screenshotDisplayType": display},
+                    "relationships": {"appStoreVersionLocalization": {"data": {
+                        "type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]["id"]
+                ids = sync_screenshots(api, set_id, files, f"{code} {display}")
+                if ids:
+                    wait_processed(api, ids)
+                    log(f"{code}: {display}: {len(files)} screenshots uploaded")
+            except RuntimeError as err:
+                # One display must not cost the others theirs.
+                problems.append(f"{code} {display}: {err}")
+
+    put(loc)
+    # A language with pictures of its own doesn't borrow the primary one's. "screenshot_locales"
+    # names, per display, the languages that get this version's pictures too.
+    also = cfg.get("screenshot_locales") or {}
+    for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations"):
+        code = l["attributes"].get("locale")
+        only = [display for display, codes in also.items() if code in codes]
+        if only and code != primary:
+            put(l, only)
     if problems:
         raise RuntimeError("; ".join(problems))
 
