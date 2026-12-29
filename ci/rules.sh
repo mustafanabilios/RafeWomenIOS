@@ -22,7 +22,7 @@ rule "A camera follows RafeCameraRotation, never a fixed angle" \
      'videoRotationAngle = [0-9]' 'none'
 rule "Pages that fill the width use RafeBookSpread, not HStacks of their own" \
      'firstPageWidth\(' 'Stage/|InsightsDeck/InsightsDeckView\.swift|OnboardingV2/OnboardingV2Container\.swift|Services/Rehearsal/'
-if grep -q "GEMINI_API_KEY" RafeWomen/ENCRYPTED_KEYS.plist; then
+if grep -q "GEMINI_API_KEY" ENCRYPTED_KEYS.plist; then
   echo "✗ The Gemini key is in the repo. It belongs in the build service's secrets (release/gemini_key.py)"; bad=1
 fi
 if [ $bad = 0 ]; then echo "✓ rules kept"; fi
