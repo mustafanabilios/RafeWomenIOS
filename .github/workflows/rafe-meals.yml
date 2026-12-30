@@ -40,4 +40,4 @@ jobs:
       - name: Weighed plates
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python3 -u release/photos_check.py 8
+        run: python3 -u release/photos_check.py 16

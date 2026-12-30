@@ -34,8 +34,10 @@ OLD = swift_text("basePrompt")
 NEW = OLD + "\n\n" + swift_text("photoPrompt")
 SCHEMA = json.loads(swift_text("schemaJSON"))
 DATA = "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset"
-PLANS = [("gemini-3.1-flash-lite", NEW, "new"), ("gemini-3.5-flash-lite", NEW, "new"),
-         ("gemini-3.5-flash", NEW, "new"), ("gemini-3.1-flash-lite", OLD, "old")]
+# What to compare. Add a line to try another model or another sentence in the prompt.
+PLANS = [("gemini-3.1-flash-lite", NEW, "app"), ("gemini-3.5-flash-lite", NEW, "app"),
+         ("gemini-3.1-flash-lite", NEW + "\nAmounts on a plate are usually smaller than they look.", "smaller"),
+         ("gemini-3.5-flash-lite", NEW + "\nAmounts on a plate are usually smaller than they look.", "smaller")]
 
 
 def fetch(url):

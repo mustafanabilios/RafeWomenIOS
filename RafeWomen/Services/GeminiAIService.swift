@@ -717,9 +717,8 @@ struct GeminiAIService: AIService {
     private static let photoPrompt = """
     This is a photo she took of her meal. List only food and drink you can see. If there
     is none in it, answer with items: [].
-    Judge amounts by the plate, the cutlery and how high the food is piled, in grams;
-    count what can be counted. Take cooking oil or dressing into the dish it is on when
-    it is usual there.
+    Estimate each amount in grams from its size next to the plate; count what can be
+    counted.
     note: the amount you are least sure of, so she can check it.
     """
 
