@@ -29,9 +29,10 @@ struct GeminiAIService: AIService {
         "gemini-3.1-flash-lite",
         "gemini-3.5-flash"
     ]
-    // Chosen on weighed plates (release/photos_check.py, 30 Dec 2026): the two lite
-    // models were 13% off in the middle, in about two seconds. 3.5 flash took
-    // fourteen and left two plates of eight unanswered, so it comes last.
+    // Chosen on weighed plates (release/photos_check.py, 30 Dec 2026, 16 plates twice):
+    // 3.1 flash lite was 12 to 13% off in the middle, in about two seconds. 3.5 flash
+    // lite was 13% and then 25%, and slow at times. 3.5 flash took fourteen seconds and
+    // left two plates of eight unanswered, so it comes last.
     private static let imageModels = [
         "gemini-3.1-flash-lite",
         "gemini-3.5-flash-lite",
