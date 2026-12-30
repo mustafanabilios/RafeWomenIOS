@@ -712,6 +712,17 @@ struct GeminiAIService: AIService {
     conf: 0 to 1, how sure you are.
     """
 
+    /// Follows the prompt above when she sends a photo.
+    // release/photos_check.py reads it from here and tries it on weighed plates.
+    private static let photoPrompt = """
+    This is a photo she took of her meal. List only food and drink you can see. If there
+    is none in it, answer with items: [].
+    Judge amounts by the plate, the cutlery and how high the food is piled, in grams;
+    count what can be counted. Take cooking oil or dressing into the dish it is on when
+    it is usual there.
+    note: the amount you are least sure of, so she can check it.
+    """
+
     // MARK: - Compact response schema
 
     private static let schemaJSON = #"""

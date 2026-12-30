@@ -4,6 +4,7 @@ name: Rafe Meals Check
 # GeminiAIService.swift and prints what came back. No Mac, about a minute,
 # well under a cent. Runs when the commit message asks for it: [meals]
 # With [speed] it only measures how long each model takes, four times each, and why one refuses.
+# [photos] tries weighed plates instead (release/photos_check.py): a few cents, to choose a model or a prompt.
 # The TestFlight recipe runs the same check before it asks for a Mac.
 
 on:
@@ -27,3 +28,16 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SPEED: ${{ contains(github.event.head_commit.message, '[speed]') && '--speed' || '' }}
         run: python3 -u release/meals_check.py $SPEED
+
+  photos:
+    if: contains(github.event.head_commit.message, '[photos]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Weighed plates
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 -u release/photos_check.py 8
