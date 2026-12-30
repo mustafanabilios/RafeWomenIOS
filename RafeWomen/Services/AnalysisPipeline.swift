@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import ImageIO
 import UIKit
 import SwiftUI
 import os
@@ -84,13 +85,30 @@ extension Notification.Name {
 }
 
 enum MealImageNormalizer {
-    static let maximumDimension: CGFloat = 1024
+    /// Enough to read a plate (the weighed plates were 640 wide), and a third of
+    /// the upload of 1024: on a slow line that is the wait she feels.
+    static let maximumDimension: CGFloat = 768
     private static let stageOneMaximumBytes = 300_000
     private static let stageTwoMaximumBytes = 250_000
     private static let stageThreeMaximumBytes = 200_000
 
+    /// A photo at the size it is needed, upright, without unpacking all twelve
+    /// megapixels first.
+    static func reduced(_ data: Data, longestSide: CGFloat) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(
+            data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary
+        ) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: longestSide
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
+    }
+
     static func normalize(_ data: Data) -> Data? {
-        guard let image = UIImage(data: data) else { return nil }
+        guard let image = reduced(data, longestSide: maximumDimension) ?? UIImage(data: data) else { return nil }
         let pixelWidth = image.size.width * image.scale
         let pixelHeight = image.size.height * image.scale
         let longestSide = max(pixelWidth, pixelHeight)
@@ -359,18 +377,24 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
     }
 
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
+        try await analyzeMealImage(imageData, onFoods: { _ in })
+    }
+
+    func analyzeMealImage(_ imageData: Data, onFoods: @escaping FoodsSoFar) async throws -> MealAnalysisResult {
         guard let normalized = MealImageNormalizer.normalize(imageData) else {
             throw MealImageNormalizationFailure()
         }
         let digest = SHA256.hash(data: normalized).map { String(format: "%02x", $0) }.joined()
-        return try await analyze(.image(normalized), key: "img:" + digest, options: .standard)
+        return try await analyze(.image(normalized), key: "img:" + digest, options: .standard, onFoods: onFoods)
     }
 
     private static func textCacheKey(_ normalizedText: String) -> String {
         SHA256.hash(data: Data(normalizedText.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    private func analyze(_ input: Input, key: String?, options: AnalysisOptions) async throws -> MealAnalysisResult {
+    private func analyze(
+        _ input: Input, key: String?, options: AnalysisOptions, onFoods: @escaping FoodsSoFar = { _ in }
+    ) async throws -> MealAnalysisResult {
         let totalStart = Date()
         var route = RoutingTrace(
             cacheKeyPrefix8: key.map { String($0.prefix(8)) } ?? "skipped-short",
@@ -458,7 +482,7 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
             ? try WeeklyModelAnalysisLimit.shared.reserve(isPro: isPro)
             : nil
         do {
-            let raw = try await Self.request(input, using: model.service)
+            let raw = try await Self.request(input, using: model.service, onFoods: onFoods)
             var result = Self.reconcile(raw)
             let modelRoute = Layer3Route(
                 model: result.modelName ?? fallbackModel,
@@ -518,6 +542,11 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
 
             // She closed the page or stopped it. That is not a failure.
             if error is CancellationError || Task.isCancelled { throw error }
+            if error is NoFoodFound {
+                route.finalSource = "no_food"
+                Self.report(input, route: "no_food", since: totalStart, items: 0)
+                throw NoFoodFound(isPhoto: input.textValue == nil)
+            }
             let unavailable = AnalysisUnavailable(error)
 
             if case .image(let imageData) = input {
@@ -615,7 +644,8 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
     private static func request(
         _ input: Input,
         using service: AIService,
-        backgroundRefine: Bool = false
+        backgroundRefine: Bool = false,
+        onFoods: @escaping FoodsSoFar = { _ in }
     ) async throws -> MealAnalysisResult {
         if backgroundRefine, let gemini = service as? GeminiAIService {
             switch input {
@@ -625,7 +655,7 @@ final class AnalysisPipeline: AIService, @unchecked Sendable {
         }
         switch input {
         case .text(let text): return try await service.analyzeMealText(text)
-        case .image(let data): return try await service.analyzeMealImage(data)
+        case .image(let data): return try await service.analyzeMealImage(data, onFoods: onFoods)
         }
     }
 

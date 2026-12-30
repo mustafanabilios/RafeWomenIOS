@@ -1760,7 +1760,11 @@ final class CameraSessionController: NSObject, ObservableObject, AVCapturePhotoC
             self.captureCompletion = completion
             self.captureLock.unlock()
             self.matchPhotoToPreview()
-            self.photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
+            // It is read at 768 points: what counts is having it now, not one
+            // more pass over the noise.
+            let settings = AVCapturePhotoSettings()
+            settings.photoQualityPrioritization = .speed
+            self.photoOutput.capturePhoto(with: settings, delegate: self)
         }
     }
 

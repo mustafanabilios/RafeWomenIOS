@@ -23,7 +23,7 @@ enum RafeRehearsal {
 
     enum Screen: String, CaseIterable {
         case onboarding, season, aboutYou, naming, yourDays, yourTarget, planSeed, planReveal
-        case home, stage, water, history, target, add, typing, review, adjust, rough, saving
+        case home, stage, water, history, target, add, typing, photo, review, adjust, rough, saving
         case insights, garden, macros, weight, rhythm
         case you, logWeight, levels, plans, resting
 
@@ -196,6 +196,41 @@ enum RafeRehearsal {
         draft.fiberGrams = 8
         draft.analysisStatus = .analyzed
         return draft
+    }
+
+    /// The same plate as she would have photographed it, drawn: a simulator
+    /// has no camera, and a real photo would be somebody's.
+    static var platePhoto: UIImage {
+        let size = CGSize(width: 900, height: 1200)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            func oval(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ color: UIColor) {
+                color.setFill()
+                context.cgContext.fillEllipse(in: CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height))
+            }
+            UIColor(red: 0.45, green: 0.31, blue: 0.21, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor(red: 0.40, green: 0.27, blue: 0.18, alpha: 1).setFill()
+            for plank in stride(from: CGFloat(0), to: size.height, by: 240) {
+                context.fill(CGRect(x: 0, y: plank, width: size.width, height: 6))
+            }
+            oval(450, 520, 760, 760, UIColor(white: 0.93, alpha: 1))
+            oval(450, 510, 720, 720, UIColor(white: 0.99, alpha: 1))
+            oval(450, 510, 540, 540, UIColor(white: 0.96, alpha: 1))
+            oval(370, 420, 330, 170, UIColor(red: 0.95, green: 0.55, blue: 0.42, alpha: 1))
+            for line in 0..<4 {
+                oval(270 + CGFloat(line) * 65, 420, 10, 130, UIColor(red: 0.99, green: 0.74, blue: 0.62, alpha: 1))
+            }
+            oval(580, 560, 230, 210, UIColor(red: 0.72, green: 0.55, blue: 0.38, alpha: 1))
+            for piece in 0..<7 {
+                let turn = CGFloat(piece) * 0.9
+                oval(360 + cos(turn) * 75, 630 + sin(turn) * 55, 74, 58,
+                     piece % 2 == 0 ? UIColor(red: 0.42, green: 0.62, blue: 0.30, alpha: 1)
+                                    : UIColor(red: 0.90, green: 0.42, blue: 0.22, alpha: 1))
+            }
+        }
     }
 
     /// The same plate when nobody could be asked.

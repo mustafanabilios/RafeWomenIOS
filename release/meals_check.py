@@ -37,6 +37,9 @@ MEALS = [
     ("chicken caesar salad without croutons", (250, 750), (1, 5), {}),
     ("a slice of pizza and 330 ml cola", (350, 560), (2, 2), {"cola": {"c": (33, 42), "p": (0, 1)}}),
     ("قطعتين كنافة", (450, 1100), (1, 1), {}),
+    # Not a meal: Rafe says so instead of making one up.
+    ("asdf jkl", (0, 0), (0, 0), {}),
+    ("صباح الخير كيفك اليوم", (0, 0), (0, 0), {}),
     ("greek yogurt with honey and 5 walnuts", (180, 480), (3, 3), {"honey": {"p": (0, 1), "f": (0, 1)}}),
 ]
 

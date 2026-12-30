@@ -40,7 +40,6 @@ struct MealDraft: Hashable {
     var analysisConfidence: Double? = nil
     var analysisRefinementID: UUID? = nil
     var analysisIsModelGenerated: Bool = false
-    var analysisFinalSource: String? = nil
     var analysisRefreshToken: UUID? = nil
     /// Nobody could be asked: the numbers come from Rafe's own short food list.
     var isRoughGuess = false

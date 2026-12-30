@@ -94,7 +94,7 @@
   },
   "testflight": {
     "all_groups": false,
-    "what_to_test": "Rafe 1.0.10, round 1: how a meal gets in. 1) Type a meal with two or three foods (try: two eggs, half a pita and labneh). Each food should have its own amount and its own calories. 2) In the review, tap a food: minus, plus, and the bin. The total and protein, carbs and fat must follow. Take one out, then Put it back. 3) Move the serving size: the amounts beside the foods must follow too. 4) Analyze a few meals in a row and notice how long you wait. 5) Turn on Airplane mode and analyze: Rafe should say it couldn't get an estimate, or show A rough guess with Try again. Turn it off and press Try again. 6) A photo in Airplane mode: Try again must use the same photo. 7) After updating, What's New shows once."
+    "what_to_test": "Rafe 1.0.10, round 2: the camera. 1) Open Camera and tap the button: the picture is taken at that moment, and your own photo stays on the page. 2) Watch the foods: each one is written on the photo with its amount and calories as soon as Rafe reads it, and the total climbs. Then the plate opens by itself, without a page in between. 3) Photograph something that is not food (a cup without a drink, a keyboard): Rafe should say No food in this photo and offer New photo. 4) Go back from the review to the camera: it must be ready for another photo. 5) Choose a photo from your library instead. 6) Try a plate with four or five foods and notice how long you wait, and tell me if a food is missing or an amount is far off. 7) Type words that are not food, like asdf: Rafe should ask you to name what you had. From round 1: tap a food in the review for minus, plus and the bin."
   },
   "display_type": "APP_IPHONE_67",
   "screenshot_sets": {

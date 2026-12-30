@@ -23,18 +23,17 @@ struct PetalRing: View {
 }
 
 struct GardenCameraOverlay: View {
-    var onCapture: (UIImage) -> Void
+    /// A photo from her library, as it is stored.
+    var onPick: (Data) -> Void
     var onShutter: () -> Void
     var onDescribe: () -> Void
     var onDismiss: () -> Void
     var torchOn: Bool
     var onTorch: () -> Void
-    var grabImage: () -> UIImage?
     var isActive: Bool = true
     var hasTorch: Bool = true
 
     @State private var blinking = false
-    @State private var flew = false
     @State private var echoOn = false
     @State private var isCapturing = false
     @State private var tipIndex = 0
@@ -43,8 +42,7 @@ struct GardenCameraOverlay: View {
     @State private var showingPicker = false
     @State private var loadingPick = false
     @State private var loadingPulse = false
-    @State private var echoMessage = "the meadow saw your plate 🌿"
-    @Namespace private var ns
+    @State private var echoMessage = ""
     @Environment(\.accessibilityReduceMotion) private var reduce
     private let tips = ["natural light flatters the plate…",
                         "straight from above, blooms read best…",
@@ -85,7 +83,6 @@ struct GardenCameraOverlay: View {
                         .minimumScaleFactor(0.78)
                         .position(x: photoCenterX, y: g.size.height - 108)
                     shutter.position(x: g.size.width / 2, y: g.size.height - 150)
-                    thumbBox.position(x: g.size.width - 46, y: g.size.height - 150)
                     Button(action: onDescribe) {
                         Text("or describe it in words").lineLimit(1).minimumScaleFactor(0.8)
                             .font(.themeSerif(size: 12.5, weight: .semibold).italic())
@@ -114,7 +111,6 @@ struct GardenCameraOverlay: View {
             .onChange(of: isActive) { _, active in
                 if !active {
                     blinking = false
-                    flew = false
                     echoOn = false
                     isCapturing = false
                 }
@@ -133,11 +129,11 @@ struct GardenCameraOverlay: View {
                         showingPicker = false
                     }
                     guard let data = try? await item.loadTransferable(type: Data.self),
-                          let image = UIImage(data: data) else {
+                          MealImageNormalizer.reduced(data, longestSide: 64) != nil else {
                         echo("that photo couldn't be read — try another one.")
                         return
                     }
-                    onCapture(image)
+                    onPick(data)
                 }
             }
             .onChange(of: loadingPick) { _, isLoading in
@@ -235,9 +231,6 @@ struct GardenCameraOverlay: View {
                     .frame(width: 58, height: 58)
                     .scaleEffect(blinking ? 0.9 : 1)
                     .shadow(color: Color.rafeStroke.opacity(0.45), radius: 8, y: 4)
-                if !flew {
-                    Color.clear.matchedGeometryEffect(id: "cap", in: ns)
-                }
             }.frame(width: 86, height: 86)
         }
         .buttonStyle(.plain)
@@ -245,39 +238,15 @@ struct GardenCameraOverlay: View {
         .accessibilityLabel("Take photo")
     }
 
-    private var thumbBox: some View {
-        Group {
-            if flew {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.rafeOat)
-                    .overlay(Image(systemName: "leaf.fill").foregroundStyle(Color.rafeBrand.opacity(0.6)))
-                    .frame(width: 52, height: 52)
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.rafeLinen.opacity(0.85), lineWidth: 2))
-                    .matchedGeometryEffect(id: "cap", in: ns)
-            }
-        }
-    }
-
+    /// The picture is taken the moment she taps. The petals close around the
+    /// button while it happens, never before it.
     private func capture() {
-        guard !isCapturing, grabImage() != nil else { return }
+        guard !isCapturing else { return }
         isCapturing = true
+        onShutter()
         RafeFeedback.haptic(.rigid(0.4))
-        if reduce {
-            echoOn = false
-            onShutter()
-            return
-        }
+        guard !reduce else { return }
         blinking = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
-            blinking = false
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.82, blendDuration: 0.25)) {
-                flew = true
-                echoOn = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
-                echoOn = false
-                onShutter()
-            }
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { blinking = false }
     }
 }

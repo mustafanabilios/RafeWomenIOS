@@ -25,10 +25,16 @@ private enum HedgedEvent<Output: Sendable>: Sendable {
 }
 
 enum HedgedRace {
+    /// - Parameters:
+    ///   - isUnderway: true once a runner is already saying something. It gets one
+    ///     head start more to finish before the next is asked.
+    ///   - isFinal: a failure that is an answer in itself; nobody else is asked.
     static func run<Candidate: Sendable, Output: Sendable>(
         _ candidates: [Candidate],
         headStart: TimeInterval,
         deadline: TimeInterval,
+        isUnderway: @escaping @Sendable () -> Bool = { false },
+        isFinal: @escaping @Sendable (any Error) -> Bool = { _ in false },
         work: @escaping @Sendable (Candidate) async throws -> Output
     ) async throws -> Output {
         try await withThrowingTaskGroup(of: HedgedEvent<Output>.self) { group in
@@ -40,6 +46,7 @@ enum HedgedRace {
             var running = 0
             var errors: [any Error] = []
             var startsNext = true
+            var waitedOnceMoreFor: Int?
 
             while true {
                 if startsNext, next < candidates.count {
@@ -69,12 +76,25 @@ enum HedgedRace {
                     group.cancelAll()
                     return output
                 case .failure(let error):
+                    if isFinal(error) {
+                        group.cancelAll()
+                        throw error
+                    }
                     running -= 1
                     errors.append(error)
                     startsNext = true
                 case .silence(let turn):
                     // Only the newest one's silence counts.
-                    startsNext = turn == next - 1
+                    guard turn == next - 1 else { continue }
+                    if isUnderway(), waitedOnceMoreFor != turn {
+                        waitedOnceMoreFor = turn
+                        group.addTask {
+                            try await Task.sleep(for: .seconds(headStart))
+                            return .silence(turn: turn)
+                        }
+                    } else {
+                        startsNext = true
+                    }
                 case .timeUp:
                     group.cancelAll()
                     throw HedgedRaceFailure(errors: errors, ranOutOfTime: true)

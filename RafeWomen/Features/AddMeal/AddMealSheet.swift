@@ -19,7 +19,6 @@ struct AddMealSheet: View {
 
     private enum Route: Hashable {
         case camera
-        case scan
         case savedMeals
         case manualEntry
         case barcodeScanner
@@ -243,10 +242,6 @@ struct AddMealSheet: View {
                         // same as the barcode screen's escape hatch.
                         path.removeLast()
                     }
-                case .scan:
-                    ScanPhotoView(service: analysisService) { draft in
-                        receiveCapturedDraft(draft, message: "A photo of my meal", icon: "photo")
-                    }
                 case .savedMeals:
                     SavedMealsView { draft in
                         pushReview(draft)
@@ -351,6 +346,7 @@ struct AddMealSheet: View {
                         switch RafeRehearsal.screen {
                         case .review, .adjust, .saving: pushReview(RafeRehearsal.draft)
                         case .rough: pushReview(RafeRehearsal.roughDraft)
+                        case .photo: path.append(.camera)
                         default: break
                         }
                     }
@@ -1243,10 +1239,6 @@ struct AddMealSheet: View {
                 deniedPermission = .camera
             }
         }
-    }
-
-    private func openPhotoLibrary() {
-        path.append(.scan)
     }
 
     /// The barcode entry point opens the real scanner now: the layered

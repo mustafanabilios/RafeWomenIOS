@@ -18,6 +18,12 @@ enum WhatsNewContent {
 
     static let highlights: [WhatsNewHighlight] = [
         WhatsNewHighlight(
+            id: "photo",
+            symbol: "camera",
+            title: "Your photo answers right away",
+            detail: "One tap takes the picture, and each food is written on it as soon as Rafe sees it. No food in the photo? It says so."
+        ),
+        WhatsNewHighlight(
             id: "one-food",
             symbol: "plusminus",
             title: "Change one food, not the whole meal",
@@ -27,7 +33,7 @@ enum WhatsNewContent {
             id: "own-numbers",
             symbol: "list.bullet",
             title: "Every food has its own numbers",
-            detail: "Its amount, calories, protein, carbs and fat. Rafe also tells you what it had to guess, so you know what to check."
+            detail: "Its amount, calories, protein, carbs and fat, and a note on what Rafe had to guess."
         ),
         WhatsNewHighlight(
             id: "sooner",

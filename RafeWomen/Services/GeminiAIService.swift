@@ -29,11 +29,14 @@ struct GeminiAIService: AIService {
         "gemini-3.1-flash-lite",
         "gemini-3.5-flash"
     ]
-    // Strongest eyes first, but only with a short head start.
+    // Chosen on weighed plates (release/photos_check.py, 30 Dec 2026): the two lite
+    // models were 13% off in the middle, in about two seconds. 3.5 flash took
+    // fourteen and left two plates of eight unanswered, so it comes last.
     private static let imageModels = [
-        "gemini-3.5-flash",
+        "gemini-3.1-flash-lite",
         "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite"
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash"
     ]
     private static let excludedModelFragments = [
         "-tts", "-transcribe", "omni", "computer-use", "robotics", "lyria",
@@ -136,7 +139,7 @@ struct GeminiAIService: AIService {
         let deadline: TimeInterval
 
         static let text = Patience(headStart: 2, deadline: 14)
-        static let photo = Patience(headStart: 4, deadline: 28)
+        static let photo = Patience(headStart: 3, deadline: 28)
         static let background = Patience(headStart: 8, deadline: 30)
     }
 
@@ -160,11 +163,16 @@ struct GeminiAIService: AIService {
     }
 
     func analyzeMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
-        return try await performFast(prompt: Self.basePrompt, imageData: imageData,
+        try await analyzeMealImage(imageData, onFoods: { _ in })
+    }
+
+    func analyzeMealImage(_ imageData: Data, onFoods: @escaping FoodsSoFar) async throws -> MealAnalysisResult {
+        return try await performFast(prompt: Self.basePrompt + "\n\n" + Self.photoPrompt, imageData: imageData,
                                      mimeType: "image/jpeg",
                                      models: Self.usableModels(Self.imageModels, image: true),
                                      patience: .photo,
-                                     trace: .text)
+                                     trace: .text,
+                                     onFoods: onFoods)
     }
 
     func refineMealText(_ text: String) async throws -> MealAnalysisResult {
@@ -175,7 +183,7 @@ struct GeminiAIService: AIService {
     }
 
     func refineMealImage(_ imageData: Data) async throws -> MealAnalysisResult {
-        return try await performFast(prompt: Self.basePrompt, imageData: imageData,
+        return try await performFast(prompt: Self.basePrompt + "\n\n" + Self.photoPrompt, imageData: imageData,
                                      mimeType: "image/jpeg",
                                      models: ["gemini-3.5-flash"], patience: .background, trace: .backgroundRefine)
     }
@@ -188,7 +196,8 @@ struct GeminiAIService: AIService {
         mimeType: String?,
         models: [String],
         patience: Patience,
-        trace: DiagnosticTrace
+        trace: DiagnosticTrace,
+        onFoods: FoodsSoFar? = nil
     ) async throws -> MealAnalysisResult {
         Self.beginAttemptLog()
         guard let apiKey = ApiKeyManager.shared.get(key: Self.keyName), !apiKey.isEmpty else {
@@ -218,11 +227,25 @@ struct GeminiAIService: AIService {
         ]
         let hasImage = imageData != nil
 
+        let floor = onFoods.map { ReadingFloor(onFoods: $0) }
         return try await HedgedRace.run(
-            models, headStart: patience.headStart, deadline: patience.deadline
+            models, headStart: patience.headStart, deadline: patience.deadline,
+            isUnderway: { floor?.isTaken ?? false },
+            isFinal: { $0 is NoFoodFound }
         ) { model in
-            try await ask(model: model, apiKey: apiKey, body: body, hasImage: hasImage,
-                          requestTimeout: patience.deadline, trace: trace)
+            let reader = UUID()
+            var speak: FoodsSoFar?
+            if let floor { speak = { foods in floor.say(foods, as: reader) } }
+            do {
+                return try await ask(
+                    model: model, apiKey: apiKey, body: body, hasImage: hasImage,
+                    requestTimeout: patience.deadline, trace: trace,
+                    onFoods: speak
+                )
+            } catch {
+                floor?.leave(reader)
+                throw error
+            }
         }
     }
 
@@ -233,7 +256,8 @@ struct GeminiAIService: AIService {
         body: [String: Any],
         hasImage: Bool,
         requestTimeout: TimeInterval,
-        trace: DiagnosticTrace
+        trace: DiagnosticTrace,
+        onFoods: FoodsSoFar?
     ) async throws -> MealAnalysisResult {
         func without(_ keys: [String]) -> [String: Any] {
             var plainer = body
@@ -244,10 +268,10 @@ struct GeminiAIService: AIService {
         }
         do {
             return try await sendOnce(model: model, apiKey: apiKey, body: body,
-                                      requestTimeout: requestTimeout, trace: trace)
+                                      requestTimeout: requestTimeout, trace: trace, onFoods: onFoods)
         } catch is ThinkingNotSupported {
             return try await sendOnce(model: model, apiKey: apiKey, body: without(["thinkingConfig"]),
-                                      requestTimeout: requestTimeout, trace: trace)
+                                      requestTimeout: requestTimeout, trace: trace, onFoods: onFoods)
         } catch let refused as GeminiHTTPFailure where hasImage && refused.httpStatus == 400 {
             return try await sendOnce(model: model, apiKey: apiKey,
                                       body: without(["responseSchema", "responseMimeType"]),
@@ -411,9 +435,11 @@ struct GeminiAIService: AIService {
         apiKey: String,
         body: [String: Any],
         requestTimeout: TimeInterval = 4,
-        trace: DiagnosticTrace = .none
+        trace: DiagnosticTrace = .none,
+        onFoods: FoodsSoFar? = nil
     ) async throws -> MealAnalysisResult {
-        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")
+        let way = onFoods == nil ? "generateContent" : "streamGenerateContent?alt=sse"
+        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):\(way)")
         guard let url else { throw AnalysisError.requestFailed("Could not build the request.") }
 
         var request = URLRequest(url: url)
@@ -427,7 +453,11 @@ struct GeminiAIService: AIService {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            if let onFoods {
+                (data, response) = try await readInPieces(request, onFoods: onFoods)
+            } else {
+                (data, response) = try await session.data(for: request)
+            }
         } catch {
             let elapsed = Int(Date().timeIntervalSince(startedAt) * 1000)
             Self.logLayer3Invocation(model: model, status: "none", milliseconds: elapsed)
@@ -464,6 +494,8 @@ struct GeminiAIService: AIService {
                 result.modelHTTPStatus = http.statusCode
                 result.modelLatencyMilliseconds = elapsed
                 return result
+            } catch let nothing as NoFoodFound {
+                throw nothing
             } catch {
                 throw GeminiHTTPFailure(message: error.localizedDescription, modelName: model,
                                         httpStatus: http.statusCode, latencyMilliseconds: elapsed, rawBody: rawBody)
@@ -493,6 +525,21 @@ struct GeminiAIService: AIService {
             .flatMap { (0...10).contains($0) ? $0 : nil }
         throw TransientFailure(message: message, retryAfter: retryAfter, statusCode: http.statusCode,
                                modelName: model, latencyMilliseconds: elapsed)
+    }
+
+    /// The same request, read line by line as the server writes it.
+    private func readInPieces(_ request: URLRequest, onFoods: FoodsSoFar) async throws -> (Data, URLResponse) {
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            var refusal = Data()
+            for try await byte in bytes { refusal.append(byte) }
+            return (refusal, response)
+        }
+        var reply = StreamedReply()
+        for try await line in bytes.lines where line.hasPrefix("data:") {
+            if let foods = reply.take(Data(line.dropFirst(5).utf8)) { onFoods(foods) }
+        }
+        return (reply.whole, response)
     }
 
     private struct ThinkingNotSupported: Error {}
@@ -697,7 +744,7 @@ struct GeminiAIService: AIService {
     often Arabic dialect or English) or a food photo. Output ONLY JSON per schema.
     items: one line per food she would name herself, at most 8. A cooked dish is one
     line; never list a dish and its ingredients both. Ignore anything she says she
-    left out.
+    left out. If there is nothing to eat or drink in it, items is [].
     n: the food, short, in the language she wrote in (English for a photo).
     q: the amount eaten. Always start with digits, also for words like "half" or
     Arabic duals: "150 g", "330 ml", "2 pieces", "0.5 cup". Don't repeat the food's
@@ -715,8 +762,7 @@ struct GeminiAIService: AIService {
     /// Follows the prompt above when she sends a photo.
     // release/photos_check.py reads it from here and tries it on weighed plates.
     private static let photoPrompt = """
-    This is a photo she took of her meal. List only food and drink you can see. If there
-    is none in it, answer with items: [].
+    This is a photo she took of her meal. List only food and drink you can see.
     Estimate each amount in grams from its size next to the plate; count what can be
     counted.
     note: the amount you are least sure of, so she can check it.
@@ -813,6 +859,7 @@ struct GeminiAIService: AIService {
             throw AnalysisError.requestFailed("The analyzer returned something unreadable. Try again.")
         }
         let items = foods(from: rawItems)
+        if rawItems.isEmpty { throw NoFoodFound() }
         guard !items.isEmpty else {
             throw AnalysisError.requestFailed("The analyzer returned an unclear estimate. Try rephrasing the meal.")
         }
