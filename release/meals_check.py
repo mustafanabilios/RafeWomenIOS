@@ -40,6 +40,7 @@ MEALS = [
     # Not a meal: Rafe says so instead of making one up.
     ("asdf jkl", (0, 0), (0, 0), {}),
     ("صباح الخير كيفك اليوم", (0, 0), (0, 0), {}),
+    ("كاسة مي", (0, 5), (1, 1), {}),
     ("greek yogurt with honey and 5 walnuts", (180, 480), (3, 3), {"honey": {"p": (0, 1), "f": (0, 1)}}),
 ]
 

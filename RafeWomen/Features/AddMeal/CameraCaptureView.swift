@@ -165,7 +165,9 @@ struct CameraCaptureView: View {
     }
 
     private func read(_ data: Data) {
+        // Stopping the camera puts its light out too.
         session.stop()
+        isTorchOn = false
         if lastPhoto != data { still = nil }
         lastPhoto = data
         turn += 1
@@ -210,7 +212,6 @@ struct CameraCaptureView: View {
                 var draft = MealDraft(analysis: result, source: .camera)
                 draft.imageLocalIdentifier = identifier
                 foods = written(result.items)
-                session.setTorch(false)
                 RafeFeedback.haptic(.success)
                 UIAccessibility.post(
                     notification: .announcement,
