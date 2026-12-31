@@ -628,22 +628,7 @@ struct MealReviewView: View {
 
     private func rememberBarcodeMeal(using savedDraft: MealDraft) {
         guard let code = savedDraft.barcodeCode else { return }
-        let itemGrams = savedDraft.items.compactMap { item in
-            item.portionDescription.flatMap { RootNorm.grams(in: $0) }
-        }.reduce(0, +)
-        let grams = RootNorm.grams(in: savedDraft.notes)
-            ?? RootNorm.grams(in: savedDraft.title)
-            ?? savedDraft.barcodeGrams
-            ?? (itemGrams > 0 ? itemGrams : 100)
-        guard grams > 0, grams.isFinite else { return }
-        BarcodeMemory.remember(code, .init(
-            name: savedDraft.title,
-            kcalPer100: savedDraft.calories * 100 / grams,
-            p: savedDraft.proteinGrams * 100 / grams,
-            c: savedDraft.carbohydrateGrams * 100 / grams,
-            f: savedDraft.fatGrams * 100 / grams,
-            grams: grams
-        ))
+        BarcodeMemory.remember(code, savedDraft.barcodeMeal)
     }
 }
 

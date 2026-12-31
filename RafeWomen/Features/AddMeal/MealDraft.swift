@@ -68,6 +68,30 @@ struct MealDraft: Hashable {
         )
     }
 
+    /// What to remember under the pack's code: the amount as she confirmed it,
+    /// and its numbers per 100. The draft has to be the one that is saved,
+    /// with its totals at `servingMultiplier`.
+    var barcodeMeal: BarcodeMemory.Meal {
+        let written = items.compactMap { $0.portionDescription }.compactMap { RootNorm.grams(in: $0) }
+        // The foods first: they follow her thumb on the review page. A size in
+        // the name ("Bar 45 g") is the pack's, not hers, so it comes last.
+        let foods = written.count == items.count ? written.reduce(0, +) : 0
+        let once = foods > 0 ? foods
+            : barcodeGrams ?? RootNorm.grams(in: notes) ?? RootNorm.grams(in: title) ?? 100
+        let times = servingMultiplier.isFinite && servingMultiplier > 0 ? servingMultiplier : 1
+        let amount = once.isFinite && once > 0 ? once * times : 100
+        let measures = items.compactMap { FoodMeasure(written: $0.portionDescription) }
+        return BarcodeMemory.Meal(
+            name: title,
+            kcalPer100: calories * 100 / amount,
+            p: proteinGrams * 100 / amount,
+            c: carbohydrateGrams * 100 / amount,
+            f: fatGrams * 100 / amount,
+            grams: amount,
+            unit: measures.first?.rawValue
+        )
+    }
+
     /// Builds the stored meal once the user confirms the review.
     func makeMeal() -> Meal {
         Meal(

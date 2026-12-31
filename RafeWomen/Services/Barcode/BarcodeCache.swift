@@ -90,7 +90,9 @@ actor BarcodeCache {
 
     // MARK: - Writes
 
-    func store(_ product: BarcodeProduct) {
+    /// - Parameter gtin: the code that was asked for. The library answers short
+    ///   codes under another spelling, and then the next scan would miss it.
+    func store(_ product: BarcodeProduct, for gtin: String? = nil) {
         loadFromDiskIfNeeded()
         let entry = BarcodeCacheEntry(
             kind: .product,
@@ -98,7 +100,7 @@ actor BarcodeCache {
             source: product.source,
             fetchedAt: clock()
         )
-        write(entry, for: product.gtin)
+        write(entry, for: gtin ?? product.gtin)
     }
 
     func storeNotFound(for gtin: String) {

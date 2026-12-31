@@ -23,7 +23,7 @@ enum RafeRehearsal {
 
     enum Screen: String, CaseIterable {
         case onboarding, season, aboutYou, naming, yourDays, yourTarget, planSeed, planReveal
-        case home, stage, water, history, target, add, typing, photo, review, adjust, rough, saving
+        case home, stage, water, history, target, add, typing, photo, scanned, unknownCode, review, adjust, rough, saving
         case insights, garden, macros, weight, rhythm
         case you, logWeight, levels, plans, resting
 
@@ -231,6 +231,17 @@ enum RafeRehearsal {
                                     : UIColor(red: 0.90, green: 0.42, blue: 0.22, alpha: 1))
             }
         }
+    }
+
+    /// A drink from the food library, made up: a can, so it is counted in ml.
+    static var drink: BarcodeProduct {
+        BarcodeProduct(
+            gtin: "4006381333931", name: "Sparkling orange", brand: "Sunny", quantity: "330 ml",
+            servingSizeDescription: "250 ml", servingQuantityGrams: 250,
+            per100g: BarcodeNutrition(kcal: 42, proteinGrams: 0, carbohydrateGrams: 10.6, fatGrams: 0),
+            perServing: nil, source: .openFoodFacts, fetchedAt: .now,
+            packAmount: 330, packUnit: "ml", servingUnit: "ml"
+        )
     }
 
     /// The same plate when nobody could be asked.

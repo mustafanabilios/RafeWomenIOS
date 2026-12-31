@@ -64,23 +64,36 @@ struct OpenFoodFactsSource: BarcodeSource {
     private static let fields = [
         "code", "product_name", "product_name_ar", "product_name_en",
         "generic_name", "generic_name_ar", "generic_name_en",
-        "brands", "quantity", "serving_size", "serving_quantity",
+        "brands", "quantity", "product_quantity", "product_quantity_unit",
+        "serving_size", "serving_quantity", "serving_quantity_unit",
         "nutriments", "completeness", "last_modified_t",
         "countries_tags", "image_front_small_url",
     ].joined(separator: ",")
 
-    init(limiter: BarcodeRateLimiter = BarcodeRateLimiter()) {
+    /// - Parameter session: a stand-in for the tests.
+    init(limiter: BarcodeRateLimiter = BarcodeRateLimiter(), session: URLSession? = nil) {
         self.limiter = limiter
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 6
         config.timeoutIntervalForResource = 8
-        session = URLSession(configuration: config)
+        self.session = session ?? URLSession(configuration: config)
+    }
+
+    /// The library counts by address, and one address can be a whole street:
+    /// a "busy" is asked once more after a moment instead of reaching her.
+    private func answer(to request: URLRequest) async throws -> (Data, URLResponse) {
+        let first = try await session.data(for: request)
+        guard let http = first.1 as? HTTPURLResponse, [429, 503].contains(http.statusCode) else { return first }
+        let asked = http.value(forHTTPHeaderField: "Retry-After").flatMap { Double($0) } ?? 1
+        guard asked <= 3 else { return first }
+        try await Task.sleep(for: .seconds(max(0.5, asked)))
+        return try await session.data(for: request)
     }
 
     func lookup(_ gtin: String) async throws -> BarcodeProduct? {
         do {
             try await limiter.acquire(.openFoodFacts)
-            let (data, response) = try await session.data(for: Self.productRequest(gtin))
+            let (data, response) = try await answer(to: Self.productRequest(gtin))
             let http = response as? HTTPURLResponse
             await limiter.recordResult(
                 .openFoodFacts,
@@ -171,7 +184,10 @@ struct OpenFoodFactsSource: BarcodeSource {
             fetchedAt: fetchedAt,
             lastModified: product.lastModifiedT.map { Date(timeIntervalSince1970: TimeInterval($0)) },
             completeness: product.completeness,
-            imageURL: product.imageFrontSmallURL.flatMap(URL.init(string:))
+            imageURL: product.imageFrontSmallURL.flatMap(URL.init(string:)),
+            packAmount: product.productQuantity,
+            packUnit: product.productQuantityUnit,
+            servingUnit: product.servingQuantityUnit
         )
         record.needsReview = BarcodeQuality.needsReview(record)
         return record
@@ -245,6 +261,9 @@ struct BarcodeOffProduct: Decodable {
     var quantity: String?
     var servingSize: String?
     var servingQuantity: Double?
+    var servingQuantityUnit: String?
+    var productQuantity: Double?
+    var productQuantityUnit: String?
     var nutriments: BarcodeOffNutriments?
     var completeness: Double?
     var lastModifiedT: Int?
@@ -262,6 +281,9 @@ struct BarcodeOffProduct: Decodable {
         case brands, quantity
         case servingSize = "serving_size"
         case servingQuantity = "serving_quantity"
+        case servingQuantityUnit = "serving_quantity_unit"
+        case productQuantity = "product_quantity"
+        case productQuantityUnit = "product_quantity_unit"
         case nutriments, completeness
         case lastModifiedT = "last_modified_t"
         case countriesTags = "countries_tags"
@@ -283,6 +305,9 @@ struct BarcodeOffProduct: Decodable {
         servingSize = try? container.decodeIfPresent(String.self, forKey: .servingSize)
         // Numbers arrive as digits or numeric strings across OFF mirrors.
         servingQuantity = container.lossyDouble(forKey: .servingQuantity)
+        servingQuantityUnit = try? container.decodeIfPresent(String.self, forKey: .servingQuantityUnit)
+        productQuantity = container.lossyDouble(forKey: .productQuantity)
+        productQuantityUnit = try? container.decodeIfPresent(String.self, forKey: .productQuantityUnit)
         nutriments = try? container.decodeIfPresent(BarcodeOffNutriments.self, forKey: .nutriments)
         completeness = container.lossyDouble(forKey: .completeness)
         lastModifiedT = container.lossyInt(forKey: .lastModifiedT)
@@ -494,7 +519,8 @@ struct USDABrandedSource: BarcodeSource {
             fetchedAt: fetchedAt,
             lastModified: nil,
             completeness: nil,
-            imageURL: nil
+            imageURL: nil,
+            servingUnit: food.servingSizeUnit
         )
         record.needsReview = BarcodeQuality.needsReview(record)
         return record

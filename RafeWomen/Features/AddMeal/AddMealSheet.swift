@@ -259,17 +259,17 @@ struct AddMealSheet: View {
                                 path.removeLast()
                             }
                         },
-                        onAdd: { name, kcal, protein, carbs, fat, grams in
+                        onAdd: { food in
                             let meal = Meal(
                                 createdAt: entryDate ?? .now,
                                 mealType: selectedMealType,
-                                title: name,
-                                calories: kcal,
-                                proteinGrams: protein,
-                                carbohydrateGrams: carbs,
-                                fatGrams: fat,
+                                title: food.name,
+                                calories: food.kcal,
+                                proteinGrams: food.protein,
+                                carbohydrateGrams: food.carbs,
+                                fatGrams: food.fat,
                                 source: .barcode,
-                                notes: "\(Int(grams)) g"
+                                notes: food.amountText
                             )
                             do { try MealReviewView.log(meal, in: modelContext); RafeFeedback.moment(.light(0.8), .save) } catch { }
                             path.removeAll()
@@ -347,6 +347,7 @@ struct AddMealSheet: View {
                         case .review, .adjust, .saving: pushReview(RafeRehearsal.draft)
                         case .rough: pushReview(RafeRehearsal.roughDraft)
                         case .photo: path.append(.camera)
+                        case .scanned, .unknownCode: path.append(.barcodeScanner)
                         default: break
                         }
                     }

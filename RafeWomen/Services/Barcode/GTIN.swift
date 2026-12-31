@@ -40,7 +40,11 @@ enum GTINNormalizer {
             if isValidCheckDigit(withoutIndicator) {
                 return withoutIndicator
             }
-            return isValidCheckDigit(digits) ? String(digits.suffix(13)) : nil
+            // A carton's number has its own check digit; the pack inside
+            // needs its own as well, or no library knows it.
+            guard isValidCheckDigit(digits) else { return nil }
+            let body = String(withoutIndicator.dropLast())
+            return (0...9).lazy.map { body + String($0) }.first(where: isValidCheckDigit)
         default:
             return nil
         }

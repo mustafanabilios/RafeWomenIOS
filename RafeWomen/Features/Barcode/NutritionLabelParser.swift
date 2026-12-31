@@ -24,6 +24,8 @@ struct ParsedNutritionLabel: Equatable, Sendable {
     var carbs: Double?
     var fat: Double?
     var fiber: Double?
+    /// The table counts per 100 ml: a drink.
+    var isLiquid = false
     /// Field keys the form should highlight: kcal, protein, carbs, fat, fiber.
     var lowConfidence: Set<String> = []
 
@@ -90,6 +92,8 @@ enum NutritionLabelParser {
             label.basis = .perServing
         }
         label.servingGrams = servingGrams
+        label.isLiquid = rowTexts.contains { contains($0, anyOf: ["100 ml", "100ml", "100 مل"]) }
+            && !rowTexts.contains { contains($0, anyOf: ["100 g", "100g", "100 غ", "100 جم"]) }
 
         for row in rowTexts {
             // Basis headers and their numbers never become nutrients.
@@ -341,7 +345,7 @@ enum NutritionLabelParser {
     private static let fiberWords = ["fibre", "fiber", "dietary fiber", "ألياف", "الألياف"]
 
     private static let per100gPatterns = [
-        "100 g", "100g", "100 ml", "per 100", "لكل 100", "100 غ", "100 جم", "100 غرام",
+        "100 g", "100g", "100 ml", "100ml", "100 مل", "per 100", "لكل 100", "100 غ", "100 جم", "100 غرام",
     ]
     private static let servingMarkers = ["per serving", "serving size", "لكل حصة", "حجم الحصة", "الحصة"]
 

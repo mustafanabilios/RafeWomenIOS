@@ -8,6 +8,12 @@ import PhotosUI
 /// call runs on `sessionQueue`.
 final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate, AVCapturePhotoCaptureDelegate {
     var onCode: (String) -> Void = { _ in }
+    /// Codes are in view, but none of them is a food's: usually the QR beside it.
+    var onOtherCode: () -> Void = {}
+    private var lastOtherCode = Date.distantPast
+    /// A short code read once. Eight digits are easily misread from a shiny
+    /// pack, so they count when they are read twice.
+    private var shortCode: String?
     private let session = AVCaptureSession()
     private let meta = AVCaptureMetadataOutput()
     private let photoOutput = AVCapturePhotoOutput()
@@ -58,7 +64,8 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
         session.addOutput(meta)
         meta.setMetadataObjectsDelegate(self, queue: sessionQueue)
         // AVFoundation reports UPC-A as EAN-13; UPC-E is named `.upce` in its API.
-        let supportedTypes: [AVMetadataObject.ObjectType] = [.ean13, .ean8, .upce, .code128, .code39, .qr]
+        // QR only for the new packs that carry the product number in one.
+        let supportedTypes: [AVMetadataObject.ObjectType] = [.ean13, .ean8, .upce, .itf14, .code128, .qr]
         meta.metadataObjectTypes = meta.availableMetadataObjectTypes.filter { type in
             supportedTypes.contains { $0.rawValue == type.rawValue }
         }
@@ -69,7 +76,17 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
             if session.canSetSessionPreset(.photo) { session.sessionPreset = .photo }
         }
         self.device = device
+        focusOnPacks(device)
         return true
+    }
+
+    /// Everything read here is in her hand: the lens doesn't have to look for
+    /// the far wall first.
+    private func focusOnPacks(_ device: AVCaptureDevice) {
+        guard (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        if device.isAutoFocusRangeRestrictionSupported { device.autoFocusRangeRestriction = .near }
+        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
     }
 
     /// Phones whose main camera can't focus close (most Pro models since the
@@ -111,6 +128,7 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
             if self.armToken != armToken {
                 self.armToken = armToken
                 self.holding = false
+                self.shortCode = nil
             }
             let modeChanged = self.forLabels != forLabels
             self.isActive = active
@@ -131,7 +149,12 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
             } else if modeChanged {
                 self.applyZoom(forLabels ? 1 : self.zoomForCodes)
             }
-            if !self.session.isRunning { self.session.startRunning() }
+            if !self.session.isRunning {
+                self.session.startRunning()
+                // Where codes are looked for is measured through the running
+                // picture; before it runs there is nothing to measure.
+                DispatchQueue.main.async { [weak self] in self?.view.setNeedsLayout() }
+            }
             self.applyTorch(torch)
         }
     }
@@ -171,20 +194,33 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
         super.viewDidLayoutSubviews()
         preview.frame = view.bounds
         let rect = preview.metadataOutputRectConverted(
-            fromLayerRect: view.bounds.insetBy(dx: view.bounds.width * 0.16,
-                                                dy: view.bounds.height * 0.30)
+            fromLayerRect: view.bounds.insetBy(dx: view.bounds.width * 0.06,
+                                                dy: view.bounds.height * 0.20)
         )
         sessionQueue.async { [weak self] in
-            guard let self, self.configured else { return }
+            guard let self, self.configured, rect.width > 0.1, rect.height > 0.1 else { return }
             self.meta.rectOfInterest = rect
         }
     }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject],
                         from connection: AVCaptureConnection) {
-        guard isActive, !isPaused, readsCodes, !holding,
-              let machineCode = objects.first as? AVMetadataMachineReadableCodeObject,
-              let code = machineCode.stringValue, !code.isEmpty else { return }
+        guard isActive, !isPaused, readsCodes, !holding else { return }
+        let seen = objects.compactMap { object -> ScannedCode.Seen? in
+            guard let text = (object as? AVMetadataMachineReadableCodeObject)?.stringValue, !text.isEmpty else { return nil }
+            return ScannedCode.Seen(text: text, distance: hypot(object.bounds.midX - 0.5, object.bounds.midY - 0.5))
+        }
+        guard let code = ScannedCode.food(among: seen) else {
+            if !seen.isEmpty, Date().timeIntervalSince(lastOtherCode) > 2 {
+                lastOtherCode = Date()
+                DispatchQueue.main.async { [weak self] in self?.onOtherCode() }
+            }
+            return
+        }
+        if code.count == 8, code != shortCode {
+            shortCode = code
+            return
+        }
         holding = true
         DispatchQueue.main.async { [weak self] in
             RafeFeedback.haptic(.rigid(0.5))
@@ -202,6 +238,7 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
 
 struct ScannerPreview: UIViewControllerRepresentable {
     var onCode: (String) -> Void
+    var onOtherCode: () -> Void = {}
     var isActive: Bool = true
     var isPaused: Bool = false
     var armToken: UUID
@@ -236,6 +273,7 @@ struct ScannerPreview: UIViewControllerRepresentable {
 
     private func apply(to viewController: ScannerVC) {
         viewController.onCode = onCode
+        viewController.onOtherCode = onOtherCode
         viewController.updateCamera(active: isActive, paused: isPaused, armToken: armToken,
                                     readsCodes: readsCodes, forLabels: forLabels, torch: torchOn)
     }
@@ -247,13 +285,23 @@ struct ScannerPreview: UIViewControllerRepresentable {
 }
 
 enum BarcodeMemory {
-    struct Meal: Codable { var name: String; var kcalPer100: Double; var p: Double; var c: Double; var f: Double; var grams: Double }
+    /// `grams` is what she had last time, in `unit` ("ml" for a drink, nil or "g" otherwise).
+    struct Meal: Codable, Equatable {
+        var name: String; var kcalPer100: Double; var p: Double; var c: Double; var f: Double; var grams: Double
+        var unit: String? = nil
+
+        /// 100 g can't hold more than this. Older versions could store the
+        /// numbers of two servings as one; such an entry is looked up again.
+        var isPossible: Bool {
+            (0...950).contains(kcalPer100) && (0...105).contains(p + c + f)
+        }
+    }
     private static var all: [String: Meal] {
         get { (UserDefaults.standard.data(forKey: "rafe.barcode.memory").flatMap {
             try? JSONDecoder().decode([String: Meal].self, from: $0) }) ?? [:] }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "rafe.barcode.memory") }
     }
-    static func recall(_ code: String) -> Meal? { all[code] }
+    static func recall(_ code: String) -> Meal? { all[code].flatMap { $0.isPossible ? $0 : nil } }
     static func remember(_ code: String, _ m: Meal) { var d = all; d[code] = m; all = d }
     static func clear() { UserDefaults.standard.removeObject(forKey: "rafe.barcode.memory") }
 }
@@ -283,7 +331,7 @@ enum ProductLookup {
 /// in one card at the bottom while the camera keeps running behind it.
 struct ScannerScreen: View {
     var onDismiss: () -> Void
-    var onAdd: (String, Double, Double, Double, Double, Double) -> Void   // name,kcal,p,c,f,grams
+    var onAdd: (ScannedFood) -> Void
     var onDescribe: (String) -> Void                                      // code -> words flow
     /// Optional review hand-off. Present only where the caller owns a review
     /// flow, so every existing call site keeps compiling.
@@ -305,6 +353,7 @@ struct ScannerScreen: View {
     @FocusState private var manualFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var lookupTask: Task<Void, Never>? = nil
     @State private var scanToken = UUID()
     /// The full record behind the card, when it came from a library.
@@ -312,6 +361,12 @@ struct ScannerScreen: View {
     @State private var lookupFailure: BarcodeLookupError? = nil
     @State private var miss: Miss = .notFound
     @State private var torchOn = false
+    /// The numbers are her own from last time, not the library's.
+    @State private var isRemembered = false
+    /// What she had of it last time.
+    @State private var usual: Double? = nil
+    @State private var scanHelp: ScanHelp? = nil
+    @State private var lookupStart = Date()
     // The portion the card counts.
     @State private var portion: PortionChoice = .hundred
     @State private var servings: Double = 1
@@ -341,12 +396,11 @@ struct ScannerScreen: View {
         case partial(name: String, brand: String?)
         case invalidCode
     }
-    private enum PortionChoice: Equatable { case serving, hundred, custom }
-    /// The product's own serving, or the amount she logged last time.
-    private struct Serving {
-        var grams: Double
-        var isUsual: Bool
+    private enum PortionChoice: Equatable { case offered(BarcodePortion.Kind), custom
+        static let hundred = PortionChoice.offered(.hundred)
     }
+    /// Said while nothing is read yet.
+    private enum ScanHelp { case otherCode, takesLong }
     /// Calories and macros for one portion.
     private struct Portion {
         var kcal: Double
@@ -359,6 +413,7 @@ struct ScannerScreen: View {
         ZStack {
             ScannerPreview(
                 onCode: { c in code = c; resolve(c) },
+                onOtherCode: { if phase == .scan { scanHelp = .otherCode } },
                 isActive: scenePhase == .active && activeSheet == nil,
                 isPaused: activeSheet != nil,
                 armToken: scanToken,
@@ -399,9 +454,9 @@ struct ScannerScreen: View {
                     labelImage: labelImage,
                     mealType: mealType ?? MealDraft.guessedMealType(),
                     onReview: { draft in openReview(draft) },
-                    onAdd: { name, kcal, protein, carbs, fat, grams in
+                    onAdd: { food in
                         Gatekeeper.shared.consume(.barcode)
-                        onAdd(name, kcal, protein, carbs, fat, grams)
+                        onAdd(food)
                     }
                 )
             }
@@ -417,6 +472,23 @@ struct ScannerScreen: View {
                 handleLabelPhoto(data)
             }
         }
+        .task(id: waiting) {
+            // Six seconds without a code: say what helps, instead of saying
+            // the same thing again.
+            guard waiting else { return }
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, scanHelp == nil else { return }
+            scanHelp = .takesLong
+        }
+        .onAppear {
+            #if DEBUG
+            switch RafeRehearsal.screen {
+            case .scanned: apply(.found(RafeRehearsal.drink))
+            case .unknownCode: apply(.notFound)
+            default: break
+            }
+            #endif
+        }
         .onDisappear {
             lookupTask?.cancel()
             labelTask?.cancel()
@@ -425,6 +497,8 @@ struct ScannerScreen: View {
     }
 
     // MARK: - State
+
+    private var waiting: Bool { mode == .barcode && phase == .scan && activeSheet == nil && scenePhase == .active }
 
     private var isLookingUp: Bool { phase == .lookup }
     private var showsCard: Bool { [.ready, .unknown, .failed, .label].contains(phase) }
@@ -499,7 +573,7 @@ struct ScannerScreen: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
-            .background(Capsule().fill(.black.opacity(0.45)))
+            .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(.black.opacity(0.45)))
             .padding(.top, 14)
             .padding(.horizontal, 24)
     }
@@ -509,8 +583,15 @@ struct ScannerScreen: View {
             return labelError ?? "fill the frame with the nutrition table"
         }
         switch phase {
-        case .lookup: return "reading the code…"
-        default: return "point at the code — Rafe reads it herself"
+        case .lookup: return "looking it up…"
+        default: break
+        }
+        switch scanHelp {
+        case .otherCode: return "that's another code. Rafe needs the stripes with the numbers under them"
+        case .takesLong: return ScannerVC.hasTorch
+            ? "hold it a hand away and flat. In the dark, the light at the top helps"
+            : "hold it a hand away and flat"
+        case nil: return "point at the code — Rafe reads it herself"
         }
     }
 
@@ -664,7 +745,7 @@ struct ScannerScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             portionChips
-            if portion == .serving, serving != nil { servingsRow }
+            if repeatable != nil { servingsRow }
             if portion == .custom { customRow }
             addButton(isLabel: isLabel)
             secondaryRow(isLabel: isLabel)
@@ -672,12 +753,33 @@ struct ScannerScreen: View {
     }
 
     private func productHeader(_ meal: BarcodeMemory.Meal) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            productWords(meal)
+            Spacer(minLength: 0)
+            // The pack itself: one look says it is the right one.
+            if let photo = product?.imageURL, !typeSize.isAccessibilitySize {
+                AsyncImage(url: photo, transaction: Transaction(animation: .easeOut(duration: 0.2))) { state in
+                    if let image = state.image {
+                        image.resizable().scaledToFit()
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: 60, height: 60)
+                .padding(4)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white))
+                .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func productWords(_ meal: BarcodeMemory.Meal) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(meal.name)
                 .font(.themeSerif(size: 21, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
                 .fixedSize(horizontal: false, vertical: true)
-            if let product {
+            if let product, !isRemembered || isAsInLibrary(meal, product) {
                 subtitle(for: product)
                     .font(.themeSans(size: 13, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
@@ -689,6 +791,12 @@ struct ScannerScreen: View {
                     .foregroundStyle(Color.rafeSub)
             }
         }
+    }
+
+    /// She may have corrected the numbers. Then they are hers, and the library
+    /// isn't named as their source.
+    private func isAsInLibrary(_ meal: BarcodeMemory.Meal, _ product: BarcodeProduct) -> Bool {
+        abs(meal.kcalPer100 - BarcodeProductMapper.memoryMeal(from: product).kcalPer100) <= max(2, meal.kcalPer100 * 0.02)
     }
 
     /// "<brand> · <quantity> · <source>", the source linked where it has a page.
@@ -732,7 +840,12 @@ struct ScannerScreen: View {
             guard let reading = labelReading, !reading.lowConfidence.isEmpty else { return nil }
             return "Some numbers were hard to read — tap Check the numbers to compare."
         }
-        return product?.needsReview == true ? "Numbers look unusual — check them on review." : nil
+        guard let product, !isRemembered else { return nil }
+        let missing = product.missingMacros
+        if !missing.isEmpty {
+            return "The library doesn't list its \(ListFormatter.localizedString(byJoining: missing)), so 0 is counted."
+        }
+        return product.needsReview ? "Numbers look unusual — check them on review." : nil
     }
 
     private func heroLine(_ values: Portion) -> some View {
@@ -789,12 +902,20 @@ struct ScannerScreen: View {
 
     @ViewBuilder
     private var chipButtons: some View {
-        if let serving {
-            chip(serving.isUsual ? "Your usual · \(Self.gramsText(serving.grams)) g"
-                                 : "1 serving · \(Self.gramsText(serving.grams)) g", .serving)
+        ForEach(portions) { offered in
+            chip(chipTitle(offered), .offered(offered.kind))
         }
-        chip("100 g", .hundred)
         chip("Custom", .custom)
+    }
+
+    private func chipTitle(_ offered: BarcodePortion) -> String {
+        let amount = "\(Self.gramsText(offered.amount)) \(measure.rawValue)"
+        switch offered.kind {
+        case .usual: return "Your usual · \(amount)"
+        case .serving: return "1 serving · \(amount)"
+        case .pack: return "All of it · \(amount)"
+        case .hundred: return amount
+        }
     }
 
     private func chip(_ title: String, _ choice: PortionChoice) -> some View {
@@ -815,7 +936,7 @@ struct ScannerScreen: View {
 
     private var servingsRow: some View {
         HStack(spacing: 12) {
-            Text(serving?.isUsual == true ? "Times" : "Servings")
+            Text(repeatable?.kind == .serving ? "Servings" : "Times")
                 .font(.themeSans(size: 15, weight: .semibold))
                 .foregroundStyle(Color.rafeStroke)
             Spacer()
@@ -827,7 +948,7 @@ struct ScannerScreen: View {
                 .monospacedDigit()
                 .foregroundStyle(Color.rafeStroke)
                 .frame(minWidth: 32)
-                .accessibilityLabel("\(Self.gramsText(servings)) servings")
+                .accessibilityLabel("\(Self.gramsText(servings)) \(repeatable?.kind == .serving ? "servings" : "times")")
             stepButton("plus", label: "More", enabled: servings < 10) {
                 servings = min(10, servings + 0.5)
             }
@@ -867,8 +988,8 @@ struct ScannerScreen: View {
                     .foregroundStyle(Color.rafeStroke)
                     .focused($customFocused)
                     .frame(width: 72)
-                    .accessibilityLabel("Amount in grams")
-                Text("g").lineLimit(1).minimumScaleFactor(0.8)
+                    .accessibilityLabel("Amount in \(measure.spoken)")
+                Text(measure.rawValue).lineLimit(1).minimumScaleFactor(0.8)
                     .font(.themeSans(size: 15, weight: .semibold))
                     .foregroundStyle(Color.rafeSub)
             }
@@ -912,8 +1033,8 @@ struct ScannerScreen: View {
             textButton("Check the numbers", tint: Color.rafeBrand) { activeSheet = .labelForm }
             textButton("Retake", tint: Color.rafeSub) { retakeLabel() }
         } else {
-            if let product, onReview != nil {
-                textButton("Review & adjust", tint: Color.rafeBrand) { review(product) }
+            if let reviewable, onReview != nil {
+                textButton("Review & adjust", tint: Color.rafeBrand) { review(reviewable) }
             }
             textButton("Scan another", tint: Color.rafeSub) { scanAnother() }
         }
@@ -1069,7 +1190,7 @@ struct ScannerScreen: View {
         switch lookupFailure {
         case .offline: "you look offline — the product library needs a connection"
         case .timeout: "the library took too long to answer"
-        case .rateLimited: "too many scans in a minute — give it a moment"
+        case .rateLimited: "the library is busy right now. Give it a moment"
         case .network, .none: "the connection dropped on the way"
         }
     }
@@ -1092,30 +1213,35 @@ struct ScannerScreen: View {
 
     // MARK: - Portion
 
-    /// The product's own serving, or the amount she logged last time.
-    private var serving: Serving? {
-        if phase == .label {
-            guard let grams = labelReading?.servingGrams, grams > 0 else { return nil }
-            return Serving(grams: min(grams, 1000), isUsual: false)
-        }
-        if let product {
-            let stated = product.servingQuantityGrams
-                ?? product.servingSizeDescription.flatMap(BarcodeServingParser.grams)
-            guard let grams = stated, grams > 0 else { return nil }
-            return Serving(grams: min(grams, 1000), isUsual: false)
-        }
-        if let meal, abs(meal.grams - 100) > 0.5, meal.grams > 0 {
-            return Serving(grams: meal.grams, isUsual: true)
-        }
-        return nil
+    private var measure: FoodMeasure {
+        if phase == .label { return labelReading?.isLiquid == true ? .milliliters : .grams }
+        return product?.measure ?? FoodMeasure(unit: meal?.unit) ?? .grams
     }
 
-    private var portionGrams: Double {
-        switch portion {
-        case .serving: return (serving?.grams ?? 100) * servings
-        case .hundred: return 100
-        case .custom: return customGrams ?? 100
+    private var portions: [BarcodePortion] {
+        if phase == .label {
+            return BarcodePortions.choices(serving: labelReading?.servingGrams, pack: nil, usual: nil, measure: measure)
         }
+        return BarcodePortions.choices(serving: product?.statedServing, pack: product?.singlePack,
+                                       usual: usual, measure: measure)
+    }
+
+    /// The chosen portion when it can be had more than once: not 100, not a typed amount.
+    private var repeatable: BarcodePortion? {
+        guard case .offered(let kind) = portion, kind != .hundred else { return nil }
+        return portions.first { $0.kind == kind }
+    }
+
+    /// Grams, or ml for a drink.
+    private var portionGrams: Double {
+        if portion == .custom { return customGrams ?? 100 }
+        return repeatable.map { $0.amount * servings } ?? 100
+    }
+
+    /// The product as the review page should open it: with her own numbers
+    /// when they are the ones on the card.
+    private var reviewable: BarcodeProduct? {
+        isRemembered ? BarcodeLookupService.shared.savedProduct(for: code) : product
     }
 
     private var customGrams: Double? {
@@ -1124,17 +1250,18 @@ struct ScannerScreen: View {
     }
 
     private var portionPhrase: String {
-        let grams = Self.gramsText(portionGrams)
-        switch portion {
+        let amount = "\(Self.gramsText(portionGrams)) \(measure.rawValue)"
+        let times = Self.gramsText(servings)
+        switch repeatable?.kind {
+        case .usual:
+            return servings == 1 ? "for your usual (\(amount))" : "for \(times) × your usual (\(amount))"
         case .serving:
-            if serving?.isUsual == true {
-                return servings == 1 ? "for your usual (\(grams) g)"
-                                     : "for \(Self.gramsText(servings)) × your usual (\(grams) g)"
-            }
-            return servings == 1 ? "for 1 serving (\(grams) g)"
-                                 : "for \(Self.gramsText(servings)) servings (\(grams) g)"
-        case .hundred, .custom:
-            return "for \(grams) g"
+            return servings == 1 ? "for 1 serving (\(amount))" : "for \(times) servings (\(amount))"
+        case .pack:
+            return servings == 1 ? "for all of it (\(amount))"
+                : servings == 0.5 ? "for half of it (\(amount))" : "for \(times) of them (\(amount))"
+        case .hundred, nil:
+            return "for \(amount)"
         }
     }
 
@@ -1150,7 +1277,7 @@ struct ScannerScreen: View {
         guard let meal else { return nil }
         var values = Portion(kcal: meal.kcalPer100 * factor, p: meal.p * factor,
                              c: meal.c * factor, f: meal.f * factor)
-        if let product {
+        if let product, !isRemembered {
             let exact = BarcodeProductMapper.nutrition(for: product, portionGrams: grams)
             if let kcal = exact.kcal { values.kcal = kcal }
             if let protein = exact.proteinGrams { values.p = protein }
@@ -1184,7 +1311,7 @@ struct ScannerScreen: View {
     private func preparePortion() {
         servings = 1
         customGramsText = ""
-        portion = serving != nil ? .serving : .hundred
+        portion = .offered(BarcodePortions.first(among: portions, usual: phase == .label ? nil : usual, measure: measure))
     }
 
     private func select(_ choice: PortionChoice) {
@@ -1193,6 +1320,7 @@ struct ScannerScreen: View {
         if choice == .custom, customGrams == nil {
             customGramsText = Self.gramsText(portionGrams)
         }
+        servings = 1
         portion = choice
     }
 
@@ -1208,7 +1336,12 @@ struct ScannerScreen: View {
         guard var remembered = meal, let values = nutrition(for: portionGrams) else { return }
         let grams = portionGrams
         remembered.grams = grams
+        remembered.unit = measure.rawValue
         BarcodeMemory.remember(code, remembered)
+        // The same pack typed in by hand can have one digit less.
+        if let gtin = GTINNormalizer.canonicalGTIN13(from: code), gtin != code {
+            BarcodeMemory.remember(gtin, remembered)
+        }
         commitAdd(name: remembered.name, values, grams: grams)
     }
 
@@ -1220,7 +1353,7 @@ struct ScannerScreen: View {
         if !code.isEmpty {
             BarcodeLookupService.shared.saveUserProduct(
                 BarcodeMemory.Meal(name: name, kcalPer100: per100.kcal, p: per100.p,
-                                   c: per100.c, f: per100.f, grams: grams),
+                                   c: per100.c, f: per100.f, grams: grams, unit: measure.rawValue),
                 rawCode: code
             )
         }
@@ -1232,7 +1365,8 @@ struct ScannerScreen: View {
         nameFocused = false
         customFocused = false
         Gatekeeper.shared.consume(.barcode)
-        onAdd(name, values.kcal, values.p, values.c, values.f, grams)
+        onAdd(ScannedFood(name: name, kcal: values.kcal, protein: values.p, carbs: values.c, fat: values.f,
+                          amount: grams, measure: measure))
         onDismiss()
     }
 
@@ -1258,6 +1392,7 @@ struct ScannerScreen: View {
         nameFocused = false
         customFocused = false
         labelError = nil
+        scanHelp = nil
         if !keepCode {
             code = ""
             miss = .notFound
@@ -1350,11 +1485,10 @@ struct ScannerScreen: View {
             return
         }
         code = c
+        scanHelp = nil
+        lookupStart = Date()
         if let m = BarcodeMemory.recall(c) {
-            meal = m
-            product = nil
-            preparePortion()
-            phase = .ready
+            showRemembered(m)
             return
         }
         phase = .lookup
@@ -1365,6 +1499,36 @@ struct ScannerScreen: View {
             guard !Task.isCancelled else { return }
             apply(outcome)
         }
+    }
+
+    /// She has had this one: her numbers and her amount at once. What the
+    /// library knows about the pack joins from the phone a moment later.
+    private func showRemembered(_ m: BarcodeMemory.Meal) {
+        meal = m
+        product = nil
+        isRemembered = true
+        usual = m.grams
+        preparePortion()
+        phase = .ready
+        report("remembered")
+        let asked = code
+        lookupTask?.cancel()
+        lookupTask = Task { @MainActor in
+            guard let record = await BarcodeLookupService.shared.libraryRecord(for: asked),
+                  !Task.isCancelled, code == asked, phase == .ready else { return }
+            product = record
+        }
+    }
+
+    /// How a scan ended, so the share of packs nobody knows is a number and
+    /// not a guess. Never the code, never the product.
+    private func report(_ outcome: String, source: BarcodeSourceID? = nil) {
+        var properties: [String: Any] = [
+            "outcome": outcome,
+            "ms": Int(Date().timeIntervalSince(lookupStart) * 1000),
+        ]
+        if let source { properties["source"] = source.rawValue }
+        RafeAnalytics.capture("barcode_scanned", properties)
     }
 
     /// The pre-flag path.
@@ -1392,24 +1556,32 @@ struct ScannerScreen: View {
 
     private func apply(_ outcome: BarcodeLookupOutcome) {
         switch outcome {
+        case .found(let found) where found.source == .userSaved:
+            RafeFeedback.haptic(.success)
+            showRemembered(BarcodeProductMapper.memoryMeal(from: found))
         case .found(let found):
             RafeFeedback.haptic(.success)
             product = found
+            isRemembered = false
+            usual = nil
             meal = BarcodeProductMapper.memoryMeal(from: found)
             preparePortion()
             phase = .ready
+            report(found.isComplete ? "found" : "found_part", source: found.source)
         case .partial(let name, let brand):
             RafeFeedback.haptic(.warning)
             product = nil
             meal = nil
             miss = .partial(name: name, brand: brand)
             phase = .unknown
+            report("no_numbers")
         case .notFound:
             RafeFeedback.haptic(.warning)
             product = nil
             meal = nil
             miss = .notFound
             phase = .unknown
+            report("not_found")
         case .invalidCode:
             RafeFeedback.haptic(.warning)
             product = nil
@@ -1422,6 +1594,7 @@ struct ScannerScreen: View {
             meal = nil
             lookupFailure = error
             phase = .failed
+            report("failed_\(error)")
         }
     }
 
@@ -1439,6 +1612,9 @@ struct ScannerScreen: View {
         meal = nil
         product = nil
         lookupFailure = nil
+        isRemembered = false
+        usual = nil
+        scanHelp = nil
         miss = .notFound
         activeSheet = nil
         code = ""

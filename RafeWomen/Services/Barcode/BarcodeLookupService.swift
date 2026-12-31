@@ -10,7 +10,8 @@
 //  release builds, and no user identifier is sent to any source.
 //
 //  Privacy: the only thing that leaves the device is the barcode number,
-//  sent to Open Food Facts or USDA. There is no account, no device id and
+//  sent to Open Food Facts or USDA, and to Open Food Facts again for the
+//  photo of a product it knows. There is no account, no device id and
 //  no analytics parameter. Nutrition-label photos are read on device by
 //  Vision and are never uploaded or stored; the cache writes a JSON file
 //  in Application Support and nothing else.
@@ -80,6 +81,16 @@ final class BarcodeLookupService: Sendable {
         return nil
     }
 
+    /// What the library said about a code she has had before, if it is still on
+    /// the phone: its serving, pack and photo. Her own numbers stay hers.
+    func libraryRecord(for rawCode: String) async -> BarcodeProduct? {
+        guard let gtin = GTINNormalizer.canonicalGTIN13(from: rawCode) else { return nil }
+        switch await cache.snapshot(for: gtin) {
+        case .fresh(let product), .stale(let product): return product
+        case .notFound, nil: return nil
+        }
+    }
+
     /// Forgets every fetched product. The user's own memory is untouched.
     func clearCache() async {
         await cache.removeAll()
@@ -121,7 +132,7 @@ final class BarcodeLookupService: Sendable {
                     let store = cache
                     Task.detached(priority: .utility) {
                         if let refreshed = try? await source.lookup(gtin) {
-                            await store.store(refreshed)
+                            await store.store(refreshed, for: gtin)
                         }
                     }
                 }
@@ -142,7 +153,9 @@ final class BarcodeLookupService: Sendable {
         let merged = Self.merge(answers.off?.product, answers.usda?.product)
         let result: BarcodeLookupOutcome
         if let product = merged {
-            result = product.isComplete
+            // Calories are what she came for: with one macro missing the card
+            // still has an answer, and says what is missing.
+            result = product.isComplete || product.hasCalories
                 ? .found(product)
                 : .partial(name: product.name, brand: product.brand)
         } else {
@@ -161,7 +174,7 @@ final class BarcodeLookupService: Sendable {
         // Cache positive results; negative only on definitive misses.
         switch result {
         case .found(let product):
-            await cache.store(product)
+            await cache.store(product, for: gtin)
         case .partial:
             // Partial records are not cached: they improve when either
             // source has a better day.
@@ -343,7 +356,7 @@ final class BarcodeLookupService: Sendable {
     }
 
     /// The user's own entry for a code, as a product record.
-    private func savedProduct(for code: String) -> BarcodeProduct? {
+    func savedProduct(for code: String) -> BarcodeProduct? {
         guard let meal = BarcodeMemory.recall(code) else { return nil }
         let gtin = GTINNormalizer.canonicalGTIN13(from: code) ?? code
         return BarcodeProduct(
@@ -367,7 +380,8 @@ final class BarcodeLookupService: Sendable {
             fetchedAt: Date(),
             lastModified: nil,
             completeness: 1,
-            imageURL: nil
+            imageURL: nil,
+            servingUnit: meal.unit
         )
     }
 
@@ -416,6 +430,11 @@ final class BarcodeLookupService: Sendable {
             merged.quantity = merged.quantity ?? b.quantity
             merged.servingSizeDescription = merged.servingSizeDescription ?? b.servingSizeDescription
             merged.servingQuantityGrams = merged.servingQuantityGrams ?? b.servingQuantityGrams
+            merged.servingUnit = merged.servingUnit ?? b.servingUnit
+            if merged.packAmount == nil {
+                merged.packAmount = b.packAmount
+                merged.packUnit = b.packUnit
+            }
             merged.per100g = BarcodeNutrition(
                 kcal: merged.per100g.kcal ?? b.per100g.kcal,
                 proteinGrams: merged.per100g.proteinGrams ?? b.per100g.proteinGrams,

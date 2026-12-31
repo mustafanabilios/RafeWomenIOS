@@ -20,7 +20,7 @@ struct NutritionLabelFormView: View {
     var labelImage: UIImage? = nil
     var mealType: MealType = MealDraft.guessedMealType()
     var onReview: ((MealDraft) -> Void)? = nil
-    var onAdd: ((String, Double, Double, Double, Double, Double) -> Void)? = nil
+    var onAdd: ((ScannedFood) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.rafeStage) private var stage
@@ -335,7 +335,8 @@ struct NutritionLabelFormView: View {
             p: per100.protein,
             c: per100.carbs,
             f: per100.fat,
-            grams: grams
+            grams: grams,
+            unit: measure.rawValue
         )
         BarcodeLookupService.shared.saveUserProduct(remembered, rawCode: code)
 
@@ -352,15 +353,20 @@ struct NutritionLabelFormView: View {
             onReview(draft)
         } else if let onAdd {
             let factor = grams / 100
-            onAdd(displayName,
-                  per100.kcal * factor,
-                  per100.protein * factor,
-                  per100.carbs * factor,
-                  per100.fat * factor,
-                  grams)
+            onAdd(ScannedFood(
+                name: displayName,
+                kcal: per100.kcal * factor,
+                protein: per100.protein * factor,
+                carbs: per100.carbs * factor,
+                fat: per100.fat * factor,
+                amount: grams,
+                measure: measure
+            ))
         }
         dismiss()
     }
+
+    private var measure: FoodMeasure { parsed.isLiquid ? .milliliters : .grams }
 
     private func makeDraft(
         per100: (kcal: Double, protein: Double, carbs: Double, fat: Double, fiber: Double?),
@@ -369,7 +375,7 @@ struct NutritionLabelFormView: View {
         let factor = grams / 100
         let item = FoodItem(
             name: displayName,
-            portionDescription: "\(Int(grams.rounded())) g",
+            portionDescription: "\(Int(grams.rounded())) \(measure.rawValue)",
             calories: per100.kcal * factor,
             proteinGrams: per100.protein * factor,
             carbohydrateGrams: per100.carbs * factor,

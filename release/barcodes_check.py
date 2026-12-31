@@ -22,7 +22,7 @@ import urllib.request
 SOURCE = open("RafeWomen/Services/Barcode/BarcodeSources.swift", encoding="utf-8").read()
 CONTACT = re.search(r'return "Rafe/\\\(version\) (\([^)]*\))"', SOURCE).group(1)
 FIELDS = re.findall(r'"([a-z_]+)"', re.search(r"static let fields = \[(.*?)\]", SOURCE, re.S).group(1))
-MORE = ["product_quantity", "product_quantity_unit", "serving_quantity_unit", "nutrition_data_per", "categories_tags"]
+MORE = ["nutrition_data_per", "categories_tags"]
 COUNTRIES = ["united-states", "saudi-arabia", "united-arab-emirates", "egypt", "united-kingdom"]
 MACROS = ["proteins_100g", "carbohydrates_100g", "fat_100g"]
 
@@ -103,6 +103,8 @@ def main():
                 pack = number(product.get("product_quantity"))
                 if pack and pack <= (500 if drink else 150):
                     count["no serving, but a pack for one"] += 1
+            count[f"unit of the pack: {product.get('product_quantity_unit')}"] += 1
+            count[f"unit of the serving: {product.get('serving_quantity_unit')}"] += 1
             count["photo"] += bool(product.get("image_front_small_url"))
             count["pack size as a number"] += bool(number(product.get("product_quantity")))
             if product.get("quantity"):
@@ -124,7 +126,10 @@ def main():
         waits.append(took)
         result = (answer or {}).get("result", {}).get("id")
         print(f"  {code:<14} {status} {took:5.2f} s  {(answer or {}).get('status')}  {result}  "
-              f"{len(json.dumps(answer or {}))} bytes  {((answer or {}).get('product') or {}).get('product_name')}")
+              f"{len(json.dumps(answer or {}))} bytes")
+        said = (answer or {}).get("product") or {}
+        print("      ", {name: said.get(name) for name in ("product_name", "quantity", "product_quantity",
+              "product_quantity_unit", "serving_size", "serving_quantity", "serving_quantity_unit")})
         time.sleep(4.5)
     print(f"  median {statistics.median(waits):.2f} s, slowest {max(waits):.2f} s")
 

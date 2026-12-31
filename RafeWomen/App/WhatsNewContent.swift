@@ -27,13 +27,13 @@ enum WhatsNewContent {
             id: "one-food",
             symbol: "plusminus",
             title: "Change one food, not the whole meal",
-            detail: "Tap a food in the review: a little less, a little more, or take it off the plate. The total follows."
+            detail: "Tap a food in the review: a little less, a little more, or take it off the plate. Each has its own numbers, and the total follows."
         ),
         WhatsNewHighlight(
-            id: "own-numbers",
-            symbol: "list.bullet",
-            title: "Every food has its own numbers",
-            detail: "Its amount, calories, protein, carbs and fat, and a note on what Rafe had to guess."
+            id: "barcode",
+            symbol: "barcode.viewfinder",
+            title: "The scanner knows a can from a bag",
+            detail: "Drinks are counted in ml, a small pack can be added whole, and your usual amount comes first. A QR code beside the barcode no longer gets in the way."
         ),
         WhatsNewHighlight(
             id: "sooner",

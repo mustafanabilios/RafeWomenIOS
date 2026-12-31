@@ -64,6 +64,11 @@ struct BarcodeProduct: Codable, Hashable, Sendable {
     var lastModified: Date?
     var completeness: Double?
     var imageURL: URL?
+    /// The pack's size and what it and the serving are measured in. Optional,
+    /// so products kept on the phone before these existed still open.
+    var packAmount: Double? = nil
+    var packUnit: String? = nil
+    var servingUnit: String? = nil
     /// Sanity-check flag computed by each source adapter; never blocks.
     var needsReview: Bool = false
 
@@ -109,27 +114,26 @@ enum BarcodeServingParser {
             return nil
         }
         let amount = Double(match.1.replacing(".", with: ".").replacing(",", with: "."))
-        let unit = String(match.2 ?? "g").lowercased()
+        let unit = String(match.2 ?? "").lowercased()
         guard let amount, amount > 0 else { return nil }
         return (amount, unit)
     }
 
-    /// Grams for a serving string, when the unit is mass/volume we can
-    /// normalize (g, ml ≈ g for beverages; anything else stays symbolic).
+    /// Grams or ml for a serving string: the first weight or volume in it,
+    /// so "1 cup (240 ml)" is 240 and "2 biscuits (30 g)" is 30. A number
+    /// alone ("33") could be cl as well as g, and is left alone.
     static func grams(from text: String) -> Double? {
-        guard let parsed = parse(text) else { return nil }
-        switch parsed.unit {
-        case "g", "gr", "gram", "grams", "غ", "غرام":
-            return parsed.amount
-        case "ml", "مل", "مللي":
-            return parsed.amount
-        case "kg":
-            return parsed.amount * 1000
-        case "l":
-            return parsed.amount * 1000
-        default:
-            return nil
+        for match in text.matches(of: /([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z\x{0621}-\x{064A}]+)/) {
+            guard let amount = Double(match.1.replacing(",", with: ".")), amount > 0 else { continue }
+            switch match.2.lowercased() {
+            case "g", "gr", "gram", "grams", "غ", "غرام", "جم", "ml", "مل", "مللي": return amount
+            case "cl": return amount * 10
+            case "dl": return amount * 100
+            case "kg", "l", "liter", "litre", "لتر": return amount * 1000
+            default: continue
+            }
         }
+        return nil
     }
 }
 
@@ -305,7 +309,8 @@ enum BarcodeProductMapper {
             p: per100.proteinGrams ?? 0,
             c: per100.carbohydrateGrams ?? 0,
             f: per100.fatGrams ?? 0,
-            grams: defaultPortionGrams(for: product)
+            grams: defaultPortionGrams(for: product),
+            unit: product.measure.rawValue
         )
     }
 
@@ -329,7 +334,7 @@ enum BarcodeProductMapper {
         let nutrition = nutrition(for: product, portionGrams: portionGrams)
         return FoodItem(
             name: product.name,
-            portionDescription: portionLabel(for: portionGrams),
+            portionDescription: portionLabel(for: portionGrams, product.measure),
             calories: nutrition.kcal ?? 0,
             proteinGrams: nutrition.proteinGrams ?? 0,
             carbohydrateGrams: nutrition.carbohydrateGrams ?? 0,
@@ -338,12 +343,12 @@ enum BarcodeProductMapper {
         )
     }
 
-    private static func portionLabel(for grams: Double) -> String {
+    private static func portionLabel(for grams: Double, _ measure: FoodMeasure) -> String {
         let rounded = (grams * 10).rounded() / 10
         let formatted = rounded.truncatingRemainder(dividingBy: 1) == 0
             ? String(Int(rounded))
             : String(rounded)
-        return "\(formatted) g"
+        return "\(formatted) \(measure.rawValue)"
     }
 }
 
@@ -386,7 +391,9 @@ extension BarcodeProduct {
             carbohydrateGrams: item.carbohydrateGrams,
             fatGrams: item.fatGrams,
             fiberGrams: item.fiberGrams,
-            summary: "Barcode \(gtin) · \(source.badgeTitle). Values come from the product database — please review.",
+            summary: source == .userSaved
+                ? "Your own numbers from last time."
+                : "Barcode \(gtin) · \(source.badgeTitle). Values come from the product database — please review.",
             status: .notAnalyzed,
             items: [item]
         )
