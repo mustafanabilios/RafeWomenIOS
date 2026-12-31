@@ -77,7 +77,7 @@ Rules that keep it whole:
 3. Put `[check]` in the commit message and push the version branch. GitHub Actions compiles,
    tests, and photographs every screen on an iPhone, a closed and an open iPhone Duo and an iPad,
    upright and on its side. `[check duo]` (open), `[check closed]`, `[check ipad]` or
-   `[check phone]` runs only that one.
+   `[check phone]` runs only that one; `[check tests]` runs the unit tests without any screen.
    The pictures are in the run's `screens` artifact. **Look at them.** The run's log also says in
    words what each picture shows, which room Rafe measured, and marks anything written
    `ON THE FOLD`, a page that is `TOO TALL` or a sheet that is `TOO WIDE`; it names the line if Rafe stopped. Words are not design: they don't replace

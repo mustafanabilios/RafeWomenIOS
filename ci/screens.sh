@@ -8,6 +8,7 @@
 #   SCREENS   which screens, in order (see RafeRehearsal.Screen)
 #   DEVICES   any of: duo (the open iPhone Duo) closed (the closed one) ipad phone
 #             or sheets: only how wide sheets open on the open Duo
+#             or tests: no screens at all, only the unit tests
 #   TESTS     yes or no: run the unit tests too
 #
 # On GitHub each device is a job of its own.
@@ -101,6 +102,26 @@ echo "app: $APP"
 LOOK="$DERIVED/look"
 xcrun --sdk macosx swiftc -O ci/look.swift -o "$LOOK" 2>&1 | grep -E "error" | head -20
 SEEN_CRASHES="$DERIVED/crashes.txt"
+
+if [ "$TESTS" = yes ]; then
+say "Unit tests"
+# Before the screens: they are quick, and a slow machine that runs out of time
+# must not take them with it.
+xcrun simctl boot "$PHONE" 2>/dev/null || true
+xcrun simctl uninstall "$PHONE" $APP_ID || true
+limit 1200 xcodebuild test-without-building \
+  -project RafeWomen.xcodeproj -scheme RafeWomen \
+  -destination "id=$PHONE" -derivedDataPath "$DERIVED" \
+  -only-testing:RafeWomenTests > "$OUT/tests.log" 2>&1
+TESTED=$?
+# The exit code alone is no proof: a run that was cut off on 31 Dec 2026 gave 0.
+if [ $TESTED -eq 0 ] && grep -qE "Test run with [0-9]+ tests.* passed" "$OUT/tests.log"; then echo "tests ok" >> "$OUT/result.txt"; else
+  echo "tests failed" >> "$OUT/result.txt"
+  grep -E "✘|↳|error:" "$OUT/tests.log" | grep -v CloudKit | awk '!seen[$0]++' | cut -c1-400 | head -80 | tee "$OUT/failed-tests.txt"
+fi
+grep -E "Test run with" "$OUT/tests.log" | tail -1; gzip -f "$OUT/tests.log"
+xcrun simctl uninstall "$PHONE" $APP_ID || true
+fi
 
 ready() { # udid
   xcrun simctl boot "$1" 2>/dev/null || true
@@ -281,22 +302,8 @@ if [[ " $DEVICES " == *" phone "* ]]; then
   else echo "this Xcode has no small iPhone"; fi
 fi
 
-if [ "$TESTS" = yes ]; then
-say "Unit tests"
-# A clean app: the demo above left its own answers behind.
-xcrun simctl boot "$PHONE" 2>/dev/null || true
-xcrun simctl uninstall "$PHONE" $APP_ID || true
-limit 1200 xcodebuild test-without-building \
-  -project RafeWomen.xcodeproj -scheme RafeWomen \
-  -destination "id=$PHONE" -derivedDataPath "$DERIVED" \
-  -only-testing:RafeWomenTests > "$OUT/tests.log" 2>&1
-if [ $? -eq 0 ]; then echo "tests ok" >> "$OUT/result.txt"; else
-  echo "tests failed" >> "$OUT/result.txt"
-  grep -E "✘|↳|error:" "$OUT/tests.log" | grep -v CloudKit | awk '!seen[$0]++' | cut -c1-400 | head -80 | tee "$OUT/failed-tests.txt"
-fi
-grep -E "Test run with" "$OUT/tests.log" | tail -1; gzip -f "$OUT/tests.log"
-fi
-
 say "Done"
+# Written only when the end was reached; the verdict asks for it.
+echo "finished" >> "$OUT/result.txt"
 ls -la "$OUT" | grep -v "png$" | tail -40
 mv "$OUT/result.txt" "$OUT/result-$SET.txt"

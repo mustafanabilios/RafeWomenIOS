@@ -11,6 +11,7 @@ name: Rafe Screens Check
 #   [check duo] [check closed] [check ipad] [check phone]   just that one (closed = the closed Duo)
 #   [check iphones]                      everything but the iPad
 #   [check sheets]                       only how wide sheets open on the open Duo
+#   [check tests]                        only the unit tests, no screens
 # Every other push costs nothing. All pictures, errors and test results end up
 # in one artifact called "screens".
 
@@ -35,13 +36,14 @@ jobs:
             contains(github.event.head_commit.message, '[check duo]') && '["duo"]' ||
             contains(github.event.head_commit.message, '[check closed]') && '["closed"]' ||
             contains(github.event.head_commit.message, '[check sheets]') && '["sheets"]' ||
+            contains(github.event.head_commit.message, '[check tests]') && '["tests"]' ||
             contains(github.event.head_commit.message, '[check ipad]') && '["ipad"]' ||
             contains(github.event.head_commit.message, '[check iphones]') && '["duo","closed","phone"]' ||
             contains(github.event.head_commit.message, '[check phone]') && '["phone"]' ||
             '["duo","closed","ipad","phone"]') }}
     name: screens (${{ matrix.set }})
     runs-on: xcode-27
-    timeout-minutes: 85
+    timeout-minutes: 115
     # Inside the job on purpose: a push without [check] skips the job and so
     # never cancels a check that is already running.
     concurrency:
@@ -51,7 +53,7 @@ jobs:
       # The same Xcode as codemagic.yaml. Change both together.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       DEVICES: ${{ matrix.set }}
-      TESTS: ${{ matrix.set == 'phone' && 'yes' || 'no' }}
+      TESTS: ${{ (matrix.set == 'phone' || matrix.set == 'tests') && 'yes' || 'no' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -65,7 +67,7 @@ jobs:
       - name: Build and open every screen
         run: ./ci/screens.sh
         # Shorter than the job, so what was photographed is still kept.
-        timeout-minutes: 70
+        timeout-minutes: 100
         continue-on-error: true
 
       - name: Lighter pictures, same size
@@ -88,6 +90,9 @@ jobs:
         run: |
           cat ci/out/result*.txt
           ! grep -q "failed" ci/out/result*.txt
+          # Cut off half way is not a pass.
+          grep -q "finished" ci/out/result*.txt
+          if [ "$TESTS" = yes ]; then grep -q "tests ok" ci/out/result*.txt; fi
 
   # One download instead of three.
   together:
