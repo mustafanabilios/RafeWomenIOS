@@ -1,5 +1,6 @@
 {
   "version": "1.0.10",
+  "build": "55",
   "submit_for_review": false,
   "prepare_page": false,
   "release_type": "MANUAL",
