@@ -26,8 +26,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 NAME = "GEMINI_API_KEY"
 PROJECT = "rafe"   # the last part of the bundle ID, as ApiKeyManager.projectName
 PLIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "RafeWomen", "ENCRYPTED_KEYS.plist")
-# The first is the one Rafe asks for a typed meal, the second for a photo (GeminiAIService.swift).
-MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash")
+# The two Rafe asks first, for typed meals and for photos (GeminiAIService.swift).
+MODELS = ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite")
 
 
 def ask(key, model):
@@ -64,6 +64,7 @@ def main():
     key = os.environ.get(NAME, "").strip()
     if not key:
         sys.exit(f"::error::{NAME} is missing from the build service's secrets")
+    answered = False
     for model in MODELS:
         for wait in (5, 15, 30, 0):
             status, said = ask(key, model)
@@ -71,9 +72,12 @@ def main():
                 break
             time.sleep(wait)
         print(f"{model}: {status} {said}", flush=True)
-        # Google being busy is not the key's fault. Anything else would leave the app offline.
-        if status not in (200, 500, 503):
+        # Google being busy or slow is not the key's fault. Anything else would leave the app offline.
+        if status not in (0, 200, 500, 503):
             sys.exit(f"::error::Gemini refused the key for {model} ({status}): {said}")
+        answered = answered or status == 200
+    if not answered:
+        sys.exit("::error::Neither model answered, so the key could not be tried. Run this again later")
     with open(PLIST, "rb") as fh:
         keys = plistlib.load(fh)
     keys[NAME] = seal(key)
