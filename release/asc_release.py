@@ -1087,8 +1087,9 @@ def look(version):
                 f"What's New: {news[0]} ({sum(x.startswith('•') for x in news)} points)")
 
     def links():
-        shown = [v for v in api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&limit=50")
-                 if v["attributes"].get("versionString") == version or state_of(v) == "READY_FOR_DISTRIBUTION"]
+        every = api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&limit=50")
+        shown = [v for v in every if v["attributes"].get("versionString") == version]
+        shown += [v for v in every if state_of(v) == "READY_FOR_DISTRIBUTION" and v not in shown][:1]
         for v in shown:
             for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations"):
                 a = l["attributes"]
