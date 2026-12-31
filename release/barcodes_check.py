@@ -59,7 +59,7 @@ def main():
     codes = []
     for country in COUNTRIES:
         query = urllib.parse.urlencode({
-            "countries_tags_en": country, "sort_by": "unique_scans_n", "page_size": size,
+            "countries_tags": f"en:{country}", "sort_by": "unique_scans_n", "page_size": size,
             "fields": ",".join(FIELDS + MORE)})
         for _ in range(3):
             answer, status, took = get(f"https://world.openfoodfacts.org/api/v2/search?{query}", 60)
@@ -68,6 +68,9 @@ def main():
             time.sleep(15)
         products = (answer or {}).get("products") or []
         print(f"\n=== {country}: {len(products)} products, status {status}, {took:.1f} s")
+        only = sum(f"en:{country}" in (product.get("countries_tags") or []) for product in products)
+        alone = sum((product.get("countries_tags") or []) == [f"en:{country}"] for product in products)
+        print(f"  {share(only, len(products))}  really sold there, {alone} of them only there")
         count = collections.Counter()
         gaps, packs, servings = collections.Counter(), [], []
         for product in products:
@@ -92,6 +95,7 @@ def main():
             count["drink or liquid"] += drink
             if number(product.get("serving_quantity")):
                 count["serving in numbers"] += 1
+                count["the serving is just 100"] += number(product["serving_quantity"]) == 100
             else:
                 count["no serving in numbers"] += 1
                 if product.get("serving_size"):
@@ -103,7 +107,7 @@ def main():
             count["pack size as a number"] += bool(number(product.get("product_quantity")))
             if product.get("quantity"):
                 packs.append(product["quantity"])
-            if len(codes) < 25 and product.get("code"):
+            if len(codes) < 3 * (COUNTRIES.index(country) + 1) and product.get("code"):
                 codes.append(product["code"])
         for name, value in count.most_common():
             print(f"  {share(value, len(products))}  {name}")
@@ -121,7 +125,7 @@ def main():
         result = (answer or {}).get("result", {}).get("id")
         print(f"  {code:<14} {status} {took:5.2f} s  {(answer or {}).get('status')}  {result}  "
               f"{len(json.dumps(answer or {}))} bytes  {((answer or {}).get('product') or {}).get('product_name')}")
-        time.sleep(0.7)
+        time.sleep(4.5)
     print(f"  median {statistics.median(waits):.2f} s, slowest {max(waits):.2f} s")
 
 
