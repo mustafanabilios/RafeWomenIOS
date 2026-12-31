@@ -109,11 +109,17 @@ say "Unit tests"
 # must not take them with it.
 xcrun simctl boot "$PHONE" 2>/dev/null || true
 xcrun simctl uninstall "$PHONE" $APP_ID || true
-limit 1200 xcodebuild test-without-building \
-  -project RafeWomen.xcodeproj -scheme RafeWomen \
-  -destination "id=$PHONE" -derivedDataPath "$DERIVED" \
-  -only-testing:RafeWomenTests > "$OUT/tests.log" 2>&1
-TESTED=$?
+TESTED=0
+# On their own they run three times: a test that passes only sometimes shows.
+for ROUND in $(seq 1 "$([ "$DEVICES" = tests ] && echo 3 || echo 1)"); do
+  limit 1200 xcodebuild test-without-building \
+    -project RafeWomen.xcodeproj -scheme RafeWomen \
+    -destination "id=$PHONE" -derivedDataPath "$DERIVED" \
+    -only-testing:RafeWomenTests > "$OUT/tests.log" 2>&1
+  TESTED=$?
+  echo "round $ROUND: exit $TESTED, $(grep -E "Test run with" "$OUT/tests.log" | tail -1)"
+  { [ $TESTED -eq 0 ] && grep -qE "Test run with [0-9]+ tests.* passed" "$OUT/tests.log"; } || break
+done
 # The exit code alone is no proof: a run that was cut off on 31 Dec 2026 gave 0.
 if [ $TESTED -eq 0 ] && grep -qE "Test run with [0-9]+ tests.* passed" "$OUT/tests.log"; then echo "tests ok" >> "$OUT/result.txt"; else
   echo "tests failed" >> "$OUT/result.txt"

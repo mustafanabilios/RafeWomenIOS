@@ -16,6 +16,7 @@ private actor Asked {
     func note(_ name: String) { names.append(name) }
 }
 
+extension OneAtATime {
 @Suite(.serialized)
 struct MealAnalysisTests {
 
@@ -136,4 +137,5 @@ struct MealAnalysisTests {
         #expect(AnalysisUnavailable(HedgedRaceFailure(errors: [], ranOutOfTime: true)).reason == .slow)
         #expect(AnalysisUnavailable(URLError(.notConnectedToInternet)).reason == .offline)
     }
+}
 }

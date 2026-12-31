@@ -25,6 +25,7 @@ private actor Turns {
     func note(_ name: String) { names.append(name) }
 }
 
+extension OneAtATime {
 @Suite(.serialized)
 struct PhotoReadingTests {
 
@@ -203,4 +204,5 @@ struct PhotoReadingTests {
         #expect(abs(image.size.width / image.size.height - 0.75) < 0.01)
         #expect(small.count <= 300_000)
     }
+}
 }

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import RafeWomen
 
+extension OneAtATime {
 @Suite(.serialized)
 struct EntitlementsTests {
     private let countsKey = "rafe.analysis.weekly-model-successes.v1"
@@ -103,4 +104,5 @@ struct EntitlementsTests {
         #expect(!RafeThemeID.pearlPeony.isUnlocked(levelUnlocks: []))
         #expect(RafeThemeID.ivoryOnyx.isUnlocked(verifiedPurchase: true, levelUnlocks: []))
     }
+}
 }

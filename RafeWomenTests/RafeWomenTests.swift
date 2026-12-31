@@ -8,6 +8,7 @@ import SwiftData
 import Testing
 @testable import RafeWomen
 
+extension OneAtATime {
 @Suite(.serialized)
 struct RafeWomenTests {
 
@@ -159,6 +160,7 @@ struct RafeWomenTests {
         #expect(first.items.map(\.name) == cached.items.map(\.name))
         #expect(first.items.map(\.calories) == cached.items.map(\.calories))
     }
+}
 }
 
 /// Only real model answers are kept in the cache, so this one says it is one.
