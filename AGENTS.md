@@ -88,6 +88,8 @@ Rules that keep it whole:
 5. The App Store page and App Review, without a Mac: a push whose message has `[review look]` (only reads),
    `[review page]` (fills in the page, sends nothing) or `[review send]` (sends it, only when Mustafa asks).
    `[review plans]` sends the subscription plans in `"send_plans"` on their own, also only when he asks.
+   `"links"` in it holds the support, privacy and marketing addresses (the site of all his apps,
+   `mnapp.pages.dev/rafe/…`, Arabic under `/ar`); the same two are in `RafeLegal.swift`.
    `"build"` in `app-store.json` names the build to send (`.github/workflows/rafe-review.yml`).
 6. Store pictures for the Duo and iPad are made from those same captures:
    `python3 release/store-shots/build.py <captures> <version>`.

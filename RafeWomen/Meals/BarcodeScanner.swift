@@ -804,6 +804,9 @@ struct ScannerScreen: View {
 
     /// "<brand> · <quantity> · <source>", the source linked where it has a page.
     private func subtitle(for product: BarcodeProduct) -> Text {
+        // The name often ends with the brand already; once is enough.
+        var product = product
+        if let brand = product.brand, meal?.name.localizedCaseInsensitiveContains(brand) == true { product.brand = nil }
         let base = BarcodeProductMapper.subtitle(for: product)
         switch product.source {
         case .openFoodFacts:

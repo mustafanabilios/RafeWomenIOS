@@ -351,6 +351,60 @@ def replace_descriptions(api, app_id, version, cfg):
     return failed
 
 
+def link_for(links, kind, locale):
+    """The address of "support", "privacy" or "marketing" for one App Store language."""
+    table = links.get(kind) or {}
+    return table.get(locale) or table.get(locale.split("-")[0]) or table.get("default")
+
+
+def set_links(api, app_id, version, cfg):
+    """Point every language of the page at `links`: support, marketing, privacy, and the
+    addresses written inside the descriptions.
+
+    A new version starts as a copy of the last one, old addresses included, and the other
+    steps leave a language that is already there alone. Returns what still has an old address.
+    """
+    links = cfg.get("links")
+    if not links:
+        return []
+    failed = []
+    v = version_record(api, app_id, version)
+    for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations") if v else []:
+        a, locale = l["attributes"], l["attributes"].get("locale", "")
+        text = a.get("description") or ""
+        for old, kind in (links.get("replace") or {}).items():
+            text = text.replace(old, link_for(links, kind, locale))
+        want = {"supportUrl": link_for(links, "support", locale), "marketingUrl": link_for(links, "marketing", locale),
+                "description": text}
+        change = {k: val for k, val in want.items() if val and a.get(k) != val}
+        if not change:
+            continue
+        try:
+            api.call("PATCH", f"/appStoreVersionLocalizations/{l['id']}", {"data": {
+                "type": "appStoreVersionLocalizations", "id": l["id"], "attributes": change}})
+            log(f"{locale}: links set ({', '.join(sorted(change))})")
+        except RuntimeError as err:
+            log(f"WARNING: {locale} links: {err}")
+            failed.append(locale)
+    info = editable_app_info(api, app_id)
+    if not info:
+        log("WARNING: no editable App Information; the privacy address was not changed")
+        return failed + ["privacy address"]
+    for l in api.get_all(f"/appInfos/{info}/appInfoLocalizations"):
+        locale = l["attributes"].get("locale", "")
+        want = link_for(links, "privacy", locale)
+        if not want or l["attributes"].get("privacyPolicyUrl") == want:
+            continue
+        try:
+            api.call("PATCH", f"/appInfoLocalizations/{l['id']}", {"data": {
+                "type": "appInfoLocalizations", "id": l["id"], "attributes": {"privacyPolicyUrl": want}}})
+            log(f"{locale}: privacy address set")
+        except RuntimeError as err:
+            log(f"WARNING: {locale} privacy address: {err}")
+            failed.append(f"{locale} privacy address")
+    return failed
+
+
 def fill_whats_new(api, app_id, version, primary, cfg):
     """Apple needs What's New in every language of an update, not only the primary one.
 
@@ -744,6 +798,10 @@ def submit_version(version, send=True):
         log(f"WARNING: release type: {err}")
 
     complete_locales(api, v, locale, cfg)
+    stale = set_links(api, app_id, version, cfg)
+    if stale:
+        log(f"ERROR: not sent. An old address is still there for: {', '.join(stale)}")
+        return 1
 
     # The build: keep the one attached, else the newest processed build of this version.
     attached = (api.call("GET", f"/appStoreVersions/{v['id']}/build").get("data") or None)
@@ -776,7 +834,10 @@ def submit_version(version, send=True):
     # One review submission: reuse an open draft, else make one.
     subs = api.get_all(f"/reviewSubmissions?filter[app]={app_id}&filter[platform]=IOS"
                        f"&filter[state]=READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES")
-    busy = [x for x in subs if x["attributes"].get("state") != "READY_FOR_REVIEW"]
+    # A plan that waits on its own doesn't hold a version up; a version does.
+    busy = [x for x in subs if x["attributes"].get("state") != "READY_FOR_REVIEW" and any(
+        (it.get("relationships", {}).get("appStoreVersion", {}) or {}).get("data")
+        for it in api.call("GET", f"/reviewSubmissions/{x['id']}/items?include=appStoreVersion").get("data", []))]
     if busy:
         log(f"ERROR: App Review already has a submission ({busy[0]['attributes'].get('state')}). "
             "Wait for it, or remove it in App Store Connect, then run this again.")
@@ -1025,6 +1086,19 @@ def look(version):
             log(f"{version} {l['attributes'].get('locale')}: {has or 'no pictures of its own'}; "
                 f"What's New: {news[0]} ({sum(x.startswith('•') for x in news)} points)")
 
+    def links():
+        shown = [v for v in api.get_all(f"/apps/{app_id}/appStoreVersions?filter[platform]=IOS&limit=50")
+                 if v["attributes"].get("versionString") == version or state_of(v) == "READY_FOR_DISTRIBUTION"]
+        for v in shown:
+            for l in api.get_all(f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations"):
+                a = l["attributes"]
+                inside = [w for w in (a.get("description") or "").split() if w.startswith("http") and "apple.com" not in w]
+                log(f"Links {v['attributes'].get('versionString')} {a.get('locale')}: support {a.get('supportUrl')}, "
+                    f"marketing {a.get('marketingUrl')}, in the text {inside}")
+        for i in api.get_all(f"/apps/{app_id}/appInfos"):
+            for l in api.get_all(f"/appInfos/{i['id']}/appInfoLocalizations"):
+                log(f"Privacy address ({state_of(i)}) {l['attributes'].get('locale')}: {l['attributes'].get('privacyPolicyUrl')}")
+
     def reviews():
         for s in api.get_all(f"/reviewSubmissions?filter[app]={app_id}&filter[platform]=IOS&limit=20"):
             items = api.call("GET", f"/reviewSubmissions/{s['id']}/items?include=appStoreVersion").get("data", [])
@@ -1062,7 +1136,7 @@ def look(version):
 
     for title, work in (("Versions", versions), ("App information", lambda: [
             log(f"App information: {state_of(i)}") for i in api.get_all(f"/apps/{app_id}/appInfos")]),
-            ("Pictures", pictures), ("Reviews", reviews), ("Plans", plans), ("Plans to send", waiting_plans), ("Builds", builds)):
+            ("Pictures", pictures), ("Links", links), ("Reviews", reviews), ("Plans", plans), ("Plans to send", waiting_plans), ("Builds", builds)):
         part(title, work)
 
 
