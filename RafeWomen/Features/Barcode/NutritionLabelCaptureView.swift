@@ -17,7 +17,7 @@ struct NutritionLabelCaptureView: View {
     var initialBrand: String = ""
     var mealType: MealType = MealDraft.guessedMealType()
     var onReview: ((MealDraft) -> Void)? = nil
-    var onAdd: ((String, Double, Double, Double, Double, Double) -> Void)? = nil
+    var onAdd: ((ScannedFood) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
