@@ -29,7 +29,11 @@ extension OneAtATime {
 @Suite(.serialized)
 struct PhotoReadingTests {
 
-    init() { AIConsent.granted = true }
+    /// She has agreed, and has all of this week's free photos left.
+    init() {
+        AIConsent.granted = true
+        UserDefaults.standard.removeObject(forKey: "rafe.analysis.weekly-model-successes.v1")
+    }
 
     // MARK: Half an answer
 
@@ -182,7 +186,7 @@ struct PhotoReadingTests {
             _ = try await AnalysisPipeline(modelService: Reader()).analyzeMealImage(try picture())
             Issue.record("it should have said there is no food")
         } catch {
-            #expect((error as? NoFoodFound)?.isPhoto == true)
+            #expect((error as? NoFoodFound)?.isPhoto == true, "it said: \(error)")
         }
     }
 
@@ -193,7 +197,7 @@ struct PhotoReadingTests {
             )
             Issue.record("it should have said there is no food")
         } catch {
-            #expect((error as? NoFoodFound)?.isPhoto == false)
+            #expect((error as? NoFoodFound)?.isPhoto == false, "it said: \(error)")
         }
     }
 
