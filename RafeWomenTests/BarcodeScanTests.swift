@@ -113,6 +113,15 @@ struct BarcodeScanTests {
         let tub = product("500 ml", 500, "ml", serving: 66, servingUnit: "g")
         #expect(tub.measure == .grams)
         #expect(tub.singlePack == nil)
+        // The library's "g" beside a serving that isn't there says nothing.
+        #expect(product("330 ml", 330, "ml", servingUnit: "g").measure == .milliliters)
+    }
+
+    @Test func aBottleOfALiterAndAHalfIsNoServing() {
+        let water = product("1500 ml", 1500, "ml", serving: 1500, servingUnit: "ml")
+        #expect(water.statedServing == nil)
+        #expect(water.measure == .milliliters)
+        #expect(first(water) == BarcodePortion(kind: .hundred, amount: 100))
     }
 
     @Test func theLibrarysPackAndUnitsAreRead() throws {

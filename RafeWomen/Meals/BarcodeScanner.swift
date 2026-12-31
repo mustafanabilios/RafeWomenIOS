@@ -396,7 +396,10 @@ struct ScannerScreen: View {
         case partial(name: String, brand: String?)
         case invalidCode
     }
-    private enum PortionChoice: Equatable { case offered(BarcodePortion.Kind), custom
+    private enum PortionChoice: Equatable {
+        case offered(BarcodePortion.Kind)
+        case custom
+
         static let hundred = PortionChoice.offered(.hundred)
     }
     /// Said while nothing is read yet.
@@ -1220,7 +1223,8 @@ struct ScannerScreen: View {
 
     private var portions: [BarcodePortion] {
         if phase == .label {
-            return BarcodePortions.choices(serving: labelReading?.servingGrams, pack: nil, usual: nil, measure: measure)
+            return BarcodePortions.choices(serving: labelReading?.servingGrams.map { min($0, 1000) },
+                                           pack: nil, usual: nil, measure: measure)
         }
         return BarcodePortions.choices(serving: product?.statedServing, pack: product?.singlePack,
                                        usual: usual, measure: measure)
@@ -1510,6 +1514,7 @@ struct ScannerScreen: View {
         usual = m.grams
         preparePortion()
         phase = .ready
+        announce()
         report("remembered")
         let asked = code
         lookupTask?.cancel()
@@ -1518,6 +1523,13 @@ struct ScannerScreen: View {
                   !Task.isCancelled, code == asked, phase == .ready else { return }
             product = record
         }
+    }
+
+    /// Said aloud with VoiceOver, where the card can't be seen coming up.
+    private func announce() {
+        guard let meal, let values = nutrition(for: portionGrams) else { return }
+        UIAccessibility.post(notification: .announcement,
+                             argument: "\(meal.name), \(Self.wholeNumber(values.kcal)) kilocalories \(portionPhrase)")
     }
 
     /// How a scan ended, so the share of packs nobody knows is a number and
@@ -1567,6 +1579,7 @@ struct ScannerScreen: View {
             meal = BarcodeProductMapper.memoryMeal(from: found)
             preparePortion()
             phase = .ready
+            announce()
             report(found.isComplete ? "found" : "found_part", source: found.source)
         case .partial(let name, let brand):
             RafeFeedback.haptic(.warning)

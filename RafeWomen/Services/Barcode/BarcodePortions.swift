@@ -79,7 +79,7 @@ enum BarcodePortions {
             choices.append(BarcodePortion(kind: kind, amount: amount))
         }
         offer(.usual, usual)
-        offer(.serving, serving.map { min($0, 1000) })
+        offer(.serving, serving)
         if let pack, canBeAllEaten(pack, measure) { offer(.pack, pack) }
         choices.append(BarcodePortion(kind: .hundred, amount: 100))
         return choices
@@ -107,7 +107,9 @@ extension BarcodeProduct {
     /// Drinks are counted in ml. A serving in grams wins over a pack in ml
     /// (ice cream), because the serving is what the numbers were made for.
     var measure: FoodMeasure {
-        let serving = FoodMeasure(unit: servingUnit) ?? FoodMeasure(written: servingSizeDescription)
+        // The library writes "g" beside a serving it doesn't have.
+        let serving = statedServing == nil ? nil
+            : FoodMeasure(unit: servingUnit) ?? FoodMeasure(written: servingSizeDescription)
         let pack = FoodMeasure(unit: packUnit) ?? FoodMeasure(written: quantity)
         return serving ?? pack ?? .grams
     }
@@ -122,8 +124,9 @@ extension BarcodeProduct {
     /// The serving the maker states, in grams or ml.
     var statedServing: Double? {
         let stated = servingQuantityGrams ?? servingSizeDescription.flatMap(BarcodeServingParser.grams)
-        guard let stated, stated > 0 else { return nil }
-        return min(stated, 1000)
+        // More than a liter is the bottle, whatever the record says.
+        guard let stated, stated > 0, stated <= 1000 else { return nil }
+        return stated
     }
 
     /// Calories are known, but not every macro: worth showing, with a word about it.
