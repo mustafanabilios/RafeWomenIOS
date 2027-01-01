@@ -123,6 +123,11 @@ done
 # The exit code alone is no proof: a run that was cut off on 31 Dec 2026 gave 0.
 if [ $TESTED -eq 0 ] && grep -qE "Test run with [0-9]+ tests.* passed" "$OUT/tests.log"; then echo "tests ok" >> "$OUT/result.txt"; else
   echo "tests failed" >> "$OUT/result.txt"
+  # When the app under test stops, Xcode starts it again and counts only what was
+  # left: say where it stopped, and how many tests each part saw.
+  grep -nE "Restarting after|unexpected exit|Fatal error|crash|hung|lost connection|Test run (started|with)|Testing (started|failed)" "$OUT/tests.log" | cut -c1-300 | head -30
+  STOP=$(grep -nE "Restarting after|unexpected exit|Fatal error" "$OUT/tests.log" | head -1 | cut -d: -f1)
+  [ -n "$STOP" ] && { echo "the last words before it stopped:"; sed -n "$((STOP > 25 ? STOP - 25 : 1)),${STOP}p" "$OUT/tests.log" | cut -c1-300; }
   grep -E "✘|↳|error:" "$OUT/tests.log" | grep -v CloudKit | awk '!seen[$0]++' | cut -c1-400 | head -80 | tee "$OUT/failed-tests.txt"
 fi
 grep -E "Test run with" "$OUT/tests.log" | tail -1; gzip -f "$OUT/tests.log"
