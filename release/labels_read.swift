@@ -18,11 +18,11 @@ func photo(_ url: URL, longest: CGFloat) -> CGImage? {
     ] as CFDictionary)
 }
 
-func read(_ image: CGImage, languages: [String]?, level: VNRequestTextRecognitionLevel) -> ([[Any]], Double) {
+func read(_ image: CGImage, languages: [String]?, level: VNRequestTextRecognitionLevel, detects: Bool) -> ([[Any]], Double) {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = level
     request.usesLanguageCorrection = false
-    request.automaticallyDetectsLanguage = true
+    request.automaticallyDetectsLanguage = detects
     if let languages { request.recognitionLanguages = languages }
     let start = Date()
     try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
@@ -46,9 +46,9 @@ FileHandle.standardError.write(Data("accurate: \(can)\nfast: \(canFast)\n".utf8)
 let latin = ["en-US", "fr-FR", "tr-TR", "de-DE", "es-ES", "it-IT"].filter(can.contains)
 /// name, languages in order, longest side
 let ways: [(String, [String], CGFloat)] = [
-    ("wide", ["en-US", "ar-SA"].filter(can.contains), 1600),
+    ("auto", ["en-US", "ar-SA"].filter(can.contains), 1600),
     ("latin", latin, 1600),
-    ("arabic", ["ar-SA"], 1600),
+    ("arabic", ["ar-SA", "en-US"].filter(can.contains), 1600),
 ]
 let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
     .filter { $0.pathExtension == "jpg" }.sorted { $0.path < $1.path }
@@ -62,7 +62,7 @@ for file in files {
             guard let image = photo(file, longest: longest) else { continue }
             said["w"] = image.width
             said["h"] = image.height
-            let (lines, seconds) = read(image, languages: languages, level: .accurate)
+            let (lines, seconds) = read(image, languages: languages, level: .accurate, detects: name == "auto")
             said[name] = lines
             said[name + "S"] = (seconds * 100).rounded() / 100
         }

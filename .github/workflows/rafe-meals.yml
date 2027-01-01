@@ -80,14 +80,12 @@ jobs:
           key: labels-1
       - name: Read them
         run: |
-          sw_vers; xcrun swift --version
+          xcrun swift --version
+          swiftc -O -parse-as-library release/labels_score.swift RafeWomen/Features/Barcode/NutritionLabelParser.swift \
+            RafeWomen/Features/Barcode/NutritionTable.swift RafeWomen/Features/Barcode/NutritionTableText.swift \
+            RafeWomen/Features/Barcode/NutritionLabelOCR.swift -o "$RUNNER_TEMP/labels_score"
+          "$RUNNER_TEMP/labels_score" labels
           swiftc -O release/labels_read.swift -o "$RUNNER_TEMP/labels_read"
           "$RUNNER_TEMP/labels_read" labels > "$RUNNER_TEMP/read.jsonl"
           echo "TRUTH-BEGIN"; gzip -9c labels/truth.json | base64 | fold -w 400; echo "TRUTH-END"
           echo "READ-BEGIN"; gzip -9c "$RUNNER_TEMP/read.jsonl" | base64 | fold -w 400; echo "READ-END"
-      - name: Apple's own table reader
-        continue-on-error: true
-        run: |
-          swiftc -O -parse-as-library release/labels_tables.swift -o "$RUNNER_TEMP/labels_tables"
-          "$RUNNER_TEMP/labels_tables" labels > "$RUNNER_TEMP/tables.jsonl"
-          echo "TABLES-BEGIN"; gzip -9c "$RUNNER_TEMP/tables.jsonl" | base64 | fold -w 400; echo "TABLES-END"
