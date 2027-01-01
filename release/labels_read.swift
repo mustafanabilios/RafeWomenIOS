@@ -43,20 +43,26 @@ probe.recognitionLevel = .fast
 let canFast = (try? probe.supportedRecognitionLanguages()) ?? []
 FileHandle.standardError.write(Data("accurate: \(can)\nfast: \(canFast)\n".utf8))
 
-let today = ["ar-SA", "en-US"].filter(can.contains)
-let wide = ["en-US", "ar-SA", "fr-FR", "tr-TR", "de-DE", "es-ES", "it-IT"].filter(can.contains)
+let latin = ["en-US", "fr-FR", "tr-TR", "de-DE", "es-ES", "it-IT"].filter(can.contains)
+/// name, languages in order, longest side
+let ways: [(String, [String], CGFloat)] = [
+    ("today", ["ar-SA", "en-US"].filter(can.contains), 2000),
+    ("wide", ["en-US", "ar-SA"].filter(can.contains), 2000),
+    ("latin", latin, 2000),
+    ("english", ["en-US"], 2000),
+    ("arabic", ["ar-SA"], 2000),
+    ("latinSmall", latin, 1280),
+]
 for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
     .filter({ $0.pathExtension == "jpg" }).sorted(by: { $0.path < $1.path }) {
-    guard let image = photo(file, longest: 2000) else { continue }
-    var said: [String: Any] = ["code": file.deletingPathExtension().lastPathComponent, "w": image.width, "h": image.height]
-    let (now, seconds) = read(image, languages: today, level: .accurate)
-    said["today"] = now
-    said["s"] = (seconds * 100).rounded() / 100
-    said["wide"] = read(image, languages: wide, level: .accurate).0
-    if let small = photo(file, longest: 1280) {
-        let (lines, quick) = read(small, languages: wide, level: .accurate)
-        said["small"] = lines
-        said["smallS"] = (quick * 100).rounded() / 100
+    var said: [String: Any] = ["code": file.deletingPathExtension().lastPathComponent]
+    for (name, languages, longest) in ways {
+        guard let image = photo(file, longest: longest) else { continue }
+        said["w"] = image.width
+        said["h"] = image.height
+        let (lines, seconds) = read(image, languages: languages, level: .accurate)
+        said[name] = lines
+        said[name + "S"] = (seconds * 100).rounded() / 100
     }
     let data = try JSONSerialization.data(withJSONObject: said, options: [.withoutEscapingSlashes])
     print(String(decoding: data, as: UTF8.self))
