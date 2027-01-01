@@ -33,6 +33,25 @@ def number(value):
         return None
 
 
+def picture(product):
+    """The address of its nutrition photo, however this version of the library says it."""
+    if product.get("image_nutrition_url"):
+        return product["image_nutrition_url"]
+    shown = ((product.get("selected_images") or {}).get("nutrition") or {}).get("display") or {}
+    if shown:
+        return shown.get(product.get("lang")) or next(iter(shown.values()))
+    images = product.get("images") or {}
+    chosen = (images.get("selected") or {}).get("nutrition") or {}
+    chosen = {lang: image.get("rev") for lang, image in chosen.items()} or {
+        name.split("_", 1)[1]: image.get("rev") for name, image in images.items() if name.startswith("nutrition_")}
+    if not chosen:
+        return None
+    lang = product.get("lang") if product.get("lang") in chosen else next(iter(chosen))
+    code = str(product["code"]).zfill(13)
+    return (f"https://images.openfoodfacts.org/images/products/{code[:3]}/{code[3:6]}/{code[6:9]}/{code[9:]}"
+            f"/nutrition_{lang}.{chosen[lang]}.400.jpg")
+
+
 def main():
     folder, each = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 25
     os.makedirs(folder, exist_ok=True)
@@ -41,7 +60,7 @@ def main():
         query = urllib.parse.urlencode({
             "countries_tags": f"en:{country}", "states_tags": "en:nutrition-photo-selected",
             "sort_by": "unique_scans_n", "page_size": 100,
-            "fields": "code,product_name,lang,countries_tags,image_nutrition_url,nutriments,serving_size,serving_quantity"})
+            "fields": "code,product_name,lang,countries_tags,image_nutrition_url,selected_images,images,nutriments,serving_size,serving_quantity"})
         products = []
         for _ in range(4):
             try:
@@ -54,8 +73,11 @@ def main():
         # Those sold in few places first: they carry the country's own label.
         products.sort(key=lambda p: len(p.get("countries_tags") or []))
         kept = 0
+        if products and country == COUNTRIES[0]:
+            print("fields", sorted(products[0]), picture(products[0]))
+            print("without a photo", sum(1 for p in products if not picture(p)))
         for product in products:
-            code, photo = product.get("code"), product.get("image_nutrition_url")
+            code, photo = product.get("code"), picture(product)
             facts = product.get("nutriments") or {}
             known = {name: number(facts.get(field)) for name, field in WANTED.items()}
             if kept >= each or not code or code in seen or not photo or None in known.values():
