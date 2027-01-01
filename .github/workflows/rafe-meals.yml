@@ -60,12 +60,12 @@ jobs:
   labels:
     if: contains(github.event.head_commit.message, '[labels]')
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: labels
         with:
           path: labels
@@ -73,6 +73,11 @@ jobs:
       - name: Photos of real labels
         if: steps.labels.outputs.cache-hit != 'true'
         run: python3 -u release/labels_fetch.py labels 20
+      - uses: actions/cache/save@v4
+        if: steps.labels.outputs.cache-hit != 'true'
+        with:
+          path: labels
+          key: labels-1
       - name: Read them
         run: |
           sw_vers; xcrun swift --version
