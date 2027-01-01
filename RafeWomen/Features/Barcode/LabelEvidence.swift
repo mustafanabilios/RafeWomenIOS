@@ -90,21 +90,22 @@ struct LabelEvidence {
         guard let best, best.isComplete else { return nil }
         let times = Field.allCases.map { read($0)?.times ?? 0 }.min() ?? 0
         if best.addsUp, !best.isBasisGuessed, times >= 2 { return best }
-        guard looks >= 8 else { return nil }
+        guard looks >= 12 else { return nil }
         let same = comparable.filter { label in
             Field.allCases.allSatisfy { abs(($0.value(in: label) ?? -1) - ($0.value(in: best) ?? -2)) < 0.05 }
         }.count
-        return same >= 3 || (best.addsUp && times >= 2) ? best : nil
+        return same >= 4 || (best.addsUp && times >= 2) ? best : nil
     }
 
     /// All looks together, or the best single one.
     var best: ParsedNutritionLabel? {
         guard !readings.isEmpty else { return nil }
         let grams = servingGrams
+        // At equal worth the newest look wins.
         var candidates = readings.map { label in
             var label = label
             if label.servingGrams == nil { label.servingGrams = grams }
-            return label
+            return (label: label, worth: Self.worth(label))
         }
         if missing.isEmpty, let sample = comparable.last {
             var joined = sample
@@ -118,11 +119,12 @@ struct LabelEvidence {
             joined.lowConfidence = []
             joined.workedOut = nil
             joined.addsUp = NutritionLabelParser.addsUp(joined)
-            candidates.append(joined)
+            // Numbers that two looks share beat any single look. Numbers put
+            // together from looks that never agreed are the last resort.
+            let times = Field.allCases.map { read($0)?.times ?? 0 }.min() ?? 0
+            candidates.append((joined, Self.worth(joined) + (times >= 2 ? 2 : -2)))
         }
-        return candidates.enumerated().max { first, second in
-            (Self.worth(first.element), first.offset) < (Self.worth(second.element), second.offset)
-        }?.element
+        return candidates.enumerated().max { ($0.element.worth, $0.offset) < ($1.element.worth, $1.offset) }?.element.label
     }
 
     private static func worth(_ label: ParsedNutritionLabel) -> Int {

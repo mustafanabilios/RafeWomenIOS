@@ -18,6 +18,7 @@ struct Score {
         let truth = try JSONDecoder().decode([String: Truth].self, from: Data(contentsOf: folder.appending(path: "truth.json")))
         var counts: [String: Int] = [:]
         var reading = 0.0, parsing = 0.0, document = 0.0
+        var looks = 0
         for (code, real) in truth.sorted(by: { $0.key < $1.key }) where real.kcal > 0 {
             guard let image = photo(folder.appending(path: "\(code).jpg")) else { continue }
             var clock = Date()
@@ -30,13 +31,24 @@ struct Score {
             let second = NutritionLabelParser.parse(try await NutritionLabelOCR.recognizeDocument(image, orientation: .up))
             document += Date().timeIntervalSince(clock)
             var evidence = LabelEvidence()
-            evidence.add(first)
             evidence.add(second)
+            evidence.add(first)
             let label = evidence.best ?? first
             counts["lines only: " + judge(first, real), default: 0] += 1
             counts["document only: " + judge(second, real), default: 0] += 1
             let verdict = judge(label, real)
             counts["together: " + verdict, default: 0] += 1
+
+            // The same label in a moving hand: does the card open by itself, and is it right?
+            var live = LabelEvidence()
+            var opened: ParsedNutritionLabel?
+            for look in 0..<6 where opened == nil {
+                guard let view = shaken(image, look) else { continue }
+                live.add(NutritionLabelParser.parse(try await NutritionLabelOCR.recognize(view, orientation: .up)))
+                opened = live.settled
+            }
+            counts["by itself: " + (opened.map { judge($0, real) } ?? "stays open"), default: 0] += 1
+            if opened != nil { looks += live.looks }
             func say(_ value: Double?) -> String { value.map { String(format: "%g", $0) } ?? "-" }
             print(code, verdict, label.addsUp ? "sum" : "-", label.workedOut ?? "-", label.lowConfidence.sorted().joined(separator: "+"),
                   label.basis == .per100g ? "100" : "serving", label.isBasisGuessed ? "guessed" : "-", say(label.servingGrams),
@@ -44,8 +56,26 @@ struct Score {
                   "|", say(real.kcal), say(real.protein), say(real.carbs), say(real.fat), separator: "\t")
         }
         for (name, count) in counts.sorted(by: { $0.key < $1.key }) { print("SCORE", name, count) }
-        let all = Double(max(1, counts.values.reduce(0, +) / 3))
+        let all = Double(max(1, counts.values.reduce(0, +) / 4))
         print(String(format: "a label: lines in %.2f s, understood in %.3f s, document in %.2f s", reading / all, parsing / all, document / all))
+        let cards = counts.filter { $0.key.hasPrefix("by itself") && !$0.key.hasSuffix("stays open") }.values.reduce(0, +)
+        print("looks before a card opens by itself:", Double(looks) / Double(max(1, cards)))
+    }
+
+    /// A little nearer, further or to the side each time.
+    static func shaken(_ image: CGImage, _ look: Int) -> CGImage? {
+        let (zoom, across, down) = [(1.0, 0.0, 0.0), (0.93, 0.03, 0.05), (0.96, 0.01, 0.0), (0.9, 0.06, 0.02), (0.97, 0.0, 0.03), (0.94, 0.04, 0.06)][look]
+        let (width, height) = (Double(image.width), Double(image.height))
+        let part = CGRect(x: across * width, y: down * height, width: zoom * width, height: zoom * height)
+            .intersection(CGRect(x: 0, y: 0, width: width, height: height)).integral
+        guard let cut = image.cropping(to: part) else { return nil }
+        let scale = [1.0, 0.85, 1.1, 0.92, 1.05, 0.8][look]
+        let size = (width: Int(part.width * scale), height: Int(part.height * scale))
+        guard let canvas = CGContext(data: nil, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        canvas.interpolationQuality = .medium
+        canvas.draw(cut, in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
+        return canvas.makeImage()
     }
 
     static func photo(_ url: URL) -> CGImage? {

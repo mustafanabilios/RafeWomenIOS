@@ -4,7 +4,7 @@
 //
 //  The words and numbers of a nutrition table, whatever it is written in:
 //  English, Arabic, French, Turkish and the other languages that share a pack.
-//  Everything here was tried on photos of real labels (release/labels_read.swift).
+//  Everything here was tried on photos of real labels (release/labels_score.swift).
 //
 
 import CoreGraphics

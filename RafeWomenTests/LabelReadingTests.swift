@@ -272,7 +272,7 @@ import Testing
         var evidence = LabelEvidence()
         for _ in 0..<3 { evidence.add(guess) }
         #expect(evidence.settled == nil)
-        for _ in 0..<6 { evidence.add(guess) }
+        for _ in 0..<9 { evidence.add(guess) }
         #expect(evidence.settled?.workedOut == "fat")
     }
 }

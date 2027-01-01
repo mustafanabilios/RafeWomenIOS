@@ -8,7 +8,7 @@ name: Rafe Meals Check
 # [barcodes] asks the open food library what it knows about packs people really scan
 # (release/barcodes_check.py): no key, nothing to pay.
 # [labels] reads photos of real nutrition tables with Apple's text reader and prints what it
-# saw (release/labels_read.swift), so the label parser can be tried on them without a phone.
+# saw (release/labels_score.swift), so the label parser can be tried on them without a phone.
 # The TestFlight recipe runs the same check before it asks for a Mac.
 
 on:
@@ -85,7 +85,3 @@ jobs:
             RafeWomen/Features/Barcode/NutritionTable.swift RafeWomen/Features/Barcode/NutritionTableText.swift \
             RafeWomen/Features/Barcode/NutritionLabelOCR.swift RafeWomen/Features/Barcode/LabelEvidence.swift -o "$RUNNER_TEMP/labels_score"
           "$RUNNER_TEMP/labels_score" labels
-          swiftc -O release/labels_read.swift -o "$RUNNER_TEMP/labels_read"
-          "$RUNNER_TEMP/labels_read" labels > "$RUNNER_TEMP/read.jsonl"
-          echo "TRUTH-BEGIN"; gzip -9c labels/truth.json | base64 | fold -w 400; echo "TRUTH-END"
-          echo "READ-BEGIN"; gzip -9c "$RUNNER_TEMP/read.jsonl" | base64 | fold -w 400; echo "READ-END"
