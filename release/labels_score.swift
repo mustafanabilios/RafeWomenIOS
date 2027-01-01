@@ -1,8 +1,8 @@
 // The app's own label parser on real labels, scored against the library's numbers.
 //
-//     swiftc -O release/labels_score.swift RafeWomen/Features/Barcode/NutritionLabelParser.swift \
+//     swiftc -O -parse-as-library release/labels_score.swift RafeWomen/Features/Barcode/NutritionLabelParser.swift \
 //         RafeWomen/Features/Barcode/NutritionTable.swift RafeWomen/Features/Barcode/NutritionTableText.swift \
-//         RafeWomen/Features/Barcode/NutritionLabelOCR.swift -parse-as-library -o labels_score
+//         RafeWomen/Features/Barcode/NutritionLabelOCR.swift RafeWomen/Features/Barcode/LabelEvidence.swift -o labels_score
 //     ./labels_score <folder with the photos and truth.json>
 
 import CoreGraphics

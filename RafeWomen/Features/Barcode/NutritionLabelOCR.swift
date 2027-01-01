@@ -90,17 +90,21 @@ enum NutritionLabelOCR {
     }
 
     private static func aspect(of image: CGImage, orientation: CGImagePropertyOrientation) -> Double {
+        aspect(width: Double(image.width), height: Double(image.height), orientation: orientation)
+    }
+
+    private static func aspect(width: Double, height: Double, orientation: CGImagePropertyOrientation) -> Double {
         let isOnItsSide = [.left, .right, .leftMirrored, .rightMirrored].contains(orientation)
-        let (width, height) = (Double(image.width), Double(image.height))
         return isOnItsSide ? height / max(1, width) : width / max(1, height)
     }
 
-    /// One look through the camera, already upright. `region` is the part of
-    /// it she sees in the frame.
-    static func recognize(_ buffer: CVPixelBuffer, region: CGRect) throws -> OCRPage {
+    /// One look through the camera. `region` is the part of the upright
+    /// picture that she sees.
+    static func recognize(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, region: CGRect) throws -> OCRPage {
         try read(
-            VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:]),
-            aspect: Double(CVPixelBufferGetWidth(buffer)) / Double(max(1, CVPixelBufferGetHeight(buffer))),
+            VNImageRequestHandler(cvPixelBuffer: buffer, orientation: orientation, options: [:]),
+            aspect: aspect(width: Double(CVPixelBufferGetWidth(buffer)), height: Double(CVPixelBufferGetHeight(buffer)),
+                           orientation: orientation),
             region: region
         )
     }

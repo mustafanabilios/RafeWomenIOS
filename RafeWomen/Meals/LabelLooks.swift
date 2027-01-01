@@ -20,6 +20,8 @@ struct LabelLook {
 /// Reads the camera's moving picture, one frame at a time.
 final class LabelLooker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     var onLook: (LabelLook) -> Void = { _ in }
+    /// How far the camera's picture is turned from the way she holds the phone.
+    var angle: () -> CGFloat = { 90 }
 
     private let context = CIContext(options: [.cacheIntermediates: false])
     /// The screen shows the middle of the picture; words outside it aren't
@@ -31,16 +33,22 @@ final class LabelLooker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
         guard connection.isEnabled, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let orientation: CGImagePropertyOrientation = switch angle() {
+        case 0: .up
+        case 180: .down
+        case 270: .left
+        default: .right
+        }
         autoreleasepool {
-            guard let page = try? NutritionLabelOCR.recognize(buffer, region: Self.middle) else { return }
+            guard let page = try? NutritionLabelOCR.recognize(buffer, orientation: orientation, region: Self.middle) else { return }
             let reading = NutritionLabelParser.parse(page)
             let isWhole = LabelEvidence.Field.allCases.allSatisfy { $0.value(in: reading) != nil }
-            onLook(LabelLook(reading: reading, still: isWhole ? still(of: buffer) : nil))
+            onLook(LabelLook(reading: reading, still: isWhole ? still(of: buffer, orientation: orientation) : nil))
         }
     }
 
-    private func still(of buffer: CVPixelBuffer) -> CGImage? {
-        let picture = CIImage(cvPixelBuffer: buffer)
+    private func still(of buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> CGImage? {
+        let picture = CIImage(cvPixelBuffer: buffer).oriented(orientation)
         let middle = CGRect(
             x: picture.extent.width * Self.middle.minX, y: picture.extent.height * Self.middle.minY,
             width: picture.extent.width * Self.middle.width, height: picture.extent.height * Self.middle.height

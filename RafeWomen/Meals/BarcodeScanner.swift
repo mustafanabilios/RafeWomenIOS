@@ -29,7 +29,6 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
     private var isPaused = false
     private var readsCodes = true
     private var forLabels = false
-    private var readsLabels = false
     /// Set when a code is read. Later codes are ignored until the screen arms
     /// again, while the camera itself keeps running behind the card.
     private var holding = false
@@ -90,6 +89,7 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
             // Small print needs the whole picture, not the preview's size.
             frameOutput.automaticallyConfiguresOutputBufferDimensions = false
             frameOutput.deliversPreviewSizedOutputBuffers = false
+            looker.angle = { [rotation] in rotation.angle }
             looker.onLook = { [weak self] look in
                 DispatchQueue.main.async { self?.onLook(look) }
             }
@@ -142,15 +142,10 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
         }
     }
 
-    /// Looks at labels only while she aims at one, and turns each picture the
-    /// way she holds the phone. Camera queue only.
+    /// Looks at labels only while she aims at one. Camera queue only.
     private func lookAtLabels(_ wanted: Bool) {
-        guard let connection = frameOutput.connection(with: .video) else { return }
-        let angle = rotation.angle
-        if connection.isVideoRotationAngleSupported(angle), connection.videoRotationAngle != angle {
-            connection.videoRotationAngle = angle
-        }
-        if connection.isEnabled != wanted { connection.isEnabled = wanted }
+        guard let connection = frameOutput.connection(with: .video), connection.isEnabled != wanted else { return }
+        connection.isEnabled = wanted
     }
 
     func updateCamera(active: Bool, paused: Bool, armToken: UUID, readsCodes: Bool = true,
@@ -167,7 +162,6 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
             self.isPaused = paused
             self.readsCodes = readsCodes
             self.forLabels = forLabels
-            self.readsLabels = readsLabels
 
             guard active, !paused else {
                 self.applyTorch(false)
@@ -233,10 +227,7 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
                                                 dy: view.bounds.height * 0.20)
         )
         sessionQueue.async { [weak self] in
-            guard let self, self.configured else { return }
-            // The picture may have turned with the phone.
-            self.lookAtLabels(self.readsLabels && self.isActive && !self.isPaused)
-            guard rect.width > 0.1, rect.height > 0.1 else { return }
+            guard let self, self.configured, rect.width > 0.1, rect.height > 0.1 else { return }
             self.meta.rectOfInterest = rect
         }
     }
