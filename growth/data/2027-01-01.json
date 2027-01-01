@@ -1,0 +1,266 @@
+{
+ "generated_at": "2027-01-01T16:08:36.185365Z",
+ "app_id": "6821346711",
+ "errors": [],
+ "report_requests": [
+  {
+   "id": "2442d1b5-665d-4b09-8d2f-122fcf2c13b8",
+   "type": "ONE_TIME_SNAPSHOT"
+  },
+  {
+   "id": "1b178477-9108-43fa-91c1-25a6f2dc6a53",
+   "type": "ONGOING"
+  }
+ ],
+ "analytics_files": 39,
+ "daily": {
+  "2026-12-08": {
+   "impression": 19.0,
+   "page_view": 13.0
+  },
+  "2026-12-09": {
+   "impression": 16.0,
+   "tap": 1.0,
+   "page_view": 10.0
+  },
+  "2026-12-10": {
+   "impression": 12.0,
+   "page_view": 5.0,
+   "app_store_web_preview_engagement_standard_page_view": 1.0
+  },
+  "2026-12-11": {
+   "page_view": 6.0,
+   "impression": 8.0
+  },
+  "2026-12-12": {
+   "page_view": 8.0,
+   "impression": 17.0,
+   "tap": 1.0
+  },
+  "2026-12-13": {
+   "impression": 10.0,
+   "tap": 1.0
+  },
+  "2026-12-14": {
+   "impression": 4.0
+  },
+  "2026-12-15": {
+   "impression": 73.0
+  },
+  "2026-12-16": {
+   "impression": 52.0
+  },
+  "2026-12-17": {
+   "impression": 36.0,
+   "page_view": 21.0,
+   "app_store_web_preview_engagement_standard_page_view": 6.0
+  },
+  "2026-12-18": {
+   "page_view": 35.0,
+   "impression": 53.0,
+   "tap": 2.0,
+   "app_store_web_preview_engagement_standard_page_view": 3.0
+  },
+  "2026-12-19": {
+   "impression": 96.0,
+   "page_view": 48.0,
+   "tap": 9.0,
+   "app_store_web_preview_engagement_standard_page_view": 3.0,
+   "downloads_first-time_download": 2.0
+  },
+  "2026-12-20": {
+   "page_view": 18.0,
+   "impression": 51.0,
+   "tap": 9.0,
+   "app_store_web_preview_engagement_standard_page_view": 6.0,
+   "downloads_first-time_download": 2.0
+  },
+  "2026-12-21": {
+   "impression": 150.0,
+   "page_view": 12.0,
+   "app_store_web_preview_engagement_standard_page_view": 3.0
+  },
+  "2026-12-22": {
+   "page_view": 6.0,
+   "impression": 33.0,
+   "app_store_web_preview_engagement_standard_page_view": 3.0
+  },
+  "2026-12-23": {
+   "impression": 39.0,
+   "page_view": 9.0
+  },
+  "2026-12-24": {
+   "impression": 18.0,
+   "app_store_web_preview_engagement_standard_page_view": 9.0
+  },
+  "2026-12-25": {
+   "page_view": 6.0,
+   "impression": 70.0,
+   "tap": 6.0,
+   "app_store_web_preview_engagement_standard_page_view": 6.0,
+   "downloads_first-time_download": 2.0
+  },
+  "2026-12-26": {
+   "impression": 36.0
+  },
+  "2026-12-27": {
+   "impression": 21.0,
+   "app_store_web_preview_engagement_standard_page_view": 3.0
+  },
+  "2026-12-28": {
+   "page_view": 6.0,
+   "impression": 48.0,
+   "app_store_web_preview_engagement_standard_page_view": 3.0
+  },
+  "2026-12-29": {
+   "tap": 2.0,
+   "impression": 48.0,
+   "page_view": 8.0,
+   "app_store_web_preview_engagement_standard_page_view": 8.0,
+   "downloads_first-time_download": 2.0
+  },
+  "2026-12-30": {
+   "impression": 41.0,
+   "page_view": 8.0,
+   "app_store_web_preview_engagement_standard_page_view": 1.0
+  },
+  "2026-12-31": {
+   "downloads_first-time_download": 1.0
+  }
+ },
+ "by_source": {
+  "impression|App Store search": 702.0,
+  "impression|App Store browse": 249.0,
+  "page_view|Unavailable": 84.0,
+  "page_view|App Store search": 64.0,
+  "page_view|App Store browse": 57.0,
+  "app_store_web_preview_engagement_standard_page_view|Unavailable": 55.0,
+  "tap|App Store browse": 21.0,
+  "page_view|App referrer": 10.0,
+  "tap|App Store search": 10.0,
+  "downloads_first-time_download|App Store search": 9.0,
+  "page_view|Web referrer": 4.0
+ },
+ "by_territory": {
+  "page_view|IL": 155.0,
+  "impression|RU": 127.0,
+  "impression|US": 123.0,
+  "impression|IL": 114.0,
+  "impression|EG": 90.0,
+  "impression|ID": 67.0,
+  "impression|SA": 61.0,
+  "impression|DE": 45.0,
+  "app_store_web_preview_engagement_standard_page_view|US": 31.0,
+  "impression|IT": 26.0,
+  "impression|KZ": 23.0,
+  "tap|IL": 21.0,
+  "impression|FR": 19.0,
+  "impression|JO": 17.0,
+  "impression|MX": 16.0,
+  "impression|AE": 15.0,
+  "impression|TR": 14.0,
+  "page_view|RU": 12.0,
+  "page_view|US": 12.0,
+  "impression|CO": 12.0,
+  "page_view|SA": 12.0,
+  "page_view|IT": 9.0,
+  "impression|DK": 9.0,
+  "impression|NL": 8.0,
+  "impression|CI": 8.0,
+  "impression|CL": 8.0,
+  "impression|PK": 8.0,
+  "impression|IQ": 8.0,
+  "tap|RU": 8.0,
+  "impression|IN": 7.0,
+  "impression|MA": 7.0,
+  "page_view|DE": 6.0,
+  "impression|TH": 6.0,
+  "impression|DZ": 6.0,
+  "impression|RW": 6.0,
+  "page_view|EG": 6.0,
+  "impression|OM": 6.0,
+  "impression|GB": 6.0,
+  "impression|BF": 6.0,
+  "impression|QA": 5.0,
+  "impression|AT": 5.0,
+  "impression|UA": 4.0,
+  "impression|NI": 4.0,
+  "impression|HN": 4.0,
+  "downloads_first-time_download|IL": 4.0,
+  "downloads_first-time_download|RU": 4.0,
+  "impression|MR": 3.0,
+  "impression|AR": 3.0,
+  "impression|FI": 3.0,
+  "impression|NG": 3.0,
+  "page_view|RW": 3.0,
+  "impression|LB": 3.0,
+  "impression|NO": 3.0,
+  "impression|CR": 3.0,
+  "impression|AU": 3.0,
+  "impression|BA": 3.0,
+  "impression|TJ": 3.0,
+  "impression|EC": 3.0,
+  "impression|MY": 3.0,
+  "impression|JP": 3.0
+ },
+ "reviews": [],
+ "app_sku": "RAFE-001",
+ "sales": {
+  "2026-12-11": {},
+  "2026-12-12": {},
+  "2026-12-13": {},
+  "2026-12-14": {},
+  "2026-12-15": {},
+  "2026-12-16": {
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-17": {},
+  "2026-12-18": {},
+  "2026-12-19": {
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-20": {
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-21": {},
+  "2026-12-22": {},
+  "2026-12-23": {},
+  "2026-12-24": {},
+  "2026-12-25": {
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-26": {},
+  "2026-12-27": {},
+  "2026-12-28": {},
+  "2026-12-29": {
+   "1": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-30": {
+   "1F": 1.0,
+   "proceeds_ ": 0.0
+  },
+  "2026-12-31": {}
+ },
+ "sales_other_apps_units": {
+  "Barq: Fast File Transfer": 531.0,
+  "Tanzeel: مدير الملفات وفك ZIP": 765.0,
+  "JustSummarize: AI Summarizer": 330.0,
+  "Pro Yearly": 25.0,
+  "BabyMeter: Baby Tracker & Book": 38.0,
+  "Pro Monthly": 4.0,
+  "Pro Lifetime B": 1.0,
+  "LifeTimeAccess": 1.0,
+  "Wight Loss for Women: Calo": 2.0
+ },
+ "sales_by_country": {
+  "new_RU": 2.0,
+  "new_IL": 2.0,
+  "new_MX": 1.0,
+  "new_US": 1.0
+ }
+}
