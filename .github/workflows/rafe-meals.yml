@@ -7,6 +7,8 @@ name: Rafe Meals Check
 # [photos] tries weighed plates instead (release/photos_check.py): a few cents, to choose a model or a prompt.
 # [barcodes] asks the open food library what it knows about packs people really scan
 # (release/barcodes_check.py): no key, nothing to pay.
+# [labels] reads photos of real nutrition tables with Apple's text reader and prints what it
+# saw (release/labels_read.swift), so the label parser can be tried on them without a phone.
 # The TestFlight recipe runs the same check before it asks for a Mac.
 
 on:
@@ -54,3 +56,21 @@ jobs:
           persist-credentials: false
       - name: Packs people scan
         run: python3 -u release/barcodes_check.py 100
+
+  labels:
+    if: contains(github.event.head_commit.message, '[labels]')
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Photos of real labels
+        run: python3 -u release/labels_fetch.py "$RUNNER_TEMP/labels" 25
+      - name: Read them
+        run: |
+          swiftc -O release/labels_read.swift -o "$RUNNER_TEMP/labels_read"
+          "$RUNNER_TEMP/labels_read" "$RUNNER_TEMP/labels" > "$RUNNER_TEMP/read.jsonl"
+          wc "$RUNNER_TEMP/read.jsonl"
+          echo "TRUTH-BEGIN"; gzip -9c "$RUNNER_TEMP/labels/truth.json" | base64 | fold -w 400; echo "TRUTH-END"
+          echo "READ-BEGIN"; gzip -9c "$RUNNER_TEMP/read.jsonl" | base64 | fold -w 400; echo "READ-END"
