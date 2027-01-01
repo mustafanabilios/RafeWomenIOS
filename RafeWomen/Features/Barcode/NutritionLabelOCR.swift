@@ -63,6 +63,15 @@ enum NutritionLabelOCR {
         }.value
     }
 
+    /// A photo of a label, read both ways at once.
+    static func labels(in cgImage: CGImage, orientation: CGImagePropertyOrientation) async throws -> [ParsedNutritionLabel] {
+        async let document = try? await recognizeDocument(cgImage, orientation: orientation)
+        var readings = [NutritionLabelParser.parse(try await recognize(cgImage, orientation: orientation))]
+        let second = await document
+        if let second { readings.append(NutritionLabelParser.parse(second)) }
+        return readings
+    }
+
     /// The same picture through Apple's document reader: slower, and it finds
     /// lines the other one misses.
     static func recognizeDocument(_ cgImage: CGImage, orientation: CGImagePropertyOrientation) async throws -> OCRPage {

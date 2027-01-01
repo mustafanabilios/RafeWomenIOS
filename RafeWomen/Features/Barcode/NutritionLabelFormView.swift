@@ -50,7 +50,7 @@ struct NutritionLabelFormView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 12)
                 header
-                if labelImage != nil { thumbnail }
+                photo
                 nameFields
                 basisPicker
                 numberFields
@@ -80,80 +80,104 @@ struct NutritionLabelFormView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Its numbers, in your words.")
-                .font(.themeSerif(size: 20, weight: .semibold))
+            Text(parsed.isEmpty ? "What does the label say?" : "Is this what the label says?")
+                .font(.themeSerif(size: 21, weight: .semibold))
                 .foregroundStyle(Color.rafeStroke)
-            Text("Type what the label says — Rafe remembers it by its code.")
-                .font(.system(size: 12, weight: .medium))
+            Text(code.isEmpty ? "Rafe counts it from these numbers."
+                 : "Rafe remembers this pack by its code.")
+                .font(.themeSans(size: 14, weight: .medium))
                 .foregroundStyle(Color.rafeSub)
-                .fixedSize(horizontal: false, vertical: true)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var thumbnail: some View {
-        HStack(spacing: 12) {
-            if let labelImage {
-                Image(uiImage: labelImage)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .accessibilityLabel("The nutrition label you photographed")
-            }
-            Text("Compare with the photo as you type.")
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(Color.rafeSub)
-                .fixedSize(horizontal: false, vertical: true)
+    /// Wide enough to read: this sheet is where she compares.
+    @ViewBuilder
+    private var photo: some View {
+        if let labelImage {
+            Image(uiImage: labelImage)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity, maxHeight: 230)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityLabel("The nutrition label Rafe read")
         }
     }
 
     private var nameFields: some View {
-        VStack(spacing: 10) {
-            fieldRow("Product name", text: $name, keyboard: .default, key: nil)
-            fieldRow("Brand (optional)", text: $brand, keyboard: .default, key: nil)
+        VStack(spacing: 0) {
+            wordsRow("Name", placeholder: "Packaged food", text: $name)
+            separator
+            wordsRow("Brand", placeholder: "Optional", text: $brand)
         }
+        .background(rowsBackground)
     }
 
     private var basisPicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Picker("Values are per", selection: $basis) {
-                Text("100 g").tag(ParsedNutritionLabel.Basis.per100g)
-                Text("serving").tag(ParsedNutritionLabel.Basis.perServing)
+        VStack(spacing: 10) {
+            Picker("These numbers are for", selection: $basis) {
+                Text("Per 100 \(measure.rawValue)").tag(ParsedNutritionLabel.Basis.per100g)
+                Text("Per serving").tag(ParsedNutritionLabel.Basis.perServing)
             }
             .pickerStyle(.segmented)
-            .accessibilityLabel("These values are per")
+            .accessibilityLabel("These numbers are for")
 
             if basis == .perServing {
-                fieldRow("Serving size (g)", text: $servingGramsText, keyboard: .decimalPad, key: "serving")
+                numberRow("One serving is", unit: measure.rawValue, text: $servingGramsText, key: "serving")
+                    .background(rowsBackground)
             }
         }
     }
 
     private var numberFields: some View {
-        VStack(spacing: 10) {
-            fieldRow("Energy (kcal)", text: $kcalText, keyboard: .decimalPad, key: "kcal")
-            fieldRow("Protein (g)", text: $proteinText, keyboard: .decimalPad, key: "protein")
-            fieldRow("Carbohydrate (g)", text: $carbsText, keyboard: .decimalPad, key: "carbs")
-            fieldRow("Fat (g)", text: $fatText, keyboard: .decimalPad, key: "fat")
-            fieldRow("Fibre (g, optional)", text: $fiberText, keyboard: .decimalPad, key: "fiber")
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(spacing: 0) {
+                numberRow("Calories", unit: "kcal", text: $kcalText, key: "kcal")
+                separator
+                numberRow("Protein", unit: "g", text: $proteinText, key: "protein")
+                separator
+                numberRow("Carbs", unit: "g", text: $carbsText, key: "carbs")
+                separator
+                numberRow("Fat", unit: "g", text: $fatText, key: "fat")
+                separator
+                numberRow("Fibre", unit: "g", text: $fiberText, key: "fiber", placeholder: "optional")
+            }
+            .background(rowsBackground)
+            if let sumNote {
+                Text(sumNote)
+                    .font(.themeSans(size: 13, weight: .medium))
+                    .foregroundStyle(Color.rafeSub)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
         }
     }
 
+    /// Protein and carbs are 4 kcal a gram and fat is 9. When the calories say
+    /// something else, one of the numbers is probably off.
+    private var sumNote: String? {
+        guard let kcal = number(kcalText), let protein = number(proteinText),
+              let carbs = number(carbsText), let fat = number(fatText) else { return nil }
+        let typed = ParsedNutritionLabel(kcal: kcal, protein: protein, carbs: carbs, fat: fat, fiber: number(fiberText))
+        if NutritionLabelParser.addsUp(typed) { return nil }
+        let counted = Int((4 * protein + 4 * carbs + 9 * fat).rounded())
+        return "Protein, carbs and fat come to about \(counted) kcal. One of these may be off."
+    }
+
     private var portionField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            fieldRow("How much did you have? (g)", text: $portionText, keyboard: .decimalPad, key: "portion")
-        }
+        numberRow("You had", unit: measure.rawValue, text: $portionText, key: "portion")
+            .background(rowsBackground)
     }
 
     private var pantryToggle: some View {
         Toggle(isOn: $keepInPantry) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Keep in my Pantry")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.themeSans(size: 15, weight: .semibold))
                     .foregroundStyle(Color.rafeStroke)
                 Text("Saved meals live beside your logged plates.")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.themeSans(size: 13, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
             }
         }
@@ -165,7 +189,7 @@ struct NutritionLabelFormView: View {
         VStack(spacing: 6) {
             Button(action: save) {
                 Text("Save & review").lineLimit(1).minimumScaleFactor(0.8)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.themeSans(size: 17, weight: .bold))
                     .foregroundStyle(Color.rafeOnBrand)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
@@ -178,7 +202,7 @@ struct NutritionLabelFormView: View {
 
             if let validationMessage {
                 Text(validationMessage)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.themeSans(size: 13, weight: .medium))
                     .foregroundStyle(Color.rafeSub)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -188,36 +212,70 @@ struct NutritionLabelFormView: View {
         .padding(.top, 6)
     }
 
-    // MARK: - Field row
+    // MARK: - Rows
 
-    private func fieldRow(
-        _ title: String,
-        text: Binding<String>,
-        keyboard: UIKeyboardType,
-        key: String?
-    ) -> some View {
-        let flagged = key.map { parsed.lowConfidence.contains($0) } ?? false
-        return VStack(alignment: .leading, spacing: 3) {
-            TextField(title, text: text)
-                .keyboardType(keyboard)
-                .font(.system(size: 15, weight: .medium))
+    private var rowsBackground: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.rafeOat)
+    }
+
+    private var separator: some View {
+        Rectangle().fill(Color.rafeTrack).frame(height: 1).padding(.leading, 14)
+    }
+
+    private func wordsRow(_ title: String, placeholder: String, text: Binding<String>) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .font(.themeSans(size: 16, weight: .semibold))
                 .foregroundStyle(Color.rafeStroke)
-                .padding(13)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.rafeOat))
-                .overlay {
-                    if flagged {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color.rafeBrand.opacity(0.55), lineWidth: 1.4)
-                    }
-                }
+            TextField(placeholder, text: text)
+                .font(.themeSans(size: 16, weight: .medium))
+                .foregroundStyle(Color.rafeStroke)
+                .multilineTextAlignment(.trailing)
                 .accessibilityLabel(title)
-            if flagged {
-                Text("double-check this one")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(Color.rafeBrand)
-                    .padding(.leading, 4)
-            }
         }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 48)
+    }
+
+    /// Its name stays beside the number, so each one can be checked at a glance.
+    private func numberRow(_ title: String, unit: String, text: Binding<String>, key: String,
+                           placeholder: String = "0") -> some View {
+        let note = note(for: key)
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.themeSans(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.rafeStroke)
+                if let note {
+                    Text(note)
+                        .font(.themeSans(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.rafeBrand)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            TextField(placeholder, text: text)
+                .keyboardType(.decimalPad)
+                .font(.themeSans(size: 18, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(Color.rafeStroke)
+                .multilineTextAlignment(.trailing)
+                .frame(minWidth: 70, maxWidth: 110, minHeight: 48)
+                .accessibilityLabel(note.map { "\(title), \($0)" } ?? title)
+            Text(unit)
+                .font(.themeSans(size: 14, weight: .semibold))
+                .foregroundStyle(Color.rafeSub)
+                .frame(minWidth: 32, alignment: .leading)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 2)
+    }
+
+    /// Only for the numbers that came from the camera and weren't clear.
+    private func note(for key: String) -> String? {
+        if parsed.workedOut == key { return "worked out, not read" }
+        return parsed.lowConfidence.contains(key) ? "hard to read" : nil
     }
 
     // MARK: - Values
@@ -239,7 +297,8 @@ struct NutritionLabelFormView: View {
     }
 
     private var displayName: String {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = typedName.isEmpty ? "Packaged food" : typedName
         let trimmedBrand = brand.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedBrand.isEmpty, !trimmedName.localizedCaseInsensitiveContains(trimmedBrand) else {
             return trimmedName
@@ -274,18 +333,9 @@ struct NutritionLabelFormView: View {
     }
 
     private var validationMessage: String? {
-        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Give this product a name."
-        }
-        if basis == .perServing, servingGramsValue == nil {
-            return "Add the serving size in grams."
-        }
-        if per100 == nil {
-            return "Add energy, protein, carbohydrate and fat."
-        }
-        if portionValue == nil {
-            return "Add how much you had, in grams."
-        }
+        if basis == .perServing, servingGramsValue == nil { return "Add how much one serving is." }
+        if per100 == nil { return "Add the calories, protein, carbs and fat." }
+        if portionValue == nil { return "Add how much you had." }
         return nil
     }
 
@@ -338,7 +388,7 @@ struct NutritionLabelFormView: View {
             grams: grams,
             unit: measure.rawValue
         )
-        BarcodeLookupService.shared.saveUserProduct(remembered, rawCode: code)
+        if !code.isEmpty { BarcodeLookupService.shared.saveUserProduct(remembered, rawCode: code) }
 
         let draft = makeDraft(per100: per100, grams: grams)
         if keepInPantry {
@@ -395,7 +445,7 @@ struct NutritionLabelFormView: View {
         )
         var draft = MealDraft(analysis: analysis, source: .barcode)
         draft.mealType = mealType
-        draft.barcodeCode = code
+        draft.barcodeCode = code.isEmpty ? nil : code
         draft.barcodeGrams = grams
         return draft
     }

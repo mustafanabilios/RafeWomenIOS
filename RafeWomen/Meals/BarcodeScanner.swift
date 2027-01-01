@@ -17,6 +17,11 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
     private let session = AVCaptureSession()
     private let meta = AVCaptureMetadataOutput()
     private let photoOutput = AVCapturePhotoOutput()
+    /// Labels are read from the moving picture, one look after the other.
+    private let frameOutput = AVCaptureVideoDataOutput()
+    private let frameQueue = DispatchQueue(label: "rafe.label.looks", qos: .userInitiated)
+    private let looker = LabelLooker()
+    var onLook: (LabelLook) -> Void = { _ in }
     private let sessionQueue = DispatchQueue(label: "rafe.barcode.capture", qos: .userInitiated)
     private var preview: AVCaptureVideoPreviewLayer!
     private var device: AVCaptureDevice?
@@ -24,6 +29,7 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
     private var isPaused = false
     private var readsCodes = true
     private var forLabels = false
+    private var readsLabels = false
     /// Set when a code is read. Later codes are ignored until the screen arms
     /// again, while the camera itself keeps running behind the card.
     private var holding = false
@@ -75,6 +81,21 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
             session.addOutput(photoOutput)
             if session.canSetSessionPreset(.photo) { session.sessionPreset = .photo }
         }
+        // A phone that can't add the moving picture still photographs labels.
+        if session.canAddOutput(frameOutput) {
+            session.addOutput(frameOutput)
+            // One look takes longer than one frame: the frames in between are
+            // dropped, never queued.
+            frameOutput.alwaysDiscardsLateVideoFrames = true
+            // Small print needs the whole picture, not the preview's size.
+            frameOutput.automaticallyConfiguresOutputBufferDimensions = false
+            frameOutput.deliversPreviewSizedOutputBuffers = false
+            looker.onLook = { [weak self] look in
+                DispatchQueue.main.async { self?.onLook(look) }
+            }
+            frameOutput.setSampleBufferDelegate(looker, queue: frameQueue)
+            frameOutput.connection(with: .video)?.isEnabled = false
+        }
         self.device = device
         focusOnPacks(device)
         return true
@@ -121,8 +142,19 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
         }
     }
 
-    func updateCamera(active: Bool, paused: Bool, armToken: UUID,
-                      readsCodes: Bool = true, forLabels: Bool = false, torch: Bool = false) {
+    /// Looks at labels only while she aims at one, and turns each picture the
+    /// way she holds the phone. Camera queue only.
+    private func lookAtLabels(_ wanted: Bool) {
+        guard let connection = frameOutput.connection(with: .video) else { return }
+        let angle = rotation.angle
+        if connection.isVideoRotationAngleSupported(angle), connection.videoRotationAngle != angle {
+            connection.videoRotationAngle = angle
+        }
+        if connection.isEnabled != wanted { connection.isEnabled = wanted }
+    }
+
+    func updateCamera(active: Bool, paused: Bool, armToken: UUID, readsCodes: Bool = true,
+                      forLabels: Bool = false, readsLabels: Bool = false, torch: Bool = false) {
         sessionQueue.async { [weak self] in
             guard let self else { return }
             if self.armToken != armToken {
@@ -135,9 +167,11 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
             self.isPaused = paused
             self.readsCodes = readsCodes
             self.forLabels = forLabels
+            self.readsLabels = readsLabels
 
             guard active, !paused else {
                 self.applyTorch(false)
+                self.lookAtLabels(false)
                 if self.session.isRunning { self.session.stopRunning() }
                 return
             }
@@ -156,6 +190,7 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
                 DispatchQueue.main.async { [weak self] in self?.view.setNeedsLayout() }
             }
             self.applyTorch(torch)
+            self.lookAtLabels(readsLabels)
         }
     }
 
@@ -198,7 +233,10 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate,
                                                 dy: view.bounds.height * 0.20)
         )
         sessionQueue.async { [weak self] in
-            guard let self, self.configured, rect.width > 0.1, rect.height > 0.1 else { return }
+            guard let self, self.configured else { return }
+            // The picture may have turned with the phone.
+            self.lookAtLabels(self.readsLabels && self.isActive && !self.isPaused)
+            guard rect.width > 0.1, rect.height > 0.1 else { return }
             self.meta.rectOfInterest = rect
         }
     }
@@ -244,10 +282,12 @@ struct ScannerPreview: UIViewControllerRepresentable {
     var armToken: UUID
     var readsCodes: Bool = true
     var forLabels: Bool = false
+    var readsLabels: Bool = false
     var torchOn: Bool = false
     /// A new value takes one photo through the scanner's camera.
     var shotToken: UUID? = nil
     var onPhoto: (Data?) -> Void = { _ in }
+    var onLook: (LabelLook) -> Void = { _ in }
 
     final class Coordinator {
         var lastShot: UUID?
@@ -274,8 +314,10 @@ struct ScannerPreview: UIViewControllerRepresentable {
     private func apply(to viewController: ScannerVC) {
         viewController.onCode = onCode
         viewController.onOtherCode = onOtherCode
+        viewController.onLook = onLook
         viewController.updateCamera(active: isActive, paused: isPaused, armToken: armToken,
-                                    readsCodes: readsCodes, forLabels: forLabels, torch: torchOn)
+                                    readsCodes: readsCodes, forLabels: forLabels, readsLabels: readsLabels,
+                                    torch: torchOn)
     }
 
     static func dismantleUIViewController(_ viewController: ScannerVC, coordinator: Coordinator) {
@@ -378,6 +420,9 @@ struct ScannerScreen: View {
     @State private var labelTask: Task<Void, Never>? = nil
     @State private var labelReading: ParsedNutritionLabel? = nil
     @State private var labelImage: UIImage? = nil
+    /// Everything the camera has read of the label so far.
+    @State private var evidence = LabelEvidence()
+    @State private var labelStart = Date()
     @State private var labelProductName = ""
     @State private var labelError: String? = nil
     @State private var isShooting = false
@@ -422,9 +467,11 @@ struct ScannerScreen: View {
                 armToken: scanToken,
                 readsCodes: mode == .barcode && phase == .scan,
                 forLabels: mode == .label,
+                readsLabels: readsLabels,
                 torchOn: torchOn,
                 shotToken: shotToken,
-                onPhoto: { data in handleLabelPhoto(data) }
+                onPhoto: { data in handleLabelPhoto(data) },
+                onLook: { look in take(look) }
             )
             .ignoresSafeArea()
             cameraChrome
@@ -470,14 +517,15 @@ struct ScannerScreen: View {
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             pickerItem = nil
+            lookAgain()
             Task { @MainActor in
                 let data = try? await item.loadTransferable(type: Data.self)
                 handleLabelPhoto(data)
             }
         }
-        .task(id: waiting) {
-            // Six seconds without a code: say what helps, instead of saying
-            // the same thing again.
+        .task(id: [waiting, mode == .label]) {
+            // Six seconds without a code or a number: say what helps, instead
+            // of saying the same thing again.
             guard waiting else { return }
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled, scanHelp == nil else { return }
@@ -488,6 +536,11 @@ struct ScannerScreen: View {
             switch RafeRehearsal.screen {
             case .scanned: apply(.found(RafeRehearsal.drink))
             case .unknownCode: apply(.notFound)
+            case .labelAim, .labelRead:
+                code = RafeRehearsal.drink.gtin
+                mode = .label
+                evidence.add(RafeRehearsal.label(whole: RafeRehearsal.screen == .labelRead))
+                if RafeRehearsal.screen == .labelRead, let best = evidence.best { showLabel(best, image: nil, by: "looks") }
             default: break
             }
             #endif
@@ -501,7 +554,9 @@ struct ScannerScreen: View {
 
     // MARK: - State
 
-    private var waiting: Bool { mode == .barcode && phase == .scan && activeSheet == nil && scenePhase == .active }
+    private var waiting: Bool { phase == .scan && activeSheet == nil && scenePhase == .active }
+    /// The label is read while she aims, until the shutter takes over.
+    private var readsLabels: Bool { mode == .label && waiting && !isShooting }
 
     private var isLookingUp: Bool { phase == .lookup }
     private var showsCard: Bool { [.ready, .unknown, .failed, .label].contains(phase) }
@@ -521,8 +576,13 @@ struct ScannerScreen: View {
                 Spacer()
             } else {
                 Spacer(minLength: 16)
-                reticle
+                if mode == .label {
+                    reticle.layoutPriority(1)
+                } else {
+                    reticle
+                }
                 hintLine
+                if mode == .label { LabelTicks(evidence: evidence).padding(.top, 12) }
                 Spacer(minLength: 16)
                 bottomControls
             }
@@ -561,11 +621,13 @@ struct ScannerScreen: View {
 
     private var reticle: some View {
         let found = showsCard
-        let size = mode == .label ? CGSize(width: 270, height: 300) : CGSize(width: 250, height: 150)
+        let isLabel = mode == .label
         return RoundedRectangle(cornerRadius: 24, style: .continuous)
             .fill(found ? mintish.opacity(0.08) : .clear)
             .stroke(mintish, lineWidth: found ? 3 : 2)
-            .frame(width: size.width, height: size.height)
+            // A table is taller than a code, and a small phone has less room.
+            .frame(width: isLabel ? 290 : 250)
+            .frame(minHeight: isLabel ? 130 : 150, maxHeight: isLabel ? 320 : 150)
             .accessibilityHidden(true)
     }
 
@@ -582,9 +644,7 @@ struct ScannerScreen: View {
     }
 
     private var hint: String {
-        if mode == .label {
-            return labelError ?? "fill the frame with the nutrition table"
-        }
+        if mode == .label { return labelError ?? labelHint }
         switch phase {
         case .lookup: return "looking it up…"
         default: break
@@ -596,6 +656,21 @@ struct ScannerScreen: View {
             : "hold it a hand away and flat"
         case nil: return "point at the code — Rafe reads it herself"
         }
+    }
+
+    /// Says the one thing that helps now, from what was read so far.
+    private var labelHint: String {
+        guard evidence.hasNumbers else {
+            return scanHelp == nil ? "point at the nutrition table. Rafe reads it herself"
+                : "come closer, until the table fills the frame"
+        }
+        let missing = evidence.missing
+        if missing.isEmpty {
+            return evidence.needsServing ? "now show the serving size, so Rafe knows what this counts"
+                : "hold it still, checking the sum"
+        }
+        if missing.count > 2 { return "hold it still, reading…" }
+        return "hold it still, looking for the \(ListFormatter.localizedString(byJoining: missing.map(\.title)))"
     }
 
     private var bottomControls: some View {
@@ -824,7 +899,7 @@ struct ScannerScreen: View {
 
     private var labelHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("Name this product", text: $labelProductName)
+            TextField("Name it, if you like", text: $labelProductName)
                 .font(.themeSerif(size: 20, weight: .bold))
                 .foregroundStyle(Color.rafeStroke)
                 .focused($nameFocused)
@@ -843,8 +918,17 @@ struct ScannerScreen: View {
 
     private func cardNote(isLabel: Bool) -> String? {
         if isLabel {
-            guard let reading = labelReading, !reading.lowConfidence.isEmpty else { return nil }
-            return "Some numbers were hard to read — tap Check the numbers to compare."
+            guard let reading = labelReading else { return nil }
+            if let field = reading.workedOut.flatMap(LabelEvidence.Field.init(rawValue:)) {
+                return field == .kcal
+                    ? "The calories weren't readable, so Rafe counted them from the rest. Tap Check the numbers to compare."
+                    : "The \(field.title) wasn't readable, so Rafe worked it out from the calories. Tap Check the numbers to compare."
+            }
+            if !reading.lowConfidence.isEmpty { return "Some numbers were hard to read. Tap Check the numbers to compare." }
+            if reading.isBasisGuessed {
+                return "The label doesn't show what amount this is for, so Rafe counts it per 100 \(measure.rawValue)."
+            }
+            return reading.addsUp ? nil : "These numbers don't quite match the calories. Tap Check the numbers to compare."
         }
         guard let product, !isRemembered else { return nil }
         let missing = product.missingMacros
@@ -1006,23 +1090,18 @@ struct ScannerScreen: View {
     }
 
     private func addButton(isLabel: Bool) -> some View {
-        let enabled = isLabel
-            ? !labelProductName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            : true
-        return Button {
+        Button {
             if isLabel { addFromLabel() } else { addFromBarcode() }
         } label: {
-            Text(enabled ? addTitle : "Name it to add").lineLimit(1).minimumScaleFactor(0.8)
+            Text(addTitle).lineLimit(1).minimumScaleFactor(0.8)
                 .font(.themeSans(size: 17, weight: .bold))
                 .foregroundStyle(Color.rafeOnBrand)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 52)
                 .background(Capsule().fill(Color.rafeBrand))
-                .opacity(enabled ? 1 : 0.45)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .disabled(!enabled)
     }
 
     private func secondaryRow(isLabel: Bool) -> some View {
@@ -1124,7 +1203,7 @@ struct ScannerScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
             if miss != .invalidCode {
                 if FeatureFlags.nutritionLabelOCR {
-                    primaryButton("Scan its nutrition label", symbol: "text.viewfinder") { scanLabelForCode() }
+                    primaryButton("Read its label", symbol: "text.viewfinder") { scanLabelForCode() }
                 }
                 outlinedButton("Describe it in words") { onDescribe(code); onDismiss() }
                 outlinedButton("Type the numbers") { activeSheet = .labelForm }
@@ -1146,7 +1225,7 @@ struct ScannerScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
             primaryButton("Try again") { retry() }
             if FeatureFlags.nutritionLabelOCR {
-                outlinedButton("Scan its nutrition label") { scanLabelForCode() }
+                outlinedButton("Read its label") { scanLabelForCode() }
             }
             textButton("Scan another", tint: Color.rafeSub) { scanAnother() }
                 .frame(maxWidth: .infinity)
@@ -1186,7 +1265,7 @@ struct ScannerScreen: View {
     private var missBody: String {
         switch miss {
         case .notFound, .partial:
-            "Scan its nutrition label once — Rafe reads it on your phone and remembers it by its code."
+            "Point at its nutrition table once. Rafe reads it on your phone and knows this pack next time."
         case .invalidCode:
             "Point at the black-and-white barcode on the pack."
         }
@@ -1353,8 +1432,10 @@ struct ScannerScreen: View {
     }
 
     private func addFromLabel() {
-        let name = labelProductName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, let per100 = labelPer100,
+        // A name helps her find it later, but it is never in the way.
+        let typed = labelProductName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = typed.isEmpty ? "Packaged food" : typed
+        guard let per100 = labelPer100,
               let values = nutrition(for: portionGrams) else { return }
         let grams = portionGrams
         if !code.isEmpty {
@@ -1398,8 +1479,7 @@ struct ScannerScreen: View {
         labelTask?.cancel()
         nameFocused = false
         customFocused = false
-        labelError = nil
-        scanHelp = nil
+        lookAgain()
         if !keepCode {
             code = ""
             miss = .notFound
@@ -1414,6 +1494,28 @@ struct ScannerScreen: View {
     private func scanLabelForCode() {
         if labelProductName.isEmpty { labelProductName = labelName }
         switchMode(to: .label, keepCode: true)
+    }
+
+    /// One more look at the label, while she aims. As soon as the looks agree
+    /// the card opens by itself.
+    private func take(_ look: LabelLook) {
+        guard readsLabels else { return }
+        let before = evidence.missing.count
+        evidence.add(look.reading)
+        if evidence.missing.count < before {
+            labelError = nil
+            RafeFeedback.haptic(.soft(0.4))
+        }
+        if let settled = evidence.settled {
+            showLabel(settled, image: look.still.map { UIImage(cgImage: $0) }, by: "looks")
+        }
+    }
+
+    private func lookAgain() {
+        evidence = LabelEvidence()
+        labelError = nil
+        scanHelp = nil
+        labelStart = Date()
     }
 
     private func takeLabelPhoto() {
@@ -1444,29 +1546,51 @@ struct ScannerScreen: View {
                 return
             }
             do {
-                let lines = try await NutritionLabelOCR.recognize(prepared.cgImage, orientation: prepared.orientation)
+                let readings = try await NutritionLabelOCR.labels(in: prepared.cgImage, orientation: prepared.orientation)
                 guard !Task.isCancelled else { return }
-                let reading = NutritionLabelParser.parse(lines: lines)
-                guard !reading.isEmpty else {
-                    failLabel("no numbers found — fill the frame with the table and try again")
+                for reading in readings { evidence.add(reading) }
+                guard let best = evidence.best else {
+                    failLabel("no numbers found. Fill the frame with the table and try again")
                     return
                 }
-                showLabel(reading, image: prepared.image)
+                showLabel(best, image: prepared.image, by: "photo")
             } catch is CancellationError {
                 if phase == .reading { phase = .scan }
             } catch {
-                failLabel("Rafe couldn't read that label — try again, or type the numbers")
+                failLabel("Rafe couldn't read that label. Try again, or type the numbers")
             }
         }
     }
 
-    private func showLabel(_ reading: ParsedNutritionLabel, image: UIImage) {
+    private func showLabel(_ reading: ParsedNutritionLabel, image: UIImage?, by way: String) {
+        reportLabel(reading, by: way)
         labelReading = reading
         labelImage = image
         if labelProductName.isEmpty { labelProductName = labelName }
         RafeFeedback.haptic(.success)
         phase = .label
         preparePortion()
+        if let values = nutrition(for: portionGrams) {
+            AccessibilityNotification.Announcement(
+                "Label read. \(Self.wholeNumber(values.kcal)) kilocalories \(portionPhrase)"
+            ).post()
+        }
+    }
+
+    /// How a label was read, so the share Rafe can't read is a number too.
+    /// Never the code, never the product, never its numbers.
+    private func reportLabel(_ reading: ParsedNutritionLabel, by way: String) {
+        var missing = LabelEvidence.Field.allCases.filter { $0.value(in: reading) == nil }.map(\.rawValue)
+        if reading.basis == .perServing, reading.servingGrams == nil { missing.append("serving") }
+        RafeAnalytics.capture("label_read", [
+            "by": way,
+            "complete": missing.isEmpty,
+            "missing": missing.joined(separator: ","),
+            "worked_out": reading.workedOut ?? "none",
+            "adds_up": reading.addsUp,
+            "looks": evidence.looks,
+            "ms": Int(Date().timeIntervalSince(labelStart) * 1000),
+        ])
     }
 
     private func failLabel(_ message: String) {
@@ -1479,7 +1603,7 @@ struct ScannerScreen: View {
         labelTask?.cancel()
         labelReading = nil
         labelImage = nil
-        labelError = nil
+        lookAgain()
         nameFocused = false
         customFocused = false
         phase = .scan

@@ -275,8 +275,11 @@ struct AddMealSheet: View {
                             path.removeAll()
                         },
                         onDescribe: { code in
-                            pendingBarcodeCode = code
-                            query = "barcode \(code) "
+                            // Her words alone are read. The code stays
+                            // beside them, so the pack is known next time.
+                            pendingBarcodeCode = code.isEmpty ? nil : code
+                            query = ""
+                            isInputFocused = true
                         },
                         onReview: { draft in
                             var reviewed = draft
@@ -347,7 +350,8 @@ struct AddMealSheet: View {
                         case .review, .adjust, .saving: pushReview(RafeRehearsal.draft)
                         case .rough: pushReview(RafeRehearsal.roughDraft)
                         case .photo: path.append(.camera)
-                        case .scanned, .unknownCode: path.append(.barcodeScanner)
+                        case .scanned, .unknownCode, .labelAim, .labelRead: path.append(.barcodeScanner)
+                        case .packWords: pendingBarcodeCode = RafeRehearsal.drink.gtin
                         default: break
                         }
                     }
@@ -483,8 +487,16 @@ struct AddMealSheet: View {
         }
     }
 
+    /// The pack nobody knew, kept beside her words until they are read.
+    private var packNote: some View {
+        ScannedPackNote {
+            withAnimation(.smooth(duration: 0.2)) { pendingBarcodeCode = nil }
+        }
+    }
+
     private var inputCardSlot: some View {
         VStack(alignment: .leading, spacing: 18) {
+            if pendingBarcodeCode != nil { packNote }
             MealInputCard(
                 text: $query,
                 mealType: selectedMealType,
@@ -819,6 +831,7 @@ struct AddMealSheet: View {
 
     private var chatPlaceholder: String {
         if isAnalyzing { return "Rafe is estimating…" }
+        if pendingBarcodeCode != nil { return "What is it, and how much?" }
         if chatResult != nil, chatMessageIcon == nil { return "Missed something? Add it here" }
         return "Type a meal naturally…"
     }
@@ -1094,6 +1107,7 @@ struct AddMealSheet: View {
     @ViewBuilder
     private var chatNotices: some View {
         VStack(spacing: 8) {
+            if pendingBarcodeCode != nil { packNote }
             if let errorText {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle")
@@ -1231,6 +1245,7 @@ struct AddMealSheet: View {
     }
 
     private func openCamera() {
+        pendingBarcodeCode = nil // another meal, not that pack
         markTasteHintShown()
         if layout == .test { isInputFocused = false }
         Task {
@@ -1247,6 +1262,7 @@ struct AddMealSheet: View {
     /// scanning experience. Camera permission is requested at this point
     /// of use, exactly like Camera.
     private func openBarcode() {
+        pendingBarcodeCode = nil
         markTasteHintShown()
         if layout == .test { isInputFocused = false }
         Task {
@@ -1350,6 +1366,43 @@ struct MealTypeMenu: View {
             .tint(Theme.accent)
             .accessibilityLabel(Text("Meal type: \(selection.title). Tap to change."))
         }
+    }
+}
+
+// MARK: - The pack she scanned
+
+/// "Describe it in words": says which pack the words are for, and lets go of it.
+struct ScannedPackNote: View {
+    var onForget: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "barcode")
+                .font(.body.weight(.semibold))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("The pack you scanned")
+                    .font(.subheadline.weight(.bold))
+                Text("Say what it is and how much you had. Rafe knows it next time.")
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button(action: onForget) {
+                Image(systemName: "xmark")
+                    .font(.footnote.weight(.bold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("This is for another meal")
+        }
+        .foregroundStyle(Theme.onPetal)
+        .padding(.leading, 14)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.petal, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

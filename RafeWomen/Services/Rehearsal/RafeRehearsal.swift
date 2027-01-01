@@ -23,7 +23,7 @@ enum RafeRehearsal {
 
     enum Screen: String, CaseIterable {
         case onboarding, season, aboutYou, naming, yourDays, yourTarget, planSeed, planReveal
-        case home, stage, water, history, target, add, typing, photo, scanned, unknownCode, review, adjust, rough, saving
+        case home, stage, water, history, target, add, typing, photo, scanned, unknownCode, labelAim, labelRead, packWords, review, adjust, rough, saving
         case insights, garden, macros, weight, rhythm
         case you, logWeight, levels, plans, resting
 
@@ -242,6 +242,12 @@ enum RafeRehearsal {
             perServing: nil, source: .openFoodFacts, fetchedAt: .now,
             packAmount: 330, packUnit: "ml", servingUnit: "ml"
         )
+    }
+
+    /// A label half read, or wholly: a tub of labneh nobody knows, made up.
+    static func label(whole: Bool) -> ParsedNutritionLabel {
+        ParsedNutritionLabel(basis: .per100g, servingGrams: 30, kcal: 153, protein: 8.2, carbs: 4.5,
+                             fat: whole ? 11.4 : nil, addsUp: whole)
     }
 
     /// The same plate when nobody could be asked.

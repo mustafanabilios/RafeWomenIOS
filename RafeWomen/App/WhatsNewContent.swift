@@ -36,16 +36,16 @@ enum WhatsNewContent {
             detail: "Drinks are counted in ml, a small pack can be added whole, and your usual amount comes first. A QR code beside the barcode no longer gets in the way."
         ),
         WhatsNewHighlight(
+            id: "label",
+            symbol: "text.viewfinder",
+            title: "A pack nobody knows? Show its label",
+            detail: "Hold the camera over the nutrition table, in English, Arabic and more. The numbers fill in by themselves, and Rafe knows that pack next time."
+        ),
+        WhatsNewHighlight(
             id: "sooner",
             symbol: "bolt",
             title: "Answers come sooner",
             detail: "When one line is slow, Rafe asks another at the same time. If nobody answers, it says so, keeps your words or photo, and you can try again."
-        ),
-        WhatsNewHighlight(
-            id: "two-pages",
-            symbol: "book",
-            title: "On iPad and iPhone Duo",
-            detail: "Rafe opens like a book: your day on one page, your meals on the other."
         ),
         WhatsNewHighlight(
             id: "touches",
