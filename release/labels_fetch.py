@@ -2,7 +2,8 @@
 """Photos of real nutrition tables with their known numbers, from Open Food Facts.
 
 Photos are CC BY-SA, numbers ODbL. They are downloaded for the run and thrown away; only what
-was read from them is kept. A push with [labels] runs it (.github/workflows/rafe-meals.yml).
+was read from them is kept. The photos are the ones people took, before anyone cropped them:
+that is what a phone sees. A push with [labels] runs it (.github/workflows/rafe-meals.yml).
 
     python3 release/labels_fetch.py <folder> [labels per country]
 """
@@ -13,11 +14,15 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 SOURCE = open("RafeWomen/Services/Barcode/BarcodeSources.swift", encoding="utf-8").read()
 CONTACT = re.search(r'return "Rafe/\\\(version\) (\([^)]*\))"', SOURCE).group(1)
-COUNTRIES = ["united-states", "saudi-arabia", "egypt", "united-arab-emirates", "united-kingdom", "turkey", "france"]
+COUNTRIES = ["saudi-arabia", "egypt", "united-arab-emirates", "united-states", "united-kingdom", "turkey", "france",
+             "jordan", "lebanon", "morocco", "kuwait", "algeria"]
 WANTED = {"kcal": "energy-kcal_100g", "protein": "proteins_100g", "carbs": "carbohydrates_100g", "fat": "fat_100g"}
+# The library's own copy of its photos for anyone to use in bulk.
+BUCKET = "https://openfoodfacts-images.s3.eu-west-3.amazonaws.com/data"
 
 
 def get(url, limit=60):
@@ -33,23 +38,31 @@ def number(value):
         return None
 
 
-def picture(product):
-    """The address of its nutrition photo, however this version of the library says it."""
-    if product.get("image_nutrition_url"):
-        return product["image_nutrition_url"]
-    shown = ((product.get("selected_images") or {}).get("nutrition") or {}).get("display") or {}
-    if shown:
-        return shown.get(product.get("lang")) or next(iter(shown.values()))
+def photos(product):
+    """Where its nutrition photo can be had, best first."""
     images = product.get("images") or {}
     chosen = (images.get("selected") or {}).get("nutrition") or {}
-    chosen = {lang: image.get("rev") for lang, image in chosen.items()} or {
-        name.split("_", 1)[1]: image.get("rev") for name, image in images.items() if name.startswith("nutrition_")}
     if not chosen:
-        return None
+        chosen = {name.split("_", 1)[1]: image for name, image in images.items()
+                  if name.startswith("nutrition_") and isinstance(image, dict)}
+    if not chosen:
+        return []
     lang = product.get("lang") if product.get("lang") in chosen else next(iter(chosen))
-    code = str(product["code"]).zfill(13)
-    return (f"https://images.openfoodfacts.org/images/products/{code[:3]}/{code[3:6]}/{code[6:9]}/{code[9:]}"
-            f"/nutrition_{lang}.{chosen[lang]}.400.jpg")
+    image, code = chosen[lang], str(product["code"])
+    found, folders = image.get("imgid"), []
+    for padded in {code.zfill(13), code}:
+        folders.append("/".join([padded[:3], padded[3:6], padded[6:9], padded[9:]]) if len(padded) > 8 else padded)
+    places = [f"{BUCKET}/{folder}/{found}.jpg" for folder in folders] if found else []
+    return places + [f"https://images.openfoodfacts.org/images/products/{folders[0]}/nutrition_{lang}.{image.get('rev')}.full.jpg"]
+
+
+def download(product):
+    for place in photos(product):
+        try:
+            return place, get(place, 20)
+        except Exception:
+            continue
+    return None, None
 
 
 def main():
@@ -60,41 +73,40 @@ def main():
         query = urllib.parse.urlencode({
             "countries_tags": f"en:{country}", "states_tags": "en:nutrition-photo-selected",
             "sort_by": "unique_scans_n", "page_size": 100,
-            "fields": "code,product_name,lang,countries_tags,image_nutrition_url,selected_images,images,nutriments,serving_size,serving_quantity"})
+            "fields": "code,product_name,lang,countries_tags,images,nutriments,serving_size,serving_quantity"})
         products = []
-        for _ in range(4):
+        for _ in range(5):
             try:
                 products = json.loads(get(f"https://world.openfoodfacts.org/api/v2/search?{query}")).get("products") or []
             except Exception as error:
-                print(country, type(error).__name__)
+                print(country, error)
             if products:
                 break
-            time.sleep(15)
+            time.sleep(12)
         # Those sold in few places first: they carry the country's own label.
         products.sort(key=lambda p: len(p.get("countries_tags") or []))
-        kept = 0
-        if products and country == COUNTRIES[0]:
-            print("fields", sorted(products[0]), picture(products[0]))
-            print("without a photo", sum(1 for p in products if not picture(p)))
+        picked = []
         for product in products:
-            code, photo = product.get("code"), picture(product)
             facts = product.get("nutriments") or {}
             known = {name: number(facts.get(field)) for name, field in WANTED.items()}
-            if kept >= each or not code or code in seen or not photo or None in known.values():
-                continue
-            seen.add(code)
-            try:
-                data = get(re.sub(r"\.\d+\.jpg$", ".full.jpg", photo))
-            except Exception as error:
-                print(code, type(error).__name__)
-                continue
-            with open(os.path.join(folder, f"{code}.jpg"), "wb") as file:
-                file.write(data)
-            truth[code] = {"country": country, "lang": product.get("lang"), "name": product.get("product_name"),
-                           "serving": number(product.get("serving_quantity")), **known}
-            kept += 1
-            time.sleep(0.4)
-        print(f"{country}: {kept} labels of {len(products)} products", flush=True)
+            if len(picked) < each and product.get("code") and product["code"] not in seen \
+                    and None not in known.values() and photos(product):
+                seen.add(product["code"])
+                picked.append((product, known))
+        begun, kept, bucket = time.time(), 0, 0
+        with ThreadPoolExecutor(8) as pool:
+            for (product, known), (place, data) in zip(picked, pool.map(download, [p for p, _ in picked])):
+                if not data:
+                    continue
+                kept += 1
+                bucket += place.startswith(BUCKET)
+                code = product["code"]
+                with open(os.path.join(folder, f"{code}.jpg"), "wb") as file:
+                    file.write(data)
+                truth[code] = {"country": country, "lang": product.get("lang"), "name": product.get("product_name"),
+                               "serving": number(product.get("serving_quantity")), **known}
+        print(f"{country}: {kept} labels ({bucket} as taken) of {len(picked)} picked, {len(products)} products, "
+              f"{time.time() - begun:.0f} s", flush=True)
         time.sleep(7)
     with open(os.path.join(folder, "truth.json"), "w", encoding="utf-8") as file:
         json.dump(truth, file, ensure_ascii=False)

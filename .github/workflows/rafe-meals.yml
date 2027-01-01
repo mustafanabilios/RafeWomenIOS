@@ -66,7 +66,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Photos of real labels
-        run: python3 -u release/labels_fetch.py "$RUNNER_TEMP/labels" 25
+        run: python3 -u release/labels_fetch.py "$RUNNER_TEMP/labels" 20
       - name: Read them
         run: |
           swiftc -O release/labels_read.swift -o "$RUNNER_TEMP/labels_read"
