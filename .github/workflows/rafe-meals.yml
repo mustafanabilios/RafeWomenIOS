@@ -83,7 +83,7 @@ jobs:
           xcrun swift --version
           swiftc -O -parse-as-library release/labels_score.swift RafeWomen/Features/Barcode/NutritionLabelParser.swift \
             RafeWomen/Features/Barcode/NutritionTable.swift RafeWomen/Features/Barcode/NutritionTableText.swift \
-            RafeWomen/Features/Barcode/NutritionLabelOCR.swift -o "$RUNNER_TEMP/labels_score"
+            RafeWomen/Features/Barcode/NutritionLabelOCR.swift RafeWomen/Features/Barcode/LabelEvidence.swift -o "$RUNNER_TEMP/labels_score"
           "$RUNNER_TEMP/labels_score" labels
           swiftc -O release/labels_read.swift -o "$RUNNER_TEMP/labels_read"
           "$RUNNER_TEMP/labels_read" labels > "$RUNNER_TEMP/read.jsonl"

@@ -520,7 +520,7 @@ struct NutritionTable {
 
     /// Protein and carbs are 4 kcal a gram and fat is 9. Fibre counts 2 where
     /// the table keeps it apart from the carbs.
-    private static func addsUp(_ kcal: Double, _ values: [TableRow: Double], fiber: Double, closely: Bool = false) -> Bool {
+    static func addsUp(_ kcal: Double, _ values: [TableRow: Double], fiber: Double, closely: Bool = false) -> Bool {
         let counted = 4 * (values[.protein] ?? 0) + 4 * (values[.carbs] ?? 0) + 9 * (values[.fat] ?? 0)
         return [counted, counted + 2 * fiber].contains { sum in
             let larger = max(kcal, sum)

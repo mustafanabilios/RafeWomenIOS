@@ -56,11 +56,33 @@ enum NutritionLabelOCR {
             try Task.checkCancellation()
             let page = try read(
                 VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:]),
-                width: Double(cgImage.width), height: Double(cgImage.height), orientation: orientation
+                aspect: aspect(of: cgImage, orientation: orientation)
             )
             try Task.checkCancellation()
             return page
         }.value
+    }
+
+    /// The same picture through Apple's document reader: slower, and it finds
+    /// lines the other one misses.
+    static func recognizeDocument(_ cgImage: CGImage, orientation: CGImagePropertyOrientation) async throws -> OCRPage {
+        var request = RecognizeDocumentsRequest()
+        request.textRecognitionOptions.automaticallyDetectLanguage = true
+        request.textRecognitionOptions.useLanguageCorrection = false
+        let documents = try await request.perform(on: cgImage, orientation: orientation)
+        let lines = documents.flatMap(\.document.text.lines).compactMap { seen -> OCRLine? in
+            let text = seen.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return OCRLine(text: text, topLeft: seen.topLeft.cgPoint, topRight: seen.topRight.cgPoint,
+                           bottomLeft: seen.bottomLeft.cgPoint, bottomRight: seen.bottomRight.cgPoint)
+        }
+        return OCRPage(lines: lines, aspect: aspect(of: cgImage, orientation: orientation))
+    }
+
+    private static func aspect(of image: CGImage, orientation: CGImagePropertyOrientation) -> Double {
+        let isOnItsSide = [.left, .right, .leftMirrored, .rightMirrored].contains(orientation)
+        let (width, height) = (Double(image.width), Double(image.height))
+        return isOnItsSide ? height / max(1, width) : width / max(1, height)
     }
 
     /// One look through the camera, already upright. `region` is the part of
@@ -68,13 +90,12 @@ enum NutritionLabelOCR {
     static func recognize(_ buffer: CVPixelBuffer, region: CGRect) throws -> OCRPage {
         try read(
             VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:]),
-            width: Double(CVPixelBufferGetWidth(buffer)), height: Double(CVPixelBufferGetHeight(buffer)),
-            orientation: .up, region: region
+            aspect: Double(CVPixelBufferGetWidth(buffer)) / Double(max(1, CVPixelBufferGetHeight(buffer))),
+            region: region
         )
     }
 
-    private static func read(_ handler: VNImageRequestHandler, width: Double, height: Double,
-                             orientation: CGImagePropertyOrientation,
+    private static func read(_ handler: VNImageRequestHandler, aspect: Double,
                              region: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) throws -> OCRPage {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
@@ -92,8 +113,6 @@ enum NutritionLabelOCR {
             return OCRLine(text: text, topLeft: seen.topLeft, topRight: seen.topRight,
                            bottomLeft: seen.bottomLeft, bottomRight: seen.bottomRight)
         }
-        let isOnItsSide = [.left, .right, .leftMirrored, .rightMirrored].contains(orientation)
-        let (across, down) = isOnItsSide ? (height, width) : (width, height)
-        return OCRPage(lines: lines, aspect: across * region.width / max(1, down * region.height))
+        return OCRPage(lines: lines, aspect: aspect * region.width / max(0.01, region.height))
     }
 }

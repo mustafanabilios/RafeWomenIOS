@@ -69,6 +69,13 @@ enum NutritionLabelParser {
         })
     }
 
+    /// Protein and carbs are 4 kcal a gram and fat is 9. Close enough counts:
+    /// packs round every number.
+    static func addsUp(_ label: ParsedNutritionLabel) -> Bool {
+        guard let kcal = label.kcal, let protein = label.protein, let carbs = label.carbs, let fat = label.fat else { return false }
+        return NutritionTable.addsUp(kcal, [.protein: protein, .carbs: carbs, .fat: fat], fiber: label.fiber ?? 0)
+    }
+
     /// The page turned upright by the lean of its longer lines, y growing down.
     private static func straightened(_ lines: [OCRLine], aspect: Double) -> [TableLine] {
         struct Box {

@@ -17,26 +17,35 @@ struct Score {
         let folder = URL(fileURLWithPath: CommandLine.arguments[1])
         let truth = try JSONDecoder().decode([String: Truth].self, from: Data(contentsOf: folder.appending(path: "truth.json")))
         var counts: [String: Int] = [:]
-        var reading = 0.0, parsing = 0.0
+        var reading = 0.0, parsing = 0.0, document = 0.0
         for (code, real) in truth.sorted(by: { $0.key < $1.key }) where real.kcal > 0 {
             guard let image = photo(folder.appending(path: "\(code).jpg")) else { continue }
             var clock = Date()
             let page = try await NutritionLabelOCR.recognize(image, orientation: .up)
             reading += Date().timeIntervalSince(clock)
             clock = Date()
-            let label = NutritionLabelParser.parse(page)
+            let first = NutritionLabelParser.parse(page)
             parsing += Date().timeIntervalSince(clock)
+            clock = Date()
+            let second = NutritionLabelParser.parse(try await NutritionLabelOCR.recognizeDocument(image, orientation: .up))
+            document += Date().timeIntervalSince(clock)
+            var evidence = LabelEvidence()
+            evidence.add(first)
+            evidence.add(second)
+            let label = evidence.best ?? first
+            counts["lines only: " + judge(first, real), default: 0] += 1
+            counts["document only: " + judge(second, real), default: 0] += 1
             let verdict = judge(label, real)
-            counts[verdict, default: 0] += 1
+            counts["together: " + verdict, default: 0] += 1
             func say(_ value: Double?) -> String { value.map { String(format: "%g", $0) } ?? "-" }
             print(code, verdict, label.addsUp ? "sum" : "-", label.workedOut ?? "-", label.lowConfidence.sorted().joined(separator: "+"),
                   label.basis == .per100g ? "100" : "serving", label.isBasisGuessed ? "guessed" : "-", say(label.servingGrams),
                   "|", say(label.kcal), say(label.protein), say(label.carbs), say(label.fat),
                   "|", say(real.kcal), say(real.protein), say(real.carbs), say(real.fat), separator: "\t")
         }
-        print("SCORE", counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
-        let all = Double(max(1, counts.values.reduce(0, +)))
-        print(String(format: "a label: read in %.2f s, understood in %.3f s", reading / all, parsing / all))
+        for (name, count) in counts.sorted(by: { $0.key < $1.key }) { print("SCORE", name, count) }
+        let all = Double(max(1, counts.values.reduce(0, +) / 3))
+        print(String(format: "a label: lines in %.2f s, understood in %.3f s, document in %.2f s", reading / all, parsing / all, document / all))
     }
 
     static func photo(_ url: URL) -> CGImage? {
